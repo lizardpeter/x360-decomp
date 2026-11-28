@@ -247,6 +247,50 @@ def callback_stall_trace(image,base,pe,funcs,thunks):
     print("LIVE_CALLBACK_STALL_TRACE",len(plan),"points",len(LIVE_STALL_ROOTS),"exact function extents")
     return plan
 
+def offline_control_contract(image,base,funcs,thunks):
+    """Inventory statically known device-family control calls and their ABI.
+
+    Only instruction-derived values are reported. An unresolved register is
+    unknown, not a default; no live output or authentication data is read.
+    """
+    found=[]
+    for entry,size in sorted(funcs.items()):
+        if size>8192 or size%4:
+            continue
+        words=body_words(image,base,entry,size)
+        sites=[]
+        for i,w in enumerate(words):
+            pc=entry+4*i
+            dst=branch(pc,w)
+            if dst and dst[1] and thunks.get(dst[0],{}).get("name")=="NtDeviceIoControlFile":
+                sites.append(pc)
+        if not sites:
+            continue
+        _,states=flow(words,entry)
+        for pc in sites:
+            regs,spills=states.get(pc,({},{}))
+            code=regs.get(8)
+            # The observed original call uses the seventh argument (r8).
+            # Retain unresolved sites separately; don't classify them as peers.
+            if pc!=0x816E79AC and not (code and code[0]=="const" and code[1]>>16==0x47):
+                continue
+            sp=regs.get(1)
+            stack_args={}
+            if sp and sp[0]=="stack":
+                for off in (84,92):
+                    stack_args[str(off)]=render(spills.get((sp[1]+off,4)))
+            found.append({"owner":hx(entry),"site":hx(pc),
+                          "control_code":hx(code[1]) if code and code[0]=="const" else None,
+                          "argument_provenance":{f"r{k}":render(regs.get(k)) for k in range(3,11)},
+                          "outgoing_stack_arguments":stack_args})
+    observed=[r for r in found if r["site"]=="816E79AC"]
+    if len(observed)!=1:
+        raise ValueError("missing unique observed original device-control call")
+    return {"observed_call":observed[0],
+            "known_family_peers":[r for r in found if r is not observed[0]],
+            "scope":"direct import calls in bounded functions; indirect and unresolved codes not classified",
+            "response_semantics_verified":False}
+
 def scan(label,raw,image,meta,catalog,stubs):
     base=meta["image_base"];pe=pe_info(image,base);thunks={}
     for row in imports(image,base,parse_xex(raw)):
@@ -448,7 +492,8 @@ def scan(label,raw,image,meta,catalog,stubs):
                         "owner":hx(entry),"body":body,
                         "callee_bodies":{hx(a):bounded_entry(image,base,pe,a,thunks,funcs[a]) for a in sorted(owner_set-{entry})},
                         "caller_bodies":{hx(a):bounded_entry(image,base,pe,a,thunks,funcs[a]) for a in sorted(caller_set)},
-                        "response_semantics_verified":False}
+                        "response_semantics_verified":False,
+                        "control_contract":offline_control_contract(image,base,funcs,thunks)}
         print("OFFLINE_DEVICE owner",hx(entry),"bytes",extent,"direct callers",len(caller_set))
         # Integrated live run 46098090321 exposed these additional missing
         # kernel contracts. Recover the original caller's complete extent
