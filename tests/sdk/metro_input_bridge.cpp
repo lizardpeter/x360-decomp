@@ -443,3 +443,80 @@ REX_TEST_CASE("metro_input_bridge: real controller transitions update HID but no
   });
   g_fake={};
 }
+
+#include "hid/input_internal.h"
+REX_TEST_CASE("metro_input_bridge: keystroke release and new presses take precedence over repeats",
+              "[kernel][input][metro_input_bridge]") {
+  using namespace rex::hid;
+  detail::KeystrokeSynth synth;
+  PadState pad{};
+  pad.buttons=kPadA;
+  auto key=synth.Next(pad,100);
+  REQUIRE(key);CHECK(key->virtual_key==static_cast<u16>(rex::VirtualKey::kXInputPadA));
+  CHECK(key->flags==kKeystrokeKeyDown);
+  CHECK_FALSE(synth.Next(pad,499));
+  key=synth.Next(pad,500);
+  REQUIRE(key);CHECK(key->flags==(kKeystrokeKeyDown|kKeystrokeRepeat));
+  pad.buttons=0; // A released after the next repeat became due.
+  key=synth.Next(pad,1000);
+  REQUIRE(key);CHECK(key->flags==kKeystrokeKeyUp);
+  CHECK_FALSE(synth.Next(pad,1100));
+  pad.buttons=kPadA;
+  REQUIRE(synth.Next(pad,1200));
+  pad.buttons=kPadA|kPadB;
+  key=synth.Next(pad,1800);
+  REQUIRE(key);CHECK(key->virtual_key==static_cast<u16>(rex::VirtualKey::kXInputPadB));
+  CHECK(key->flags==kKeystrokeKeyDown);
+  pad.buttons=kPadB; // unrelated release does not cancel B's repeat.
+  key=synth.Next(pad,2200);
+  REQUIRE(key);CHECK(key->virtual_key==static_cast<u16>(rex::VirtualKey::kXInputPadA));
+  CHECK(key->flags==kKeystrokeKeyUp);
+  key=synth.Next(pad,2201);
+  REQUIRE(key);CHECK(key->virtual_key==static_cast<u16>(rex::VirtualKey::kXInputPadB));
+  CHECK(key->flags==(kKeystrokeKeyDown|kKeystrokeRepeat));
+}
+REX_TEST_CASE("metro_input_bridge: keystroke repeat timing survives guest clock rollover",
+              "[kernel][input][metro_input_bridge]") {
+  using namespace rex::hid;
+  detail::KeystrokeSynth synth;
+  PadState pad{};pad.buttons=kPadA;
+  constexpr u32 start=0xffffff00u;
+  REQUIRE(synth.Next(pad,start));
+  CHECK_FALSE(synth.Next(pad,start+399u));
+  auto key=synth.Next(pad,start+400u);
+  REQUIRE(key);CHECK(key->flags==(kKeystrokeKeyDown|kKeystrokeRepeat));
+  CHECK_FALSE(synth.Next(pad,start+499u));
+  key=synth.Next(pad,start+500u);
+  REQUIRE(key);CHECK(key->flags==(kKeystrokeKeyDown|kKeystrokeRepeat));
+  pad.buttons=0;
+  key=synth.Next(pad,start+900u);
+  REQUIRE(key);CHECK(key->flags==kKeystrokeKeyUp);
+  CHECK_FALSE(synth.Next(pad,start+1000u));
+}
+REX_TEST_CASE("metro_input_bridge: reconnecting a controller starts a fresh keystroke state",
+              "[kernel][input][metro_input_bridge]") {
+  using namespace rex::test_input;
+  using namespace rex::hid;
+  Run("fake_a",[](IInputSystem& input) {
+    g_fake[0].devices={MakePad(2,1)};
+    g_fake[0].states[2]=Buttons(kPadA);
+    auto stroke=input.GetKeystroke(1,KeystrokeSource::kPad);
+    REQUIRE(stroke);CHECK(stroke->flags==kKeystrokeKeyDown);
+    const auto before=input.GetState(1);
+    REQUIRE(before);
+    g_fake[0].devices.clear();
+    g_fake[0].states.clear();
+    ++g_fake[0].revision;
+    CHECK_FALSE(input.GetState(1));
+    CHECK_FALSE(input.GetLastTextActivity100ns(1));
+    CHECK_FALSE(input.GetKeystroke(1,KeystrokeSource::kPad));
+    g_fake[0].devices={MakePad(2,1)};
+    g_fake[0].states[2]=Buttons(kPadA);
+    ++g_fake[0].revision;
+    stroke=input.GetKeystroke(1,KeystrokeSource::kPad);
+    REQUIRE(stroke);CHECK(stroke->flags==kKeystrokeKeyDown);
+    CHECK(stroke->virtual_key==static_cast<u16>(rex::VirtualKey::kXInputPadA));
+    const auto after=input.GetState(1);
+    REQUIRE(after);CHECK(after->packet>=before->packet);
+  });
+}

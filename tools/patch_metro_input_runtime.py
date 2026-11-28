@@ -321,6 +321,71 @@ void InputSystem::SetInputCaptured(bool captured) {""")
     return public,private,source
 
 
+
+def patch_keystroke_lifetime(source,keystroke):
+    # A delayed poll must report releases/presses before a synthetic repeat.
+    # The clock is a wrapping u32 guest uptime, not an absolute deadline.
+    keystroke=replace(keystroke,"""  if (repeat_ == Repeat::kWaiting && repeat_time_ + kRepeatDelayMs < now_ms) {
+    repeat_ = Repeat::kRepeating;
+  }
+  if (repeat_ == Repeat::kRepeating && repeat_time_ + kRepeatRateMs < now_ms) {
+    repeat_time_ = now_ms;
+    return MakeKeystroke(kKeyForBit[repeat_index_], kKeystrokeKeyDown | kKeystrokeRepeat);
+  }
+
+  const u64 changed = current ^ held_;
+  if (changed == 0) {
+    return Err<rex::hid::PadKeystroke>(ErrorCategory::kNotFound, "no keystroke is waiting");
+  }""","""  const u64 changed = current ^ held_;""")
+    keystroke=replace(keystroke,"""        held_ &= ~bit;
+        repeat_ = Repeat::kIdle;""","""        held_ &= ~bit;
+        if (repeat_index_==i) repeat_=Repeat::kIdle;""")
+    keystroke=replace(keystroke,"""  return Err<rex::hid::PadKeystroke>(ErrorCategory::kNotFound, "no keystroke is waiting");
+}""","""  // Only a currently held key may repeat. Unsigned elapsed subtraction
+  // preserves the interval across a 32-bit millisecond clock rollover.
+  if (repeat_!=Repeat::kIdle && (current&(u64{1}<<repeat_index_))) {
+    const u32 elapsed=now_ms-repeat_time_;
+    const u32 interval=repeat_==Repeat::kWaiting?kRepeatDelayMs:kRepeatRateMs;
+    if (elapsed>=interval) {
+      repeat_=Repeat::kRepeating;
+      repeat_time_=now_ms;
+      return MakeKeystroke(kKeyForBit[repeat_index_],kKeystrokeKeyDown|kKeystrokeRepeat);
+    }
+  }
+  return Err<rex::hid::PadKeystroke>(ErrorCategory::kNotFound, "no keystroke is waiting");
+}""")
+    source=replace(source,"""      consumed[user] = 0;
+    }
+    events.push_back({user, now});""","""      consumed[user]=0;
+      synth[user]={};
+      last_physical_state[user]={};
+    }
+    events.push_back({user, now});""")
+    source=replace(source,"""  if (user >= detail::kMaxUsers || users[user].empty()) {
+    return std::unexpected(NotFound("no pad is assigned to the user"));
+  }
+  rex::hid::PadState merged;""","""  if (user>=detail::kMaxUsers)
+    return std::unexpected(NotFound("no pad is assigned to the user"));
+  if (users[user].empty()) {
+    last_physical_state[user]={};
+    return std::unexpected(NotFound("no pad is assigned to the user"));
+  }
+  rex::hid::PadState merged;""")
+    source=replace(source,"""  state.connected = {};
+  state.last_hid_activity""","""  state.connected={};
+  state.synth={};
+  state.consumed={};
+  state.active={};
+  state.last_state={};
+  state.last_signature={};
+  // Retain packet serial numbers across restarts; the next successful
+  // read observes a new signature and advances instead of going backwards.
+  state.last_hid_activity""")
+    source=replace(source,"""      result=keyboard?state.last_text_activity.load(std::memory_order_acquire):u64{0};""",
+        """      if (!state.users[user].empty())
+        result=keyboard?state.last_text_activity.load(std::memory_order_acquire):u64{0};""")
+    return source,keystroke
+
 def patch_input_fixture(header,source):
     header=replace(header,"namespace apu {\nclass IAudioSystem;","namespace hid {\nclass IInputSystem;\n}\nnamespace apu {\nclass IAudioSystem;")
     header=replace(header,"std::string ui_driver = {});","std::string ui_driver = {}, std::string input_driver = {});")
@@ -370,6 +435,8 @@ def patch_sources(sdk,tests):
     input_source=sdk/"src/hid/input_system.cpp"
     outputs[input_public],outputs[input_private],outputs[input_source]=patch_activity_clock(
         input_public.read_text(),input_private.read_text(),input_source.read_text())
+    stroke=sdk/"src/hid/keystroke.cpp"
+    outputs[input_source],outputs[stroke]=patch_keystroke_lifetime(outputs[input_source],stroke.read_text())
     source=test.read_text()
     if "metro_input_bridge" in source:raise ValueError("tests already staged")
     outputs[test]=source+"\n"+tests.read_text()
