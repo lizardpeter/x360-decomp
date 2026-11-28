@@ -209,8 +209,35 @@ def patch_texture_upload_retry(sdk):
         s=replace(s,"\n}\n\n"+tail,"\n  return true;\n}\n\n"+tail)
         c.write_text(s)
         cp=root/"command_processor.cpp"
-        cp.write_text(replace(cp.read_text(),"  texture_cache_->RequestTextures(used_texture_mask);",
-            "  if (!texture_cache_->RequestTextures(used_texture_mask)) "+failure))
+        cmd=replace(cp.read_text(),"  texture_cache_->RequestTextures(used_texture_mask);",
+            "  if (!texture_cache_->RequestTextures(used_texture_mask)) "+failure)
+        # The normal swap path ends the frame even without a presentation.
+        # A missing swap texture used to skip that cleanup entirely.
+        if folder=="vulkan":
+            cmd=replace(cmd,'''    REXGPU_ERROR("XELOG_GPU PRESENT: swap_texture_view=NULL");
+    return;''','''    REXGPU_ERROR("XELOG_GPU PRESENT: swap_texture_view=NULL");
+    EndSubmission(true);
+    return;''')
+            cmd=replace(cmd,'''        // Everything submits before the image returns to the presenter, release barrier included.
+        EndSubmission(true);
+        return true;''','''        // Do not publish an image whose GPU submission failed.
+        return EndSubmission(true);''')
+        else:
+            cmd=replace(cmd,'''        fetch.dword_0, fetch.dword_1, fetch.dword_2, fetch.dword_3, fetch.dword_4, fetch.dword_5);
+    return;
+  }
+  D3D12_RESOURCE_DESC swap_texture_desc''','''        fetch.dword_0, fetch.dword_1, fetch.dword_2, fetch.dword_3, fetch.dword_4, fetch.dword_5);
+    EndSubmission(true);
+    return;
+  }
+  D3D12_RESOURCE_DESC swap_texture_desc''')
+            cmd=replace(cmd,'''        // Submit all commands before returning the image, as the presenter submits its own after.
+        SubmitBarriers();
+        EndSubmission(true);
+        return true;''','''        // Submit all commands before returning the image, as the presenter submits its own after.
+        SubmitBarriers();
+        return EndSubmission(true);''')
+        cp.write_text(cmd)
 
 def patch(sdk,tests):
     patch_upload_resources(sdk)
