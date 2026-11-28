@@ -67,6 +67,15 @@ void DrvSetContentStorageCallback_entry(u32 callback) {
   REXKRNL_INFO("METRO_STORAGE_CALLBACK registered={}",callback!=0);
 }
 
+// Original XAM 8167EB90/8167ED40 passes one output-record address,
+// tests the signed NTSTATUS, and reads the record only on a nonnegative
+// result. No notification producer is attached to this hosted runtime.
+// The SDK's previous void stub could leave the input address in r3,
+// which is not an NTSTATUS. Do not invent a queued notification.
+u32 DrvGetContentStorageNotification_entry(u32 /*output*/) {
+  return X_STATUS_NOT_SUPPORTED;
+}
+
 void DrvSetSysReqCallback_entry(u32 callback) {
   auto& state=kernel::GetCurrentState();
   if (callback && !state.GetFunctionDispatcher()->GetFunction(callback)) {
@@ -157,7 +166,7 @@ needle="                 context, *user, static_cast<u32>(value.packet_number), 
 BODY=replace(BODY,needle,needle.replace("  return X_STATUS_SUCCESS;",
     "  DispatchHostedGuide(*user,context,static_cast<u32>(value.packet_number),buttons);\n  return X_STATUS_SUCCESS;"))
 
-EXPORTS=("DrvSetContentStorageCallback","DrvSetSysReqCallback","DrvSetUserBindingCallback","XInputdGetCapabilities","XInputdReadState","XInputdGetDeviceStats","XInputdReadTextKeystroke","XInputdGetLastTextInputTime")
+EXPORTS=("DrvSetContentStorageCallback","DrvGetContentStorageNotification","DrvSetSysReqCallback","DrvSetUserBindingCallback","XInputdGetCapabilities","XInputdReadState","XInputdGetDeviceStats","XInputdReadTextKeystroke","XInputdGetLastTextInputTime")
 
 HID_CLOCK_OLD="""/**
  * Writes 0 as the time of the last HID input.
