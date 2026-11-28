@@ -226,3 +226,16 @@ class IoRuntime(unittest.TestCase):
         with self.assertRaises(ValueError):corrected_signature_verifier(SIG_VERIFY_NEW)
 
 if __name__=="__main__":unittest.main()
+
+class IoCompletionContracts(unittest.TestCase):
+    def test_checked_outputs_and_full_timeout(self):
+        original=IO_COMPLETION_CREATE_OLD+"\n"+IO_COMPLETION_REMOVE_OLD
+        patched=patch_io_completion(original)
+        self.assertLess(patched.index("GetWritableSpan(output"),patched.index("AllocateObjectBlock"))
+        self.assertIn("table.Close(handle)",patched)
+        remove=patched[patched.index("u32 NtRemoveIoCompletion_entry"):]
+        self.assertLess(remove.index("GetWritableSpan"),remove.index("port->Wait"))
+        self.assertIn("Load<be_u64>",remove)
+        self.assertNotIn("static_cast<u32>(*timeout)",remove)
+        self.assertIn("memory.Store(status,result)",remove)
+        with self.assertRaises(ValueError):patch_io_completion(patched)

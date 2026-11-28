@@ -671,3 +671,48 @@ REX_TEST_CASE("metro_io_runtime: flush validates completion destination before t
     REQUIRE(c.Kernel("NtClose",{handle})==0);
   });
 }
+
+#include <chrono>
+REX_TEST_CASE("metro_io_runtime: completion output faults preserve pending records and full timeout",
+              "[kernel][files][metro_io_runtime]") {
+  KernelFixture fixture;
+  fixture.RunOnGuestThread([](Caller& c) {
+    using namespace rex::kernel;
+    const u32 out=c.Alloc(8), key=c.Alloc(8), context=c.Alloc(8), status=c.Alloc(12);
+    c.Store32(out,0x12345678); c.Store32(out+4,0x89abcdef);
+    CHECK(c.Kernel("NtCreateIoCompletion",{0,0x1F0003,0,1})==X_STATUS_INVALID_PARAMETER);
+    CHECK(c.Kernel("NtCreateIoCompletion",{0xfffffffc,0x1F0003,0,1})==X_STATUS_ACCESS_VIOLATION);
+    CHECK(c.Load32(out)==0x12345678);
+    REQUIRE(c.Kernel("NtCreateIoCompletion",{out,0x1F0003,0,1})==0);
+    CHECK(c.Load32(out+4)==0x89abcdef);
+    const u32 port=c.Load32(out);
+    c.Store32(key,0x11111111); c.Store32(key+4,0x22222222);
+    c.Store32(context,0x33333333); c.Store32(context+4,0x44444444);
+    c.Store32(status,0x55555555); c.Store32(status+4,0x66666666);
+    c.Store32(status+8,0x77777777);
+    const u32 poll=c.AllocQuad(0);
+    REQUIRE(c.Kernel("NtSetIoCompletion",{port,11,22,0,33})==0);
+    CHECK(c.Kernel("NtRemoveIoCompletion",{port,0xfffffffc,context,status,poll})==X_STATUS_ACCESS_VIOLATION);
+    CHECK(c.Kernel("NtRemoveIoCompletion",{port,key,0xfffffffc,status,poll})==X_STATUS_ACCESS_VIOLATION);
+    CHECK(c.Kernel("NtRemoveIoCompletion",{port,key,context,0xfffffffc,poll})==X_STATUS_ACCESS_VIOLATION);
+    CHECK(c.Kernel("NtRemoveIoCompletion",{port,key,context,status,0xfffffffc})==X_STATUS_ACCESS_VIOLATION);
+    CHECK(c.Load32(key)==0x11111111);
+    CHECK(c.Load32(context)==0x33333333);
+    CHECK(c.Load32(status)==0x55555555);
+    REQUIRE(c.Kernel("NtRemoveIoCompletion",{port,key,context,status,poll})==0);
+    CHECK(c.Load32(key)==11);
+    CHECK(c.Load32(context)==22);
+    CHECK(c.Load32(status)==0);
+    CHECK(c.Load32(status+4)==33);
+    CHECK(c.Load32(key+4)==0x22222222);
+    CHECK(c.Load32(context+4)==0x44444444);
+    CHECK(c.Load32(status+8)==0x77777777);
+    const u32 relative=c.AllocQuad(static_cast<u64>(-400000ll)); // 40 ms
+    const auto before=std::chrono::steady_clock::now();
+    CHECK(c.Kernel("NtRemoveIoCompletion",{port,key,context,status,relative})==X_STATUS_TIMEOUT);
+    CHECK(std::chrono::steady_clock::now()-before>=std::chrono::milliseconds(20));
+    CHECK(c.Load32(key)==11);
+    CHECK(c.Load32(status+4)==33);
+    REQUIRE(c.Kernel("NtClose",{port})==0);
+  });
+}
