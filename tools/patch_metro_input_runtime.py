@@ -336,7 +336,8 @@ def patch_keystroke_lifetime(source,keystroke):
   const u64 changed = current ^ held_;
   if (changed == 0) {
     return Err<rex::hid::PadKeystroke>(ErrorCategory::kNotFound, "no keystroke is waiting");
-  }""","""  const u64 changed = current ^ held_;""")
+  }""","""  // Process physical transitions before emitting synthetic repeats.
+  const u64 changed = current ^ held_;""")
     keystroke=replace(keystroke,"""        held_ &= ~bit;
         repeat_ = Repeat::kIdle;""","""        held_ &= ~bit;
         if (repeat_index_==i) repeat_=Repeat::kIdle;""")
