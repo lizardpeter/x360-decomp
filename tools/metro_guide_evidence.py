@@ -361,6 +361,88 @@ def offline_request_lifecycle(image,base,pe,funcs,thunks):
             "direct_bodies":{hx(t):bounded_entry(image,base,pe,t,thunks,funcs[t]) for t in targets}}
     return {"initializer":hx(init),"roles":out,"driver_semantics_verified":False}
 
+
+def offline_notification_state(image,base,pe,funcs,thunks):
+    """Prove the state-zero branch and inventory original device handle retirement.
+
+    Only the original client control flow is classified; this is not a driver
+    implementation and does not assign any authenticated result.
+    """
+    def op(pc):
+        return operand(pc,struct.unpack_from(">I",image,pc-base)[0])
+    # Recover both tables from the worker's actual address construction.
+    def address(hi,lo,reg):
+        h,l=op(hi),op(lo)
+        if (h.get("kind")!="immediate" or h.get("writes")!=reg
+            or l.get("kind")!="register_offset" or l.get("base")!=reg
+            or l.get("writes")!=reg):
+            raise ValueError("device state table materialization differs")
+        return (h["value"]+l["value"])&0xffffffff
+    state_table=address(0x816E7B30,0x816E7B34,12)
+    code_table=address(0x816E7B40,0x816E7B48,12)
+    load=op(0x816E7B38);rotate=op(0x816E7B3C)
+    if (load.get("kind")!="indexed_load" or load.get("width")!=1
+        or load.get("base")!=12 or load.get("index")!=11 or load.get("writes")!=0
+        or rotate.get("kind")!="rotate_mask" or rotate.get("source")!=0
+        or rotate.get("writes")!=0 or rotate.get("shift_or_reg")!=2
+        or rotate.get("mask_start")!=0 or rotate.get("mask_end")!=29
+        or op(0x816E7B54).get("via")!="ctr"):
+        raise ValueError("device state dispatch differs")
+    start=state_table-base
+    if not 0<=start<=len(image)-13:raise ValueError("device state table outside image")
+    targets=[code_table+4*i for i in image[start:start+13]]
+    worker=0x816E7A80
+    if worker not in funcs or any(not worker<=a<worker+funcs[worker]
+                                  or not executable(pe,base,a) for a in targets):
+        raise ValueError("device state destination outside worker")
+    if targets[0]!=0x816E7B58:
+        raise ValueError("device initial state destination differs")
+    required={
+        0x816E7AE0:{"kind":"memory_load","offset":-1956,"width":4},
+        0x816E7AE8:{"kind":"compare_immediate","value":1},
+        0x816E7B08:{"kind":"conditional_branch","target":"816E7FD0"},
+        0x816E7B58:{"kind":"memory_load","base":31,"offset":8,"width":4},
+        0x816E7B5C:{"kind":"compare_immediate","value":4},
+        0x816E7B64:{"kind":"memory_load","base":31,"offset":16,"width":4},
+        0x816E7B68:{"kind":"compare_immediate","value":0},
+        0x816E7B84:{"kind":"branch","target":"816E7948","linked":True},
+    }
+    for pc,want in required.items():
+        actual=op(pc)
+        if any(actual.get(k)!=v for k,v in want.items()):
+            raise ValueError("device notification gate differs "+hx(pc))
+    # Recover nearby original users of the actual device-handle global
+    # (not unrelated NtClose/cancellation calls in the rest of XAM).
+    slot=0x81AAC0F8
+    candidates=[]
+    for a,n in sorted(funcs.items()):
+        if n>8192 or n%4 or not 0x816E5000<=a<0x816EA000:continue
+        words=body_words(image,base,a,n)
+        if not any(w>>26==15 and not ((w>>16)&31)
+                   and (w&65535)==0x81AB for w in words):continue
+        _,states=flow(words,a)
+        accesses=[];calls=[]
+        for i,w in enumerate(words):
+            pc=a+4*i;row=operand(pc,w)
+            regs=states.get(pc,({},{}))[0]
+            if row["kind"] in ("memory_load","memory_store"):
+                r=regs.get(row["base"])
+                if r and r[0]=="const" and (r[1]+row["offset"])&0xffffffff==slot:
+                    accesses.append({"pc":hx(pc),"kind":row["kind"],
+                                     "width":row["width"],"value":render(regs.get(row.get("source")))})
+            dest=branch(pc,w)
+            imp=thunks.get(dest[0],{}) if dest else {}
+            if imp.get("name") in ("NtClose","NtCancelIoFile","NtCancelIoFileEx"):
+                calls.append({"pc":hx(pc),"import":imp["name"],
+                              "arguments":{f"r{k}":render(regs.get(k)) for k in range(3,6)}})
+        if accesses and calls:
+            candidates.append({"owner":hx(a),"slot_accesses":accesses,"calls":calls,
+                               "body":bounded_entry(image,base,pe,a,thunks,n)})
+    return {"state_table":hx(state_table),"branch_base":hx(code_table),
+            "state_targets":[hx(a) for a in targets],
+            "state_zero_requires_completed_nonzero_four_byte_record":True,
+            "retirement_candidates":candidates,"driver_semantics_verified":False}
+
 def scan(label,raw,image,meta,catalog,stubs):
     base=meta["image_base"];pe=pe_info(image,base);thunks={}
     for row in imports(image,base,parse_xex(raw)):
@@ -601,6 +683,7 @@ def scan(label,raw,image,meta,catalog,stubs):
                              for a in sorted(completion_targets)},
             "response_semantics_verified":False}
         offline_device["request_lifecycle"]=offline_request_lifecycle(image,base,pe,funcs,thunks)
+        offline_device["notification_state"]=offline_notification_state(image,base,pe,funcs,thunks)
         print("OFFLINE_DEVICE owner",hx(entry),"bytes",extent,"direct callers",len(caller_set))
         # Integrated live run 46098090321 exposed these additional missing
         # kernel contracts. Recover the original caller's complete extent
