@@ -519,14 +519,24 @@ def scan(label,raw,image,meta,catalog,stubs):
         # no input bytes. Recover the actual completion path and its direct
         # callees before assigning any semantics to the four-byte result.
         # A verified bounded callback does not establish driver behavior.
+        # A verified callback pointer is not a verified function boundary.
+        # Retail leaf/conditional callbacks may be absent from PDATA. Keep
+        # the bounded executable prefix as evidence, not a complete body.
         completion_extent=funcs.get(completion)
+        boundary_kind="inventory"
         if completion_extent is None:
             linear=linear_export_extent(image,base,pe,completion)
-            if not linear:raise ValueError("unbounded device completion callback")
-            completion_extent=linear[0]
+            if linear:
+                completion_extent=linear[0]
+                boundary_kind=linear[1]
+            else:
+                completion_extent=256
+                boundary_kind="bounded_prefix_only"
         if completion_extent>8192:
             raise ValueError("oversized device completion callback")
         completion_body=bounded_entry(image,base,pe,completion,thunks,completion_extent)
+        if not completion_body["operands"]:
+            raise ValueError("empty device completion evidence")
         completion_targets=set()
         for row in completion_body["operands"]:
             if row["kind"]=="branch" and row.get("target") and not row.get("import"):
@@ -535,6 +545,8 @@ def scan(label,raw,image,meta,catalog,stubs):
                     completion_targets.add(target)
         offline_device["completion_contract"]={
             "entry":hx(completion),"body":completion_body,
+            "boundary_kind":boundary_kind,
+            "complete_body_verified":boundary_kind!="bounded_prefix_only",
             "direct_bodies":{hx(a):bounded_entry(image,base,pe,a,thunks,funcs[a])
                              for a in sorted(completion_targets)},
             "response_semantics_verified":False}
