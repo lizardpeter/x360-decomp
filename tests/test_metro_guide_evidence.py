@@ -94,3 +94,33 @@ class OfflineDeviceControlEvidence(unittest.TestCase):
         self.assertFalse(receipt["response_semantics_verified"])
         with self.assertRaises(ValueError):
             offline_control_contract(image,base,{base+16:16},thunks)
+
+from metro_guide_evidence import verified_offline_request
+class OfflineDeviceCompletionContract(unittest.TestCase):
+    def receipt(self):
+        def const(v):return {"kind":"const","value":v}
+        context={"kind":"argument","register":3}
+        def field(n):return {"kind":"offset","base":context,"offset":n}
+        return {"observed_call":{"owner":"816E7948","site":"816E79AC",
+            "control_code":"00474000",
+            "argument_provenance":{"r4":const(0),"r5":const(0x816E7410),
+                "r6":context,"r7":field(4),"r9":const(0),"r10":const(0)},
+            "outgoing_stack_arguments":{"84":field(16),"92":const(4)}}}
+
+    def test_original_request_contract(self):
+        self.assertEqual(verified_offline_request(self.receipt()),0x816E7410)
+
+    def test_does_not_guess_missing_arguments(self):
+        for reg in ("r4","r5","r6","r7","r9","r10"):
+            with self.subTest(reg=reg):
+                receipt=self.receipt()
+                del receipt["observed_call"]["argument_provenance"][reg]
+                with self.assertRaises(ValueError):verified_offline_request(receipt)
+
+    def test_rejects_different_callback_or_output_extent(self):
+        receipt=self.receipt()
+        receipt["observed_call"]["argument_provenance"]["r5"]["value"]+=4
+        with self.assertRaises(ValueError):verified_offline_request(receipt)
+        receipt=self.receipt()
+        receipt["observed_call"]["outgoing_stack_arguments"]["92"]["value"]=8
+        with self.assertRaises(ValueError):verified_offline_request(receipt)
