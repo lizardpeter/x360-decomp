@@ -270,8 +270,8 @@ def offline_control_contract(image,base,funcs,thunks):
         for pc in sites:
             regs,spills=states.get(pc,({},{}))
             code=regs.get(8)
-            # The observed original call uses the seventh argument (r8).
-            # Retain unresolved sites separately; don't classify them as peers.
+            # The observed original call uses the sixth argument (r8).
+            # Unresolved codes are not classified as peers.
             if pc!=0x816E79AC and not (code and code[0]=="const" and code[1]>>16==0x47):
                 continue
             sp=regs.get(1)
