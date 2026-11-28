@@ -372,7 +372,7 @@ def patch_keystroke_lifetime(source,keystroke):
   }
   rex::hid::PadState merged;""")
     source=replace(source,"""  state.connected = {};
-  state.last_hid_activity""","""  state.connected={};
+  state.last_physical_state={};""","""  state.connected={};
   state.synth={};
   state.consumed={};
   state.active={};
@@ -380,7 +380,7 @@ def patch_keystroke_lifetime(source,keystroke):
   state.last_signature={};
   // Retain packet serial numbers across restarts; the next successful
   // read observes a new signature and advances instead of going backwards.
-  state.last_hid_activity""")
+  state.last_physical_state={};""")
     source=replace(source,"""      result=keyboard?state.last_text_activity.load(std::memory_order_acquire):u64{0};""",
         """      if (!state.users[user].empty())
         result=keyboard?state.last_text_activity.load(std::memory_order_acquire):u64{0};""")
