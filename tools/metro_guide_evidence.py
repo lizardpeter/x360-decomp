@@ -311,6 +311,56 @@ def verified_offline_request(contract):
         raise ValueError("original device-control completion callback differs")
     return cb["value"]
 
+def offline_request_lifecycle(image,base,pe,funcs,thunks):
+    """Recover bounded consumer/worker bodies connected to the observed request.
+
+    Addresses are anchored in the verified original initializer and the
+    independently recovered second device-family call. This is static
+    lifecycle evidence, not proof of an absent driver's return contract.
+    """
+    # The original initializer invokes the consumer at 816E8094 and passes
+    # the worker pointer to a distinct registration routine at 816E8064.
+    init=0x816E7FE8
+    def word(pc):return struct.unpack_from(">I",image,pc-base)[0]
+    def require_call(pc,target):
+        if branch(pc,word(pc))!=(target,True):
+            raise ValueError("original device lifecycle call differs at "+hx(pc))
+    require_call(0x816E8094,0x816E7440)
+    require_call(0x816E8064,0x816BA440)
+    require_call(0x816E79AC,next(a for a,v in thunks.items()
+        if v.get("name")=="NtDeviceIoControlFile" and branch(0x816E79AC,word(0x816E79AC))==(a,True)))
+    # Validate the worker address construction from the actual instructions,
+    # rather than treating any nearby executable constant as a callback.
+    hi=operand(0x816E804C,word(0x816E804C))
+    lo=operand(0x816E8060,word(0x816E8060))
+    if (hi.get("kind")!="immediate" or hi.get("writes")!=11
+        or lo.get("kind")!="register_offset" or lo.get("base")!=11 or lo.get("writes")!=3
+        or (hi["value"]+lo["value"])&0xffffffff!=0x816E7A80):
+        raise ValueError("original device worker pointer differs")
+    roots={"initial_consumer":0x816E7440,"registered_worker":0x816E7A80,
+           "second_family_request":0x816E7760}
+    out={}
+    for role,a in roots.items():
+        extent=funcs.get(a)
+        source="pdata_or_inventory"
+        if extent is None:
+            candidate=linear_export_extent(image,base,pe,a)
+            if candidate:
+                extent,source=candidate
+            else:
+                extent,source=512,"bounded_prefix_only"
+        if extent>8192:
+            extent,source=8192,"bounded_prefix_only"
+        body=bounded_entry(image,base,pe,a,thunks,extent)
+        if not body["operands"]:raise ValueError("empty device lifecycle body")
+        targets=sorted({int(row["target"],16) for row in body["operands"]
+            if row["kind"]=="branch" and row.get("target") and not row.get("import")
+            and int(row["target"],16)!=a and int(row["target"],16) in funcs
+            and funcs[int(row["target"],16)]<=8192})
+        out[role]={"entry":hx(a),"boundary_kind":source,"body":body,
+            "direct_bodies":{hx(t):bounded_entry(image,base,pe,t,thunks,funcs[t]) for t in targets}}
+    return {"initializer":hx(init),"roles":out,"driver_semantics_verified":False}
+
 def scan(label,raw,image,meta,catalog,stubs):
     base=meta["image_base"];pe=pe_info(image,base);thunks={}
     for row in imports(image,base,parse_xex(raw)):
@@ -550,6 +600,7 @@ def scan(label,raw,image,meta,catalog,stubs):
             "direct_bodies":{hx(a):bounded_entry(image,base,pe,a,thunks,funcs[a])
                              for a in sorted(completion_targets)},
             "response_semantics_verified":False}
+        offline_device["request_lifecycle"]=offline_request_lifecycle(image,base,pe,funcs,thunks)
         print("OFFLINE_DEVICE owner",hx(entry),"bytes",extent,"direct callers",len(caller_set))
         # Integrated live run 46098090321 exposed these additional missing
         # kernel contracts. Recover the original caller's complete extent
