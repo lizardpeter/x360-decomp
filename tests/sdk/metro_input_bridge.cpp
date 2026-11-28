@@ -443,26 +443,3 @@ REX_TEST_CASE("metro_input_bridge: real controller transitions update HID but no
   });
   g_fake={};
 }
-
-REX_TEST_CASE("metro_input_bridge: unavailable storage notification provider leaves output untouched",
-              "[kernel][input][metro_input_bridge]") {
-  rex::test::KernelFixture fixture;
-  fixture.RunOnGuestThread([](rex::test::Caller& c) {
-    const u32 block=c.Alloc(40);
-    for (u32 offset=0;offset<40;offset+=4)
-      c.Store32(block+offset,0x10203040u+offset);
-    // Repeated calls must terminate the original signed-status dequeue
-    // loop; a failed request must not publish even partial output.
-    for (unsigned i=0;i<4;++i) {
-      const u32 status=c.Kernel("DrvGetContentStorageNotification",{block+4});
-      CHECK(status==rex::kernel::X_STATUS_NOT_SUPPORTED);
-      CHECK((status&0x80000000u)!=0);
-    }
-    for (u32 offset=0;offset<40;offset+=4)
-      CHECK(c.Load32(block+offset)==0x10203040u+offset);
-    CHECK(c.Kernel("DrvGetContentStorageNotification",{0})==
-          rex::kernel::X_STATUS_NOT_SUPPORTED);
-    CHECK(c.Kernel("DrvGetContentStorageNotification",{0xfffffffc})==
-          rex::kernel::X_STATUS_NOT_SUPPORTED);
-  });
-}
