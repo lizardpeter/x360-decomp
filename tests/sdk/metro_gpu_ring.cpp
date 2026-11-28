@@ -588,3 +588,80 @@ REX_TEST_CASE("metro_gpu_ring: resetting a page timeline retains the writable li
   CHECK(wf==&a);CHECK(wl==&b);CHECK(a.next==&b);
   CHECK(b.last_submission_index==0);
 }
+
+#include "gpu/xenos/pipeline/texture/cache.h"
+namespace {
+class MetroTextureCache final : public rex::gpu::TextureCache {
+ public:
+  MetroTextureCache(const rex::xenos::RegisterFile& regs,
+                    const rex::gpu::XenosSettings& settings,MetroTestSharedMemory& memory)
+      :TextureCache(regs,settings,memory,1,1) {}
+  bool fail_load=false;
+  unsigned loads=0,creates=0;
+  bool HasBinding(rex::u32 i) const {return GetValidTextureBinding(i)!=nullptr;}
+ protected:
+  struct TestTexture final : Texture {
+    TestTexture(TextureCache& c,const TextureKey& key):Texture(c,key) {}
+  };
+  rex::u32 GetHostFormatSwizzle(TextureKey) const override {return 0x688;}
+  rex::u32 GetMaxHostTextureWidthHeight(rex::xenos::DataDimension) const override {return 8192;}
+  rex::u32 GetMaxHostTextureDepthOrArraySize(rex::xenos::DataDimension) const override {return 2048;}
+  std::unique_ptr<Texture> CreateTexture(TextureKey key) override {
+    ++creates;
+    return std::make_unique<TestTexture>(*this,key);
+  }
+  bool LoadHostTextureDataFromResidentMemory(Texture&,bool,bool) override {
+    ++loads;
+    return !fail_load;
+  }
+};
+}
+REX_TEST_CASE_METHOD(Fixture,"metro_gpu_ring: texture upload failures reset bindings and retry on next draw",
+                     "[gpu][metro_gpu_ring]") {
+  auto& memory=rex::test::GetTestMemory();
+  rex::test::FakeTitleContext title(memory);
+  MetroTestSharedMemory shared(title);
+  rex::xenos::RegisterFile regs{};
+  rex::gpu::XenosSettings settings;
+  rex::xenos::TextureFetch fetch{};
+  fetch.type=rex::xenos::FetchConstantType::kTexture;
+  fetch.format=rex::xenos::TextureFormat::k_8_8_8_8;
+  fetch.dimension=rex::xenos::DataDimension::k2DOrStacked;
+  fetch.base_address=16;
+  fetch.pitch=2;
+  fetch.size_2d.width=63;
+  fetch.size_2d.height=31;
+  fetch.swizzle=0x688;
+  const auto start=std::to_underlying(rex::xenos::Register::SHADER_CONSTANT_FETCH_00_0);
+  std::memcpy(&regs.values[start],&fetch,sizeof(fetch));
+  MetroTextureCache cache(regs,settings,shared);
+  shared.fail_upload=true;
+  CHECK_FALSE(cache.RequestTextures(1));
+  CHECK_FALSE(cache.HasBinding(0));
+  CHECK(cache.loads==0);
+  CHECK(cache.creates==1);
+  shared.fail_upload=false;
+  cache.fail_load=true;
+  CHECK_FALSE(cache.RequestTextures(1));
+  CHECK_FALSE(cache.HasBinding(0));
+  CHECK(cache.loads==1);
+  cache.fail_load=false;
+  REQUIRE(cache.RequestTextures(1));
+  CHECK(cache.HasBinding(0));
+  CHECK(cache.loads==2);
+  CHECK(cache.creates==1);
+  REQUIRE(cache.RequestTextures(1));
+  CHECK(cache.loads==2);
+  {
+    auto lock=shared.AcquireLock();
+    shared.OnPhysicalWrite({16*4096,1},true);
+  }
+  cache.fail_load=true;
+  CHECK_FALSE(cache.RequestTextures(1));
+  CHECK_FALSE(cache.HasBinding(0));
+  cache.fail_load=false;
+  REQUIRE(cache.RequestTextures(1));
+  CHECK(cache.HasBinding(0));
+  CHECK(cache.loads==4);
+  CHECK(cache.creates==1);
+}

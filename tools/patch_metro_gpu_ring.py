@@ -142,8 +142,79 @@ def patch_upload_resources(sdk):
     for path,value in ((pool,source),(page_list,pages),(vk,vulkan),(dx,d3d),(shared,sm),(cp,cmd)):
         path.write_text(value)
 
+
+def patch_texture_upload_retry(sdk):
+    base=sdk/"src/gpu/xenos/pipeline/texture"
+    h=base/"cache.h"
+    h.write_text(replace(h.read_text(),"virtual void RequestTextures(u32 used_texture_mask);",
+        "virtual bool RequestTextures(u32 used_texture_mask);"))
+    c=base/"cache.cpp"
+    s=replace(c.read_text(),"void TextureCache::RequestTextures(u32 used_texture_mask) {",
+        "bool TextureCache::RequestTextures(u32 used_texture_mask) {")
+    s=replace(s,"""  if (batched_shared_memory_request_succeeded) {
+    for (const PendingTextureLoad& pending_load : pending_texture_loads) {
+      CommitPreparedTextureLoad(pending_load);
+    }
+  } else {
+    for (const PendingTextureLoad& pending_load : pending_texture_loads) {
+      if (pending_load.texture != nullptr) {
+        LoadTextureData(*pending_load.texture);
+      }
+    }
+  }
+  if (bindings_changed) {
+    UpdateHostTextureBindings(bindings_changed);
+  }
+}""","""  bool uploaded=true;
+  if (batched_shared_memory_request_succeeded) {
+    for (const PendingTextureLoad& pending_load : pending_texture_loads) {
+      if (!CommitPreparedTextureLoad(pending_load)) uploaded=false;
+    }
+  } else {
+    for (const PendingTextureLoad& pending_load : pending_texture_loads) {
+      if (pending_load.texture && !LoadTextureData(*pending_load.texture)) uploaded=false;
+    }
+  }
+  if (!uploaded) {
+    // Failed untile/upload is not a usable texture binding. Retain the
+    // cache objects and their outdated bits, but retry binding next draw.
+    // Also publish any invalid-register transitions in this request.
+    ResetTextureBindings();
+    if (bindings_changed) UpdateHostTextureBindings(bindings_changed);
+    return false;
+  }
+  if (bindings_changed) {
+    UpdateHostTextureBindings(bindings_changed);
+  }
+  return true;
+}""")
+    c.write_text(s)
+    # Both backends transition images for sampling only after base upload
+    # completion. Unsupported texture creation keeps its existing null
+    # binding policy; the failure above covers actual allocated textures.
+    for folder,cls,tail,failure in (
+        ("vulkan","VulkanTextureCache","VkImageView VulkanTextureCache::GetActiveBindingOrNullImageView",
+         'return draw_fail("texture_upload");'),
+        ("d3d12","D3D12TextureCache","bool D3D12TextureCache::IsActiveTextureSRVKeysUpToDate",
+         "return false;")):
+        root=sdk/"src/gpu/xenos"/folder
+        h=root/"texture_cache.h"
+        h.write_text(replace(h.read_text(),"void RequestTextures(u32 used_texture_mask) override;",
+            "bool RequestTextures(u32 used_texture_mask) override;"))
+        c=root/"texture_cache.cpp"
+        s=replace(c.read_text(),f"void {cls}::RequestTextures(u32 used_texture_mask) {{",
+            f"bool {cls}::RequestTextures(u32 used_texture_mask) {{")
+        s=replace(s,"  TextureCache::RequestTextures(used_texture_mask);",
+            "  if (!TextureCache::RequestTextures(used_texture_mask)) return false;")
+        s=replace(s,"\n}\n\n"+tail,"\n  return true;\n}\n\n"+tail)
+        c.write_text(s)
+        cp=root/"command_processor.cpp"
+        cp.write_text(replace(cp.read_text(),"  texture_cache_->RequestTextures(used_texture_mask);",
+            "  if (!texture_cache_->RequestTextures(used_texture_mask)) "+failure))
+
 def patch(sdk,tests):
     patch_upload_resources(sdk)
+    patch_texture_upload_retry(sdk)
     p=sdk/"src/gpu/xenos/command_processor.cpp"
     source=p.read_text()
     source=replace(source,"""void CommandProcessor::InitializeRingBuffer(u32 ptr, u32 size_log2) {
