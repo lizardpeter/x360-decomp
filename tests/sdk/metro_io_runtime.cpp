@@ -716,3 +716,32 @@ REX_TEST_CASE("metro_io_runtime: completion output faults preserve pending recor
     REQUIRE(c.Kernel("NtClose",{port})==0);
   });
 }
+
+REX_TEST_CASE("metro_io_runtime: completion queue capacity preserves FIFO and recovers",
+              "[kernel][files][metro_io_runtime]") {
+  KernelFixture fixture;
+  fixture.RunOnGuestThread([](Caller& c) {
+    using namespace rex::kernel;
+    constexpr u32 capacity=1024;
+    const u32 out=c.Alloc(4), key=c.Alloc(4), context=c.Alloc(4), status=c.Alloc(8);
+    const u32 poll=c.AllocQuad(0);
+    REQUIRE(c.Kernel("NtCreateIoCompletion",{out,0x1F0003,0,1})==0);
+    const u32 port=c.Load32(out);
+    for (u32 i=0;i<capacity;++i)
+      REQUIRE(c.Kernel("NtSetIoCompletion",{port,i,i+1,0,i+2})==0);
+    CHECK(c.Kernel("NtSetIoCompletion",{port,0xdeadbeef,0,0,0})==X_STATUS_INSUFFICIENT_RESOURCES);
+    for (u32 i=0;i<capacity;++i) {
+      REQUIRE(c.Kernel("NtRemoveIoCompletion",{port,key,context,status,poll})==0);
+      CHECK(c.Load32(key)==i);
+      CHECK(c.Load32(context)==i+1);
+      CHECK(c.Load32(status+4)==i+2);
+    }
+    CHECK(c.Kernel("NtRemoveIoCompletion",{port,key,context,status,poll})==X_STATUS_TIMEOUT);
+    REQUIRE(c.Kernel("NtSetIoCompletion",{port,0xabcdef01,0,0,9})==0);
+    REQUIRE(c.Kernel("NtRemoveIoCompletion",{port,key,context,status,poll})==0);
+    CHECK(c.Load32(key)==0xabcdef01);
+    CHECK(c.Load32(status+4)==9);
+    CHECK(c.Kernel("NtRemoveIoCompletion",{port,key,context,status,poll})==X_STATUS_TIMEOUT);
+    REQUIRE(c.Kernel("NtClose",{port})==0);
+  });
+}

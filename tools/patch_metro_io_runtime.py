@@ -288,6 +288,42 @@ def patch_io_completion(source):
     source=replace(source,IO_COMPLETION_CREATE_OLD,IO_COMPLETION_CREATE_NEW)
     return replace(source,IO_COMPLETION_REMOVE_OLD,IO_COMPLETION_REMOVE_NEW)
 
+
+# The host semaphore has a fixed maximum count. A producer must not publish
+# an uncounted queue entry when that maximum is reached or Release fails.
+def patch_completion_queue(header, implementation, io, file):
+    header=replace(header,"#include <queue>","#include <deque>")
+    header=replace(header,"std::queue<IONotification> notifications;",
+                   "std::deque<IONotification> notifications;")
+    header=replace(header,"/** Queues a notification and wakes one waiter. */",
+                   "/** Queues a notification and wakes one waiter; false if full. */")
+    header=replace(header,"REX_KERNEL_API void Queue(const IONotification& notification);",
+                   "REX_KERNEL_API bool Queue(const IONotification& notification);")
+    implementation=replace(implementation,
+        """void IOCompletionObject::Queue(const IONotification& notification) {
+  std::unique_lock<std::mutex> lock(notification_lock);
+
+  notifications.push(notification);
+  notification_semaphore->Release(1, nullptr);
+}""",
+        """bool IOCompletionObject::Queue(const IONotification& notification) {
+  std::unique_lock<std::mutex> lock(notification_lock);
+  if (notifications.size() >= kMaxNotifications) return false;
+  notifications.push_back(notification);
+  if (!notification_semaphore->Release(1, nullptr)) {
+    notifications.pop_back();
+    return false;
+  }
+  return true;
+}""")
+    implementation=replace(implementation,"notifications.pop();","notifications.pop_front();")
+    io=replace(io,"  port->Queue(notification);\n  return X_STATUS_SUCCESS;",
+                  "  return port->Queue(notification) ? X_STATUS_SUCCESS : X_STATUS_INSUFFICIENT_RESOURCES;")
+    file=replace(file,"      pin->Queue(notification);",
+                 """      if (!pin->Queue(notification))
+        REXSYS_WARN("IO completion port is full; file notification not delivered");""")
+    return header,implementation,io,file
+
 def patch_io(source):
     if source.count(ATA_BRANCH)!=1:
         raise ValueError("expected prior narrow ATA correction")
@@ -1307,6 +1343,10 @@ def main():
              info:patch_set_information(patch_volume_query(patch_file_information(info.read_text()))),
              hid:patch_storage_notifications(hid.read_text()),
              test:test.read_text()+"\n"+tests}
+    completion_header=a.sdk/"include/rex/kernel/object/io_completion_object.h"
+    completion_impl=a.sdk/"src/kernel/object/io_completion_object.cpp"
+    outputs[completion_header],outputs[completion_impl],outputs[io],outputs[file]=patch_completion_queue(
+        completion_header.read_text(),completion_impl.read_text(),outputs[io],outputs[file])
     patch_offline_endpoint_sources(a.sdk,outputs)
     for path,content in outputs.items():path.write_text(content)
     subprocess.run(["git","-C",str(a.sdk),"diff","--check"],check=True)

@@ -225,7 +225,6 @@ class IoRuntime(unittest.TestCase):
         self.assertIn("std::memcmp",SIG_VERIFY_NEW)
         with self.assertRaises(ValueError):corrected_signature_verifier(SIG_VERIFY_NEW)
 
-if __name__=="__main__":unittest.main()
 
 class IoCompletionContracts(unittest.TestCase):
     def test_checked_outputs_and_full_timeout(self):
@@ -239,3 +238,24 @@ class IoCompletionContracts(unittest.TestCase):
         self.assertNotIn("static_cast<u32>(*timeout)",remove)
         self.assertIn("memory.Store(status,result)",remove)
         with self.assertRaises(ValueError):patch_io_completion(patched)
+
+    def test_capacity_and_semaphore_rollback(self):
+        header="#include <queue>\nstd::queue<IONotification> notifications;\n/** Queues a notification and wakes one waiter. */\nREX_KERNEL_API void Queue(const IONotification& notification);"
+        impl="""void IOCompletionObject::Queue(const IONotification& notification) {
+  std::unique_lock<std::mutex> lock(notification_lock);
+
+  notifications.push(notification);
+  notification_semaphore->Release(1, nullptr);
+}
+notifications.pop();"""
+        h,i,k,f=patch_completion_queue(header,impl,
+            "  port->Queue(notification);\n  return X_STATUS_SUCCESS;",
+            "      pin->Queue(notification);")
+        self.assertIn("std::deque<IONotification>",h)
+        self.assertLess(i.index("notifications.size()"),i.index("notifications.push_back"))
+        self.assertIn("notifications.pop_back()",i)
+        self.assertIn("notifications.pop_front()",i)
+        self.assertIn("X_STATUS_INSUFFICIENT_RESOURCES",k)
+        self.assertIn("REXSYS_WARN",f)
+
+if __name__=="__main__":unittest.main()
