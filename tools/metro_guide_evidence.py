@@ -291,6 +291,26 @@ def offline_control_contract(image,base,funcs,thunks):
             "scope":"direct import calls in bounded functions; indirect and unresolved codes not classified",
             "response_semantics_verified":False}
 
+def verified_offline_request(contract):
+    """Require the independently recovered request shape, not its response."""
+    call=contract["observed_call"]
+    args=call["argument_provenance"]
+    stack=call["outgoing_stack_arguments"]
+    context={"kind":"argument","register":3}
+    def const(v):return {"kind":"const","value":v}
+    def field(n):return {"kind":"offset","base":context,"offset":n}
+    if (call["owner"]!="816E7948" or call["site"]!="816E79AC"
+        or call["control_code"]!="00474000"
+        or args.get("r4")!=const(0) or args.get("r6")!=context
+        or args.get("r7")!=field(4) or args.get("r9")!=const(0)
+        or args.get("r10")!=const(0) or stack.get("84")!=field(16)
+        or stack.get("92")!=const(4)):
+        raise ValueError("original device-control ABI differs")
+    cb=args.get("r5")
+    if cb!=const(0x816E7410):
+        raise ValueError("original device-control completion callback differs")
+    return cb["value"]
+
 def scan(label,raw,image,meta,catalog,stubs):
     base=meta["image_base"];pe=pe_info(image,base);thunks={}
     for row in imports(image,base,parse_xex(raw)):
@@ -494,6 +514,30 @@ def scan(label,raw,image,meta,catalog,stubs):
                         "caller_bodies":{hx(a):bounded_entry(image,base,pe,a,thunks,funcs[a]) for a in sorted(caller_set)},
                         "response_semantics_verified":False,
                         "control_contract":offline_control_contract(image,base,funcs,thunks)}
+        completion=verified_offline_request(offline_device["control_contract"])
+        # The request supplies an APC callback and context even though it has
+        # no input bytes. Recover the actual completion path and its direct
+        # callees before assigning any semantics to the four-byte result.
+        # A verified bounded callback does not establish driver behavior.
+        completion_extent=funcs.get(completion)
+        if completion_extent is None:
+            linear=linear_export_extent(image,base,pe,completion)
+            if not linear:raise ValueError("unbounded device completion callback")
+            completion_extent=linear[0]
+        if completion_extent>8192:
+            raise ValueError("oversized device completion callback")
+        completion_body=bounded_entry(image,base,pe,completion,thunks,completion_extent)
+        completion_targets=set()
+        for row in completion_body["operands"]:
+            if row["kind"]=="branch" and row.get("target") and not row.get("import"):
+                target=int(row["target"],16)
+                if target!=completion and target in funcs and funcs[target]<=8192:
+                    completion_targets.add(target)
+        offline_device["completion_contract"]={
+            "entry":hx(completion),"body":completion_body,
+            "direct_bodies":{hx(a):bounded_entry(image,base,pe,a,thunks,funcs[a])
+                             for a in sorted(completion_targets)},
+            "response_semantics_verified":False}
         print("OFFLINE_DEVICE owner",hx(entry),"bytes",extent,"direct callers",len(caller_set))
         # Integrated live run 46098090321 exposed these additional missing
         # kernel contracts. Recover the original caller's complete extent
