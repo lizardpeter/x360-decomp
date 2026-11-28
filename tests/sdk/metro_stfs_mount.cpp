@@ -190,3 +190,58 @@ REX_TEST_CASE_METHOD(Fixture,"STFS snapshot preserves original parent slot indic
   }
   FAIL("fixture must contain a nested file");
 }
+
+REX_TEST_CASE_METHOD(Fixture,"STFS snapshot resolves forward parent slots and rejects malformed graphs",
+                     "[filesystem][metro_stfs_open_file]") {
+  auto bytes=rex::platform::ReadHostFile(rex::test::GetFixtureFolder()/"stfs_con.bin");
+  REQUIRE(bytes);
+  REQUIRE(bytes->size()==65536);
+  constexpr size_t table=0xb000,slot_size=64;
+  auto at=[&](size_t slot){return table+slot*slot_size;};
+  auto parent=[&](std::vector<rex::u8>& image,size_t slot,rex::u16 value){
+    image[at(slot)+50]=static_cast<rex::u8>(value>>8);
+    image[at(slot)+51]=static_cast<rex::u8>(value);
+  };
+  auto text_at=[&](size_t slot,size_t count){
+    return std::string(reinterpret_cast<const char*>(bytes->data()+at(slot)),count);
+  };
+  REQUIRE(text_at(0,6)=="folder");
+  REQUIRE(text_at(1,5)=="a.txt");
+  REQUIRE(text_at(3,5)=="c.txt");
+  REQUIRE((*bytes)[at(4)+40]==0);
+  MountTemp(kRoot);
+  auto& fs=GetFileSystem();
+  auto forward=*bytes;
+  std::copy_n(forward.data()+at(0),slot_size,forward.data()+at(4));
+  // Deleted slot may retain stale bytes; the name-length field is authoritative.
+  forward[at(0)+40]=0;
+  parent(forward,3,4);
+  REQUIRE(rex::platform::WriteHostFile(GetTemp()/"forward.bin",forward));
+  auto source=Open("\\Device\\Test\\forward.bin");
+  REQUIRE(fs.MountStfsFile("\\Device\\ForwardStfs",*source.file));
+  CHECK(ReadText(*Open("\\Device\\ForwardStfs\\folder\\c.txt").file)=="charlie in folder\n");
+  CHECK(ReadText(*Open("\\Device\\ForwardStfs\\a.txt").file)=="alpha\n");
+  auto volume=fs.GetVolume("\\Device\\ForwardStfs");
+  REQUIRE(volume);
+  CHECK(volume->available_allocation_units==0);
+  REQUIRE(fs.Unmount("\\Device\\ForwardStfs"));
+  for (unsigned mutation=0;mutation<8;++mutation) {
+    auto bad=forward;
+    if (mutation==0) parent(bad,4,4); // self-cycle
+    else if (mutation==1) {
+      std::copy_n(bad.data()+at(4),slot_size,bad.data()+at(5));
+      bad[at(5)]='F';parent(bad,4,5);parent(bad,5,4);
+    } else if (mutation==2) parent(bad,3,1); // file cannot parent a file
+    else if (mutation==3) parent(bad,3,0); // vacant slot
+    else if (mutation==4) bad[at(3)]=0; // nonzero length with embedded NUL
+    else if (mutation==5) bad[0x398]=3; // total blocks less than existing file block
+    else if (mutation==6) bad[at(2)+41]=1; // length exceeds valid block count
+    else bad[at(2)+41]=3; // valid blocks exceed allocated
+    const auto name="invalid"+std::to_string(mutation)+".bin";
+    REQUIRE(rex::platform::WriteHostFile(GetTemp()/name,bad));
+    auto input=Open("\\Device\\Test\\"+name);
+    CHECK_FALSE(fs.MountStfsFile("\\Device\\ForwardStfs",*input.file));
+    CHECK_FALSE(fs.Stat("\\Device\\ForwardStfs"));
+    CHECK(fs.GetMounts().size()==1);
+  }
+}
