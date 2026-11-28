@@ -66,3 +66,31 @@ class DeferredStartup(unittest.TestCase):
         self.assertNotIn("ctx.r5.u32",code)
         with self.assertRaises(ValueError):
             insert("  // METRO_GUEST_PC 816BD36C\n","xam",{"816BD36C":plan["816BD368"]})
+
+from metro_guide_evidence import offline_control_contract
+class OfflineDeviceControlEvidence(unittest.TestCase):
+    def test_recovers_only_known_control_family(self):
+        import struct
+        base=0x816E79A0
+        thunk=0x816E8000
+        call=0x816E79AC
+        def bl(pc):
+            return 0x48000001 | ((thunk-pc)&0x03FFFFFC)
+        # lis r8,0x47; ori r8,r8,0x4000; li r9,0; bl
+        words=[0x3D000047,0x61084000,0x39200000,bl(call)]
+        # An independent peer has a known same-family code.
+        words += [0x3D000047,0x61084004,0x39200000,bl(base+28)]
+        # A different device family is not a peer.
+        words += [0x3D000007,0x61084000,0x39200000,bl(base+44)]
+        image=struct.pack(">"+"I"*len(words),*words)
+        thunks={thunk:{"name":"NtDeviceIoControlFile"}}
+        receipt=offline_control_contract(image,base,
+            {base:16,base+16:16,base+32:16},thunks)
+        self.assertEqual(receipt["observed_call"]["control_code"],"00474000")
+        self.assertEqual(receipt["observed_call"]["argument_provenance"]["r9"],
+                         {"kind":"const","value":0})
+        self.assertEqual([r["control_code"] for r in receipt["known_family_peers"]],
+                         ["00474004"])
+        self.assertFalse(receipt["response_semantics_verified"])
+        with self.assertRaises(ValueError):
+            offline_control_contract(image,base,{base+16:16},thunks)
