@@ -486,3 +486,105 @@ REX_TEST_CASE_METHOD(Fixture,"metro_gpu_ring: invalid writeback configuration ne
   driver.DetachTitle();
   driver.Shutdown();
 }
+
+#include "gpu/xenos/host/graphics_upload_buffer_pool.h"
+#include "gpu/xenos/host/page_list.h"
+#include <limits>
+
+namespace {
+struct MetroUploadPool : rex::gpu::GraphicsUploadBufferPool {
+  explicit MetroUploadPool(size_t size):GraphicsUploadBufferPool(size) {}
+  using GraphicsUploadBufferPool::Request;
+  using GraphicsUploadBufferPool::RequestPartial;
+  bool fail=false;
+  unsigned created=0;
+  std::vector<std::pair<size_t,size_t>> flushes;
+  size_t Used() const {return current_page_used_;}
+  size_t Flushed() const {return current_page_flushed_;}
+  bool EmptyWritable() const {return writable_first_==nullptr && writable_last_==nullptr;}
+  bool ValidWritableTail() const {
+    const Page* tail=nullptr;
+    for (auto* page=writable_first_;page;page=page->next) tail=page;
+    return tail==writable_last_;
+  }
+  std::unique_ptr<Page> CreatePageImplementation() override {
+    if(fail) return {};
+    ++created;
+    return std::make_unique<Page>();
+  }
+  void FlushPageWrites(Page*,size_t offset,size_t size) override {
+    flushes.emplace_back(offset,size);
+  }
+};
+}
+REX_TEST_CASE("metro_gpu_ring: upload allocation failure retires the old cursor and supports retry",
+              "[gpu][metro_gpu_ring]") {
+  MetroUploadPool pool(64);
+  size_t offset=999;
+  auto* first=pool.Request(1,48,16,offset);
+  REQUIRE(first); CHECK(offset==0); CHECK(pool.Used()==48);
+  pool.fail=true;
+  offset=999;
+  CHECK(pool.Request(2,32,16,offset)==nullptr);
+  CHECK(offset==999);
+  CHECK(pool.Used()==0);
+  CHECK(pool.Flushed()==0);
+  CHECK(pool.EmptyWritable());
+  REQUIRE(pool.flushes.size()==1);
+  CHECK(pool.flushes[0].first==0);
+  CHECK(pool.flushes[0].second==48);
+  CHECK(pool.Request(2,32,16,offset)==nullptr);
+  pool.Reclaim(1);
+  CHECK(pool.ValidWritableTail());
+  REQUIRE(pool.Request(2,32,16,offset)==first);
+  CHECK(offset==0);
+  CHECK(pool.Used()==32);
+  CHECK(pool.created==1);
+  pool.fail=false;
+  REQUIRE(pool.Request(3,48,16,offset)!=nullptr);
+  CHECK(offset==0);
+  CHECK(pool.created==2);
+}
+REX_TEST_CASE("metro_gpu_ring: upload extent arithmetic never wraps or returns zero progress",
+              "[gpu][metro_gpu_ring]") {
+  MetroUploadPool pool(63);
+  size_t offset=999,granted=777;
+  CHECK(pool.Request(1,std::numeric_limits<size_t>::max(),16,offset)==nullptr);
+  CHECK(pool.Request(1,63,16,offset)==nullptr);
+  CHECK(pool.Request(1,8,3,offset)==nullptr);
+  CHECK(pool.RequestPartial(1,0,16,offset,granted)==nullptr);
+  CHECK(pool.RequestPartial(1,8,64,offset,granted)==nullptr);
+  CHECK(offset==999);
+  CHECK(granted==777);
+  CHECK(pool.created==0);
+  REQUIRE(pool.RequestPartial(1,std::numeric_limits<size_t>::max(),16,offset,granted));
+  CHECK(offset==0);
+  CHECK(granted==48);
+  REQUIRE(pool.RequestPartial(1,32,8,offset,granted));
+  CHECK(offset==48);
+  CHECK(granted==8);
+  REQUIRE(pool.RequestPartial(2,32,16,offset,granted));
+  CHECK(offset==0);
+  CHECK(granted==32);
+}
+REX_TEST_CASE("metro_gpu_ring: resetting a page timeline retains the writable list tail",
+              "[gpu][metro_gpu_ring]") {
+  struct Page {rex::u64 last_submission_index;Page* next;};
+  Page a{8,nullptr},b{9,nullptr},c{10,nullptr};
+  Page* wf=&a;Page* wl=&b;Page* sf=nullptr;Page* sl=nullptr;a.next=&b;
+  rex::gpu::ResetPageTimeline(sf,sl,wf,wl);
+  CHECK(wf==&a);CHECK(wl==&b);CHECK(a.next==&b);
+  CHECK(a.last_submission_index==0);CHECK(b.last_submission_index==0);
+  sf=sl=&c;
+  rex::gpu::ReclaimPages(sf,sl,wf,wl,10);
+  CHECK(wf==&a);CHECK(wl==&c);CHECK(b.next==&c);
+  CHECK(sf==nullptr);CHECK(sl==nullptr);
+  // No writable pages, then both lists populated.
+  wf=wl=nullptr;sf=sl=&a;a.next=nullptr;
+  rex::gpu::ResetPageTimeline(sf,sl,wf,wl);
+  CHECK(wf==&a);CHECK(wl==&a);
+  sf=sl=&b;b.next=nullptr;b.last_submission_index=20;
+  rex::gpu::ResetPageTimeline(sf,sl,wf,wl);
+  CHECK(wf==&a);CHECK(wl==&b);CHECK(a.next==&b);
+  CHECK(b.last_submission_index==0);
+}

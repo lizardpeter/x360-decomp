@@ -9,7 +9,141 @@ def replace(source,old,new):
     if source.count(old)!=1:raise ValueError("GPU ring patch anchor: "+old[:100])
     return source.replace(old,new,1)
 
+
+def patch_upload_resources(sdk):
+    pool=sdk/"src/gpu/xenos/host/graphics_upload_buffer_pool.cpp"
+    source=pool.read_text()
+    source=replace(source,"""  REX_ASSERT(rex::is_pow2(alignment));
+  size = rex::RoundUpPow2(size, alignment);
+  REX_ASSERT(size <= page_size_);
+  if (size > page_size_) {
+    return nullptr;
+  }""","""  if (!rex::is_pow2(alignment) || !page_size_ || size>page_size_ ||
+      ((-size)&(alignment-1))>page_size_-size) return nullptr;
+  size += (-size)&(alignment-1);""")
+    source=replace(source,"""  size_t current_page_used_aligned = rex::RoundUpPow2(current_page_used_, alignment);
+  if (current_page_used_aligned + size > page_size_ || !writable_first_) {""","""  const size_t padding=(-current_page_used_)&(alignment-1);
+  size_t current_page_used_aligned=0;
+  const bool fits=current_page_used_<=page_size_ &&
+      padding<=page_size_-current_page_used_ &&
+      size<=page_size_-current_page_used_-padding;
+  if (fits) current_page_used_aligned=current_page_used_+padding;
+  if (!fits || !writable_first_) {""")
+    source=replace(source,"""    if (!writable_first_) {
+      std::unique_ptr<Page> created = CreatePageImplementation();""","""    // The old current page has already been retired. Reset its counters
+    // before allocation, including the path where the host runs out of memory.
+    current_page_used_=0;
+    current_page_used_aligned=0;
+    current_page_flushed_=0;
+    if (!writable_first_) {
+      std::unique_ptr<Page> created = CreatePageImplementation();""")
+    source=replace(source,"""    current_page_used_ = 0;
+    current_page_used_aligned = 0;
+    current_page_flushed_ = 0;
+  }
+  writable_first_->last_submission_index""","""  }
+  writable_first_->last_submission_index""")
+    source=replace(source,"""  REX_ASSERT(rex::is_pow2(alignment));
+  size = rex::RoundUpPow2(size, alignment);
+  size = std::min(size, page_size_);
+  size_t current_page_used_aligned = rex::RoundUpPow2(current_page_used_, alignment);
+  if (current_page_used_aligned + alignment <= page_size_) {
+    size = std::min(size, (page_size_ - current_page_used_aligned) & ~(alignment - 1));
+  }""","""  if (!size || !rex::is_pow2(alignment)) return nullptr;
+  const size_t maximum=page_size_&~(alignment-1);
+  if (!maximum) return nullptr;
+  size=std::min(size,maximum);
+  size+=(-size)&(alignment-1);
+  const size_t padding=(-current_page_used_)&(alignment-1);
+  if (writable_first_ && current_page_used_<=page_size_ &&
+      padding<=page_size_-current_page_used_) {
+    const size_t available=(page_size_-current_page_used_-padding)&~(alignment-1);
+    if (available) size=std::min(size,available);
+  }""")
+    page_list=sdk/"src/gpu/xenos/host/page_list.h"
+    pages=page_list.read_text()
+    pages=replace(pages,"""  if (writable_last) {
+    writable_last->next = submitted_first;
+  } else {
+    writable_first = submitted_first;
+  }
+  writable_last = submitted_last;""","""  // An empty submitted list must not discard the writable tail.
+  if (submitted_first) {
+    if (writable_last) writable_last->next=submitted_first;
+    else writable_first=submitted_first;
+    writable_last=submitted_last;
+  }""")
+    vk=sdk/"src/gpu/xenos/host/vulkan/vulkan_upload_buffer_pool.cpp"
+    vulkan=replace(vk.read_text(),
+        """u32 memory_type_expanded = objects::ChooseHostMemoryType(
+            vulkan_device_->GetMemoryTypes(), memory_requirements.memoryTypeBits, false);""",
+        """u32 memory_type_expanded = objects::ChooseHostMemoryType(
+            vulkan_device_->GetMemoryTypes(), memory_requirements_expanded.memoryTypeBits, false);""")
+    dx=sdk/"src/gpu/xenos/host/d3d12/d3d12_upload_buffer_pool.cpp"
+    d3d=replace(dx.read_text(),"""    buffer->Release();
+    return nullptr;""","""    // ComPtr owns this reference and releases it on scope exit.
+    return nullptr;""")
+    # D3D12 has the same shared-memory validity ordering bug as Vulkan.
+    shared=sdk/"src/gpu/xenos/d3d12/shared_memory.cpp"
+    sm=replace(shared.read_text(),"""      MarkRangeValid(upload_range_start << GetPageSizeLog2(), static_cast<u32>(upload_buffer_size),
+                     false);
+      const u8* upload_source =
+          GetPhysicalForRead(GetMemory(), upload_range_start << GetPageSizeLog2(),
+                             static_cast<u32>(upload_buffer_size));
+      if (!upload_source) {
+        return false;
+      }
+      std::memcpy(upload_buffer_mapping, upload_source, upload_buffer_size);""","""      const size_t page_bytes=size_t{1}<<GetPageSizeLog2();
+      const size_t remaining=size_t{upload_range_length}<<GetPageSizeLog2();
+      if (!upload_buffer_size || upload_buffer_size>remaining ||
+          (upload_buffer_size&(page_bytes-1))) return false;
+      const u8* upload_source=GetPhysicalForRead(GetMemory(),
+          upload_range_start<<GetPageSizeLog2(),static_cast<u32>(upload_buffer_size));
+      if (!upload_source) return false;
+      MarkRangeValid(upload_range_start<<GetPageSizeLog2(),static_cast<u32>(upload_buffer_size),
+                     false);
+      std::memcpy(upload_buffer_mapping,upload_source,upload_buffer_size);""")
+    cp=sdk/"src/gpu/xenos/d3d12/command_processor.cpp"
+    cmd=replace(cp.read_text(),"#include <bit>","#include <array>\n#include <bit>")
+    cmd=replace(cmd,"""  const Shader::ConstantRegisterMap& constant_map_vertex = vertex_shader->GetConstantRegisterMap();""",
+        """  std::array<std::pair<u32,u32>,kVertexFetchCount> vertex_ranges{};
+  std::array<u64,2> vertex_requested{};
+  size_t vertex_range_count=0;
+  const Shader::ConstantRegisterMap& constant_map_vertex = vertex_shader->GetConstantRegisterMap();""")
+    cmd=replace(cmd,"""      u32 vfetch_index = i * 32 + j;
+      u64 vfetch_bit = static_cast<u64>(1) << (vfetch_index & 63);
+      if (vertex_buffers_in_sync_[vfetch_index >> 6] & vfetch_bit) {
+        continue;
+      }
+      xenos::VertexFetch vfetch_constant = regs.GetVertexFetch(vfetch_index);""","""      const u32 vfetch_index=i*32+j;
+      if (vfetch_index>=kVertexFetchCount) return false;
+      const u64 vfetch_bit=u64{1}<<(vfetch_index&63);
+      const xenos::VertexFetch vfetch_constant=regs.GetVertexFetch(vfetch_index);
+      if ((vertex_buffers_in_sync_[vfetch_index>>6]&vfetch_bit) &&
+          shared_memory_->IsRangeValid(vfetch_constant.address<<2,vfetch_constant.size<<2)) continue;
+      vertex_buffers_in_sync_[vfetch_index>>6]&=~vfetch_bit;""")
+    cmd=replace(cmd,"""      if (!shared_memory_->RequestRange(vfetch_constant.address << 2, vfetch_constant.size << 2)) {
+        REXGPU_FAIL(false,
+                    "Failed to request vertex buffer at 0x{:08X} (size {}) in the "
+                    "shared memory",
+                    vfetch_constant.address << 2, vfetch_constant.size << 2);
+      }
+      vertex_buffers_in_sync_[vfetch_index >> 6] |= vfetch_bit;
+    }
+  }""","""      vertex_ranges[vertex_range_count++]={vfetch_constant.address<<2,vfetch_constant.size<<2};
+      vertex_requested[vfetch_index>>6]|=vfetch_bit;
+    }
+  }
+  if (vertex_range_count) {
+    if (!shared_memory_->RequestRanges(vertex_ranges.data(),vertex_range_count)) return false;
+    for (u32 i=0;i<vertex_requested.size();++i)
+      vertex_buffers_in_sync_[i]|=vertex_requested[i];
+  }""")
+    for path,value in ((pool,source),(page_list,pages),(vk,vulkan),(dx,d3d),(shared,sm),(cp,cmd)):
+        path.write_text(value)
+
 def patch(sdk,tests):
+    patch_upload_resources(sdk)
     p=sdk/"src/gpu/xenos/command_processor.cpp"
     source=p.read_text()
     source=replace(source,"""void CommandProcessor::InitializeRingBuffer(u32 ptr, u32 size_log2) {
