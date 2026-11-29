@@ -51,5 +51,17 @@ int main(){
     s.gpr[4]=0x2000;s.gpr[5]=4;
     r=run(x(3,4,5,23),s);check(r.gpr[3]==0x89abcdefu,"indexed load");
     s.gpr[3]=0x12345678;r=run(x(3,4,5,151),s);check(r.gpr[3]==s.gpr[3],"indexed store");
+    s.gpr[3]=0x12345678abcdef00ull;s.gpr[4]=0x12345678abcdef01ull;
+    s.xer=0x80000000;s.cr=0x23456789;
+    r=run(0x7c692278,s);check(r.gpr[9]==1&&r.cr==s.cr&&r.xer==s.xer,"original kernel xor");
+    r=run(x(3,9,4,316)|1,s);check(r.gpr[9]==1&&r.cr==0x53456789&&r.xer==s.xer,"xor. records result and SO");
+    s.gpr[4]=0x8000000000000020ull;
+    r=run(0x7086001f,s);check(r.gpr[6]==0&&r.cr==0x33456789&&r.xer==s.xer,"original kernel andi.");
+    s.gpr[4]=0x80000000ffff001full;
+    r=run(0x7086001f,s);check(r.gpr[6]==31&&r.cr==0x53456789,"andi. zero-extended immediate");
+    r=run(d(29,4,6,0xffff),s);check(r.gpr[6]==0xffff0000u&&r.cr==0x53456789,"andis.");
+    r=run(d(26,4,6,0xffff),s);check(r.gpr[6]==(s.gpr[4]^0xffffu)&&r.cr==s.cr,"xori");
+    r=run(d(27,4,6,0xffff),s);check(r.gpr[6]==(s.gpr[4]^0xffff0000u)&&r.cr==s.cr,"xoris");
+    r=run(x(3,9,4,28)|1,s);check(r.gpr[9]==(s.gpr[3]&s.gpr[4])&&r.cr==0x53456789,"and. result");
     std::cout<<"PPC carry, wrap masks, insert, DS loads, hinted branches and cache-hint regressions passed\n";
 }

@@ -86,8 +86,9 @@ BootstrapResult bootstrap_ppc(const ModuleManifest& m,abi::GuestMemory& memory,
             s.gpr[d]=s.gpr[a]*static_cast<std::uint64_t>(imm);
         }else if(op==31&&(xo==246||xo==278)&&!(w&1)){
             // Cache touch hints have no architectural memory or register effect.
-        }else if(op==31&&xo==28&&!(w&1)){
-            s.gpr[a]=s.gpr[d]&s.gpr[b];
+        }else if(op==31&&(xo==28||xo==316)){
+            s.gpr[a]=xo==28?s.gpr[d]&s.gpr[b]:s.gpr[d]^s.gpr[b];
+            if(w&1)compare_field(s,0,compare(std::bit_cast<std::int64_t>(s.gpr[a]),std::int64_t{0}));
         }else if(op==31&&xo==136&&!(w&1)){
             s.gpr[d]=add_carry(s,~s.gpr[a],s.gpr[b],bool(s.xer&0x20000000u));
         }else if(op==31&&xo==40){
@@ -124,8 +125,14 @@ BootstrapResult bootstrap_ppc(const ModuleManifest& m,abi::GuestMemory& memory,
             if(xo==0)condition=compare(wide?std::bit_cast<std::int64_t>(s.gpr[a]):sign_extend(static_cast<std::uint32_t>(s.gpr[a]),32),wide?std::bit_cast<std::int64_t>(s.gpr[b]):sign_extend(static_cast<std::uint32_t>(s.gpr[b]),32));
             else condition=compare(wide?s.gpr[a]:std::uint64_t(static_cast<std::uint32_t>(s.gpr[a])),wide?s.gpr[b]:std::uint64_t(static_cast<std::uint32_t>(s.gpr[b])));
             compare_field(s,field,condition);
-        }else if(op==24||op==25){
-            s.gpr[a]=s.gpr[d]|(std::uint64_t(w&65535)<<(op==25?16:0));
+        }else if(op>=24&&op<=29){
+            const auto mask=std::uint64_t(w&65535)<<((op&1)?16:0);
+            if(op<=25)s.gpr[a]=s.gpr[d]|mask;
+            else if(op<=27)s.gpr[a]=s.gpr[d]^mask;
+            else{
+                s.gpr[a]=s.gpr[d]&mask;
+                compare_field(s,0,compare(std::bit_cast<std::int64_t>(s.gpr[a]),std::int64_t{0}));
+            }
         }else if(op==31&&xo==444){
             s.gpr[a]=s.gpr[d]|s.gpr[b];
             if(w&1)compare_field(s,0,compare(std::bit_cast<std::int64_t>(s.gpr[a]),std::int64_t{0}));
