@@ -453,27 +453,27 @@ REX_TEST_CASE("metro_input_bridge: keystroke release and new presses take preced
   pad.buttons=kPadA;
   auto key=synth.Next(pad,100);
   REQUIRE(key);CHECK(key->virtual_key==static_cast<u16>(rex::VirtualKey::kXInputPadA));
-  CHECK(key->flags==kKeystrokeKeyDown);
+  CHECK(key->flags==rex::hid::detail::kKeystrokeKeyDown);
   CHECK_FALSE(synth.Next(pad,499));
   key=synth.Next(pad,500);
-  REQUIRE(key);CHECK(key->flags==(kKeystrokeKeyDown|kKeystrokeRepeat));
+  REQUIRE(key);CHECK(key->flags==(rex::hid::detail::kKeystrokeKeyDown|rex::hid::detail::kKeystrokeRepeat));
   pad.buttons=0; // A released after the next repeat became due.
   key=synth.Next(pad,1000);
-  REQUIRE(key);CHECK(key->flags==kKeystrokeKeyUp);
+  REQUIRE(key);CHECK(key->flags==rex::hid::detail::kKeystrokeKeyUp);
   CHECK_FALSE(synth.Next(pad,1100));
   pad.buttons=kPadA;
   REQUIRE(synth.Next(pad,1200));
   pad.buttons=kPadA|kPadB;
   key=synth.Next(pad,1800);
   REQUIRE(key);CHECK(key->virtual_key==static_cast<u16>(rex::VirtualKey::kXInputPadB));
-  CHECK(key->flags==kKeystrokeKeyDown);
+  CHECK(key->flags==rex::hid::detail::kKeystrokeKeyDown);
   pad.buttons=kPadB; // unrelated release does not cancel B's repeat.
   key=synth.Next(pad,2200);
   REQUIRE(key);CHECK(key->virtual_key==static_cast<u16>(rex::VirtualKey::kXInputPadA));
-  CHECK(key->flags==kKeystrokeKeyUp);
+  CHECK(key->flags==rex::hid::detail::kKeystrokeKeyUp);
   key=synth.Next(pad,2201);
   REQUIRE(key);CHECK(key->virtual_key==static_cast<u16>(rex::VirtualKey::kXInputPadB));
-  CHECK(key->flags==(kKeystrokeKeyDown|kKeystrokeRepeat));
+  CHECK(key->flags==(rex::hid::detail::kKeystrokeKeyDown|rex::hid::detail::kKeystrokeRepeat));
 }
 REX_TEST_CASE("metro_input_bridge: keystroke repeat timing survives guest clock rollover",
               "[kernel][input][metro_input_bridge]") {
@@ -484,13 +484,13 @@ REX_TEST_CASE("metro_input_bridge: keystroke repeat timing survives guest clock 
   REQUIRE(synth.Next(pad,start));
   CHECK_FALSE(synth.Next(pad,start+399u));
   auto key=synth.Next(pad,start+400u);
-  REQUIRE(key);CHECK(key->flags==(kKeystrokeKeyDown|kKeystrokeRepeat));
+  REQUIRE(key);CHECK(key->flags==(rex::hid::detail::kKeystrokeKeyDown|rex::hid::detail::kKeystrokeRepeat));
   CHECK_FALSE(synth.Next(pad,start+499u));
   key=synth.Next(pad,start+500u);
-  REQUIRE(key);CHECK(key->flags==(kKeystrokeKeyDown|kKeystrokeRepeat));
+  REQUIRE(key);CHECK(key->flags==(rex::hid::detail::kKeystrokeKeyDown|rex::hid::detail::kKeystrokeRepeat));
   pad.buttons=0;
   key=synth.Next(pad,start+900u);
-  REQUIRE(key);CHECK(key->flags==kKeystrokeKeyUp);
+  REQUIRE(key);CHECK(key->flags==rex::hid::detail::kKeystrokeKeyUp);
   CHECK_FALSE(synth.Next(pad,start+1000u));
 }
 REX_TEST_CASE("metro_input_bridge: reconnecting a controller starts a fresh keystroke state",
@@ -501,7 +501,7 @@ REX_TEST_CASE("metro_input_bridge: reconnecting a controller starts a fresh keys
     g_fake[0].devices={MakePad(2,1)};
     g_fake[0].states[2]=Buttons(kPadA);
     auto stroke=input.GetKeystroke(1,KeystrokeSource::kPad);
-    REQUIRE(stroke);CHECK(stroke->flags==kKeystrokeKeyDown);
+    REQUIRE(stroke);CHECK(stroke->flags==rex::hid::detail::kKeystrokeKeyDown);
     const auto before=input.GetState(1);
     REQUIRE(before);
     g_fake[0].devices.clear();
@@ -514,7 +514,7 @@ REX_TEST_CASE("metro_input_bridge: reconnecting a controller starts a fresh keys
     g_fake[0].states[2]=Buttons(kPadA);
     ++g_fake[0].revision;
     stroke=input.GetKeystroke(1,KeystrokeSource::kPad);
-    REQUIRE(stroke);CHECK(stroke->flags==kKeystrokeKeyDown);
+    REQUIRE(stroke);CHECK(stroke->flags==rex::hid::detail::kKeystrokeKeyDown);
     CHECK(stroke->virtual_key==static_cast<u16>(rex::VirtualKey::kXInputPadA));
     const auto after=input.GetState(1);
     REQUIRE(after);CHECK(after->packet>=before->packet);

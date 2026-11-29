@@ -11,3 +11,7 @@ The project targets the Xbox 360 operating system, not a dashboard clone. Metro 
 The component registry is an acyclic allowed source-dependency graph. Original runtime callbacks or cycles cross ABI interfaces, not circular source imports. This structure reduces later moves but cannot guarantee no refactoring as original internals become known.
 
 Full-system scope requires verified kernel/hypervisor/boot firmware evidence and device semantics beyond the current dashboard update. No full system boot, native executable or physical-console compatibility is claimed.
+
+## Kernel-first reconstruction track
+
+See [kernel-reconstruction.md](kernel-reconstruction.md). The original retail kernel is the desired behavioral authority; hosted compatibility providers remain an explicitly separate baseline until validated original kernel code and hardware contracts can replace them.
