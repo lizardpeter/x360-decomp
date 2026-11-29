@@ -2,7 +2,7 @@ name: Original retail kernel RTL differential
 on:
   push:
     branches: [main]
-    paths: ['tools/native/kernel_original_rtl_probe.cpp','runtime/execution/bootstrap_ppc.cpp','runtime/host/rtl_memory.cpp','.github/workflows/kernel-original-rtl.yml']
+    paths: ['tools/native/kernel_original_rtl_probe.cpp','runtime/execution/bootstrap_ppc.cpp','runtime/host/rtl_memory.cpp','src/os/kernel/rtl_memory_17559.cpp','include/os/kernel/rtl_memory_17559.hpp','.github/workflows/kernel-original-rtl.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
           python tools/stage_kernel_analysis.py
       - name: Run original kernel routines on isolated synthetic memory
         run: |
-          c++ -std=c++20 -O2 -Iinclude tools/native/kernel_original_rtl_probe.cpp runtime/execution/bootstrap_ppc.cpp runtime/execution/module_registry.cpp runtime/machine/address_space.cpp runtime/host/rtl_memory.cpp -o build/kernel-original-rtl
+          c++ -std=c++20 -O2 -Iinclude tools/native/kernel_original_rtl_probe.cpp runtime/execution/bootstrap_ppc.cpp runtime/execution/module_registry.cpp runtime/machine/address_space.cpp runtime/host/rtl_memory.cpp src/os/kernel/rtl_memory_17559.cpp -o build/kernel-original-rtl
           set -o pipefail
           build/kernel-original-rtl originals/decoded/kernel_17559.image.bin | tee build/kernel-original-rtl.txt
       - uses: actions/upload-artifact@v4

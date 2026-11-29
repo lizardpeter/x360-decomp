@@ -26,9 +26,11 @@ int main(){
     }
     check(call(0x11a,0x10000,0x20000,8193).first==ImportCallResult::fault,"compare across gap");
     check(call(0x126,0x10000,8192,0x12345678).first==ImportCallResult::completed,"fill");
-    check(call(0x11b,0x10000,8192,0x12345678).second==2048,"word matches");
-    check(m.store_be32(0x10004,0)&&call(0x11b,0x10000,8192,0x12345678).second==2047,"word nonprefix matches");
-    check(call(0x11b,0x10001,4,0).second==0,"unaligned compare");
+    check(call(0x11b,0x10000,8192,0x12345678).second==8192,"word prefix bytes");
+    check(m.store_be32(0x10004,0)&&call(0x11b,0x10000,8192,0x12345678).second==4,"stop at first mismatching word");
+    check(call(0x11b,0x10001,4,0).second==0,"unaligned hosted boundary");
+    check(call(0x11b,0x10004,8192,0x12345678).second==0,"early mismatch does not read across gap");
+    check(call(0x11b,0x10008,8192,0x12345678).first==ImportCallResult::fault,"matching prefix reaches inaccessible memory");
     check(call(0x126,0x10000,8196,0).first==ImportCallResult::fault,"atomic fill");
     std::uint32_t value{};check(m.load_be32(0x10000,value)&&value==0x12345678,"failed fill preserved bytes");
     const std::array<std::uint8_t,8> ansi{'M','e','t','r','o',0,0,0},wide{0,'X',0,'U',0,'I',0,0};

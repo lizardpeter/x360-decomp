@@ -1,4 +1,5 @@
 #include "host/rtl_memory.hpp"
+#include "os/kernel/rtl_memory_17559.hpp"
 #include <algorithm>
 #include <vector>
 namespace x360::host {
@@ -7,10 +8,6 @@ namespace {
 constexpr std::uint32_t max_transfer=16*1024*1024;
 bool range(abi::Address a,std::uint32_t n){
     return std::uint64_t(a)+n<=0x100000000ull;
-}
-std::uint32_t word(std::span<const std::uint8_t> b,std::size_t at){
-    return (std::uint32_t(b[at])<<24)|(std::uint32_t(b[at+1])<<16)|
-           (std::uint32_t(b[at+2])<<8)|b[at+3];
 }
 ImportCallResult done(abi::GuestCall& s,std::uint32_t value){
     s.gpr[3]=value;return ImportCallResult::completed;
@@ -45,15 +42,8 @@ ImportCallResult RtlMemory::call(std::uint16_t ordinal,abi::GuestCall& s,abi::Gu
         if(!range(a,n))return ImportCallResult::fault;
         if(!n)return ordinal==0x11b?done(s,0):ImportCallResult::completed;
         if(ordinal==0x11b){
-            std::array<std::uint8_t,4096> block{};
-            std::uint32_t count=0;
-            for(std::uint32_t off=0;off<n;){
-                const auto len=std::min<std::uint32_t>(block.size(),n-off);
-                if(!memory.read(a+off,std::span(block).first(len)))return ImportCallResult::fault;
-                for(std::uint32_t j=0;j<len;j+=4)count+=word(block,j)==pattern;
-                off+=len;
-            }
-            return done(s,count);
+            auto prefix=kernel::retail_17559::compare_memory_ulong(memory,a,n,pattern);
+            return prefix?done(s,*prefix):ImportCallResult::fault;
         }
         // A single atomic guest-memory write avoids partially modifying a
         // destination spanning a hole or a protected region.

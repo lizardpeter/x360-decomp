@@ -65,7 +65,9 @@ allow = ["abi"]
 id = "host"
 source = "runtime/host"
 headers = "include/host"
-allow = ["abi","hardware"]
+# Hosted providers may invoke portable, original-evidenced kernel routines.
+# Kernel code remains independent of hosted providers.
+allow = ["abi","hardware","kernel"]
 
 [[component]]
 id = "execution"
