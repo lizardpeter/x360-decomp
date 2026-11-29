@@ -1,0 +1,49 @@
+name: Original retail kernel XAM linkage
+on:
+  push:
+    branches: [main]
+    paths: ['tools/verify_module_loading.py','tools/native/module_probe.cpp','runtime/execution/module_registry.cpp','runtime/launcher/module_loader.cpp','tools/stage_kernel_analysis.py','tools/recover_kernel_image.py','.github/workflows/kernel-linkage.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linkage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          repository: InvoxiPlayGames/xenon-bltool
+          ref: e780331d0a561405f756f75be81c66f1b6a12fa5
+          path: build/reference/xenon-bltool
+          persist-credentials: false
+      - name: Recover original kernel and verify images
+        run: |
+          make -C build/reference/xenon-bltool
+          python tools/fetch_originals.py --only kernel_base_ce1888 --only pirs --only dash_basic
+          python tools/recover_kernel_image.py --reference build/reference/xenon-bltool --output build/kernel-recovery
+          python tools/stage_kernel_analysis.py
+      - name: Build native original module mapper and pinned LZX
+        run: |
+          c++ -std=c++20 -O2 -Iinclude tools/native/module_probe.cpp runtime/launcher/module_loader.cpp runtime/execution/module_registry.cpp runtime/machine/address_space.cpp -o build/kernel-module-probe
+          curl --fail --location --retry 3 -o build/reference/release.tar.gz https://github.com/fabegalo/x360-native/releases/download/v1.34.6/x360-native-1.34.6-linux-x64.tar.gz
+          echo "df30bd537923a3f2c78637699c2d9f97fd50c78a6cc28a435e922c54512f2fb3  build/reference/release.tar.gz" | sha256sum -c
+          tar -xzf build/reference/release.tar.gz -C build/reference x360-native-1.34.6-linux-x64/app/workspace/licenses/sources/libmspack
+          SOURCE="$PWD/build/reference/x360-native-1.34.6-linux-x64/app/workspace/licenses/sources/libmspack"
+          cc -shared -fPIC -O2 -I"$SOURCE" tools/lzx_adapter.c "$SOURCE/lzxd.c" -o build/lzx_adapter.so
+      - name: Map all three original images and resolve kernel ordinals
+        run: |
+          set -o pipefail
+          python tools/verify_module_loading.py build/kernel-module-probe --lzx build/lzx_adapter.so --kernel originals/decoded/kernel_17559.image.bin | tee build/kernel-linkage.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kernel-linkage-metadata
+          path: build/kernel-linkage.txt
+          if-no-files-found: warn

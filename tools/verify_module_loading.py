@@ -2,13 +2,15 @@
 """Validate native mapping and ordinal resolution using both original loaded images."""
 import argparse
 import csv
+import hashlib
 import json
 import subprocess
 import tempfile
 from pathlib import Path
 from analyze_decoded import pe_info, imports, ordinal_exports
 from decode_image import decode
-from fetch_originals import ROOT
+from fetch_originals import ROOT, config
+from audit_kernel_candidate import inventory
 from pirs import parse as parse_pirs
 from verify_xui_resources import source
 from xex import parse
@@ -38,18 +40,42 @@ def write_module(temp,name,ident,raw,lzx,summary):
     binary.write_bytes(image);manifest.write_text("\n".join(output)+"\n")
     return [str(manifest),str(binary)]
 
+def write_kernel(temp,path):
+    image=path.read_bytes()
+    spec=config()["recovered_kernel"]
+    if len(image)!=spec["bytes"] or hashlib.sha256(image).hexdigest()!=spec["sha256"]:
+        raise ValueError("not the pinned recovered retail kernel")
+    with (ROOT/"analysis/modules/kernel-import-catalog.tsv").open() as f:
+        catalog={int(r["ordinal"],16):r for r in csv.DictReader(f,delimiter="\t")}
+    info=inventory(image,spec["sha256"],catalog)
+    if info["matching_export_kinds"]!=519 or len(info["exports"])!=921:
+        raise ValueError("unexpected recovered kernel exports")
+    base=info["image_base"]
+    pe=info["pe"]
+    output=[f"M xboxkrnl.exe kernel_17559 {base} {len(image)} {pe['entry_point']}"]
+    output.extend(f"S {base+r['rva']} {r['loaded_bytes']} {r['flags']}" for r in pe["sections"] if r["loaded_bytes"])
+    output.extend(f"E {int(r['ordinal'],16)} {int(r['address'],16)}" for r in info["exports"] if r["address"] is not None)
+    manifest=temp/"kernel_17559.tsv"
+    manifest.write_text("\n".join(output)+"\n")
+    # The native probe maps original bytes without patching or executing them.
+    return [str(manifest),str(path.resolve())]
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("probe",type=Path);p.add_argument("--lzx",required=True,type=Path);a=p.parse_args()
+    p.add_argument("probe",type=Path);p.add_argument("--lzx",required=True,type=Path);p.add_argument("--kernel",type=Path);a=p.parse_args()
     summary=json.loads((ROOT/"analysis/decoded_summary.json").read_text())
     pirs=parse_pirs(source("pirs"))
     with tempfile.TemporaryDirectory() as d:
         temp=Path(d)
         dash=write_module(temp,"dash.xex","dash_17559",source("dash_basic"),None,summary)
         xam=write_module(temp,"xam.xex","xam_17559",pirs["$flash_xam.xex"]["payload"],a.lzx.resolve(),summary)
-        output=subprocess.check_output([str(a.probe.resolve()),*dash,*xam],text=True)
+        kernel=write_kernel(temp,a.kernel) if a.kernel else []
+        output=subprocess.check_output([str(a.probe.resolve()),*dash,*xam,*kernel],text=True)
     counts=dict((k,int(v)) for k,v in (token.split("=") for token in output.split()))
-    assert counts==dict(slots=2534,xam_ordinals=522,resolved_slots=1043,nonexec_thunks=1,kernel_missing_slots=1490,kernel_ordinals=519,xam_exports=1606,exec_exports=1604,data_exports=2),counts
+    expected=dict(slots=2534,xam_ordinals=522,resolved_slots=1043,nonexec_thunks=1,kernel_missing_slots=1490,kernel_ordinals=519,xam_exports=1606,exec_exports=1604,data_exports=2)
+    if a.kernel:
+        expected.update(kernel_missing_slots=0,kernel_resolved_slots=1490,kernel_exports=921,kernel_exec_exports=886,kernel_data_exports=35)
+    assert counts==expected,counts
     print("Verified dashboard/XAM native image mapping and ordinal resolution:",output.strip())
 
 if __name__=="__main__":main()

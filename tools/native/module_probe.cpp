@@ -28,13 +28,32 @@ static std::vector<std::uint8_t> read(const char* path){
     return {std::istreambuf_iterator<char>(in),{}};
 }
 int main(int argc,char** argv){
-    if(argc!=5){std::cerr<<"usage: x360_module_probe DASH_MANIFEST DASH_IMAGE XAM_MANIFEST XAM_IMAGE\n";return 2;}
+    if(argc!=5&&argc!=7){std::cerr<<"usage: x360_module_probe DASH_MANIFEST DASH_IMAGE XAM_MANIFEST XAM_IMAGE [KERNEL_MANIFEST KERNEL_IMAGE]\n";return 2;}
     try{
         auto dash=parse(argv[1]),xam=parse(argv[3]);
         auto dash_image=read(argv[2]),xam_image=read(argv[4]);
         machine::AddressSpace memory;ModuleRegistry registry;
         require(launcher::load_verified_module(memory,registry,dash,dash_image)==launcher::LoadResult::loaded,"dashboard mapping failed");
         require(launcher::load_verified_module(memory,registry,xam,xam_image)==launcher::LoadResult::loaded,"XAM mapping failed");
+        const bool with_kernel=argc==7;
+        ModuleManifest kernel{};
+        std::size_t kernel_resolved=0,kernel_exec=0,kernel_data=0;
+        if(with_kernel){
+            kernel=parse(argv[5]);
+            require(kernel.name=="xboxkrnl.exe"&&kernel.base==0x80040000&&kernel.size==1769472,"unexpected original kernel identity");
+            auto kernel_image=read(argv[6]);
+            require(launcher::load_verified_module(memory,registry,kernel,kernel_image)==launcher::LoadResult::loaded,"kernel mapping failed");
+            for(auto& s:kernel.sections){
+                if(s.size<4)continue;
+                std::uint32_t word{};
+                require(memory.load_be32(s.address,word),"kernel section not mapped");
+                require(memory.store_be32(s.address,word)==s.writable(),"kernel section permission mismatch");
+            }
+            for(auto& e:kernel.exports){
+                if(ModuleRegistry::executable(kernel,e.address))++kernel_exec;
+                else ++kernel_data;
+            }
+        }
         std::size_t resolved=0,nonexec=0,missing=0,slots=0,exec_exports=0,other_exports=0;
         std::set<unsigned> kernel_ordinals,xam_ordinals;
         for(auto m:{&dash,&xam}){
@@ -51,7 +70,17 @@ int main(int argc,char** argv){
                 require((word>>24)==static_cast<unsigned>(i.kind)&&(word&0xffffu)==i.ordinal,"original import word changed");
                 auto r=registry.resolve(m->name,i.address);
                 if(i.library=="xboxkrnl.exe"){
-                    require(r.state==LinkState::provider_missing,"kernel unexpectedly available");++missing;kernel_ordinals.insert(i.ordinal);
+                    kernel_ordinals.insert(i.ordinal);
+                    if(with_kernel){
+                        require(r.state==LinkState::address_resolved,"original kernel ordinal unresolved");
+                        require(memory.load_be32(r.target,word),"original kernel target unmapped");
+                        if(i.kind==ImportKind::thunk)
+                            require(ModuleRegistry::executable(kernel,r.target),"kernel thunk target not executable");
+                        ++kernel_resolved;
+                    }else{
+                        require(r.state==LinkState::provider_missing,"kernel unexpectedly available");
+                        ++missing;
+                    }
                 }else{
                     require(i.library=="xam.xex","unknown provider");xam_ordinals.insert(i.ordinal);
                     if(r.state==LinkState::address_resolved)++resolved;
@@ -63,9 +92,11 @@ int main(int argc,char** argv){
             }
         }
         for(auto& e:xam.exports){if(ModuleRegistry::executable(xam,e.address))++exec_exports;else ++other_exports;}
-        require(registry.size()==2,"module count");
+        require(registry.size()==(with_kernel?3u:2u),"module count");
         std::cout<<"slots="<<slots<<" xam_ordinals="<<xam_ordinals.size()<<" resolved_slots="<<resolved
                  <<" nonexec_thunks="<<nonexec<<" kernel_missing_slots="<<missing<<" kernel_ordinals="<<kernel_ordinals.size()
-                 <<" xam_exports="<<xam.exports.size()<<" exec_exports="<<exec_exports<<" data_exports="<<other_exports<<'\n';
+                 <<" xam_exports="<<xam.exports.size()<<" exec_exports="<<exec_exports<<" data_exports="<<other_exports;
+        if(with_kernel)std::cout<<" kernel_resolved_slots="<<kernel_resolved<<" kernel_exports="<<kernel.exports.size()<<" kernel_exec_exports="<<kernel_exec<<" kernel_data_exports="<<kernel_data;
+        std::cout<<'\n';
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }
