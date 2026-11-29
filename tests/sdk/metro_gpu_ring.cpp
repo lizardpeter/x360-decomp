@@ -622,7 +622,8 @@ REX_TEST_CASE_METHOD(Fixture,"metro_gpu_ring: texture upload failures reset bind
   rex::test::FakeTitleContext title(memory);
   MetroTestSharedMemory shared(title);
   rex::xenos::RegisterFile regs{};
-  rex::gpu::XenosSettings settings;
+  struct TestSettings final : rex::gpu::XenosSettings {};
+  TestSettings settings;
   rex::xenos::TextureFetch fetch{};
   fetch.type=rex::xenos::FetchConstantType::kTexture;
   fetch.format=rex::xenos::TextureFormat::k_8_8_8_8;
