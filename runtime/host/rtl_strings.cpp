@@ -47,8 +47,9 @@ ImportCallResult RtlStrings::call(std::uint16_t o,abi::GuestCall& s,abi::GuestMe
         if(e>1)return ImportCallResult::unsupported;
         if(!scan(m,a,n1)||!scan(m,c,n2))return ImportCallResult::fault;
         const auto n=std::min(n1,n2);
-        // Bounded strncmp-style compare of the common range. Do not read
-        // beyond the first NUL or silently apply a host locale to guest bytes.
+        // Retail 17559 RtlCompareStringN: compare the common range, then
+        // return the length difference when the common range compares equal.
+        // The hosted non-ASCII folding and NUL handling remain bounded policies.
         for(unsigned i=0;i<n;++i){
             std::array<std::uint8_t,1> x{},y{};
             if(!m.read(a+i,x)||!m.read(c+i,y))return ImportCallResult::fault;
@@ -57,7 +58,7 @@ ImportCallResult RtlStrings::call(std::uint16_t o,abi::GuestCall& s,abi::GuestMe
             if(l!=r)return done(s,l-r);
             if(!l)return done(s,0);
         }
-        return done(s,0);
+        return done(s,n1-n2);
     }
     if(o==0x121||o==0x122){
         auto* space=dynamic_cast<machine::AddressSpace*>(&m);if(!space)return ImportCallResult::unsupported;

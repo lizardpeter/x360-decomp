@@ -63,5 +63,10 @@ int main(){
     r=run(d(26,4,6,0xffff),s);check(r.gpr[6]==(s.gpr[4]^0xffffu)&&r.cr==s.cr,"xori");
     r=run(d(27,4,6,0xffff),s);check(r.gpr[6]==(s.gpr[4]^0xffff0000u)&&r.cr==s.cr,"xoris");
     r=run(x(3,9,4,28)|1,s);check(r.gpr[9]==(s.gpr[3]&s.gpr[4])&&r.cr==0x53456789,"and. result");
+    s.gpr[3]=0x0123456789abcdefull;s.cr=0x23456789;s.xer=0x80000000;
+    r=run(0x7c6a18f8,s);check(r.gpr[10]==~s.gpr[3]&&r.cr==s.cr,"original kernel nor");
+    r=run(x(3,10,3,124)|1,s);check(r.gpr[10]==~s.gpr[3]&&r.cr==0x93456789,"nor. CR0 and SO");
+    s.gpr[10]=0x1234;s.gpr[11]=0x2000;s.gpr[29]=2;
+    r=run(0x7d4beb2e,s);check(r.gpr[10]==s.gpr[10]&&r.gpr[11]==s.gpr[11],"original indexed halfword store");
     std::cout<<"PPC carry, wrap masks, insert, DS loads, hinted branches and cache-hint regressions passed\n";
 }

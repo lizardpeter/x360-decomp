@@ -135,6 +135,8 @@ int main(int argc,char** argv){
             }
         }
         for(auto* m:{&original,&hosted}){
+            std::array<std::uint8_t,256> reset{};reset.fill(0x5a);
+            require(m->write(buffer,reset),"null source guard reset");
             require(m->store_be32(descriptor,(4u<<16)|8u)&&m->store_be32(descriptor+4,buffer),"null source descriptor");
         }
         abi::GuestCall s{};s.gpr[3]=descriptor;s.gpr[4]=0;

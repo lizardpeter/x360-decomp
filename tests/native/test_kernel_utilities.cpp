@@ -26,6 +26,8 @@ int main(){
     text(0x1110,"AbC");text(0x1120,"aBc");
     check(call(0x11d,{0x1110,0xffff,0x1120,0xffff,1}).second==0,"ASCII folded comparison");
     check(static_cast<std::int32_t>(call(0x11d,{0x1110,3,0x1120,3,0}).second)<0,"case sensitive");
+    check(static_cast<std::int32_t>(call(0x11d,{0x1110,1,0x1120,3,1}).second)==-2,"retail unequal lengths after folded prefix");
+    check(call(0x11d,{0x1110,3,0x1120,1,1}).second==2,"retail longer matching prefix");
     put(0x1000,4);put(0x1004,0x1130);put(0x1008,0x00030004);put(0x100c,0x1110);
     ok(0x121,{0x1000,0x1008});check(get(0x1000)==0x00030004&&get(0x1130)==0x41624300,"descriptor copy");
     ok(0x121,{0x1000,0});check(get(0x1000)==4,"null source resets length");
