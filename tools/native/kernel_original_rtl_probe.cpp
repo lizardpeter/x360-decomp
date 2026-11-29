@@ -1,6 +1,7 @@
 #include "execution/bootstrap_ppc.hpp"
 #include "machine/address_space.hpp"
 #include "host/rtl_memory.hpp"
+#include "host/rtl_strings.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
@@ -17,7 +18,7 @@ struct Tally {unsigned returned{},matched{},different{},stopped{};};
 void require(bool ok,const char* why){if(!ok){std::cerr<<why<<"\n";std::exit(1);}}
 std::uint32_t read32(machine::AddressSpace& m,abi::Address a){std::uint32_t v{};require(m.load_be32(a,v),"read scratch");return v;}
 void run(const ModuleManifest& module,machine::AddressSpace& original,machine::AddressSpace& hosted,
-         std::uint16_t ordinal,abi::Address entry,abi::GuestCall call,Tally& tally,bool descriptor_result, bool buffer_result=false){
+         std::uint16_t ordinal,abi::Address entry,abi::GuestCall call,Tally& tally,bool descriptor_result, bool buffer_result=false, bool status_result=false){
     call.pc=entry;call.lr=ret;call.gpr[1]=stack+0x800;auto host=call;
     const auto result=bootstrap_ppc(module,original,call,ret,8192);
     if(result.stop!=BootstrapStop::return_address){
@@ -26,14 +27,16 @@ void run(const ModuleManifest& module,machine::AddressSpace& original,machine::A
         ++tally.stopped;return;
     }
     ++tally.returned;
-    auto status=host::RtlMemory::call(ordinal,host,hosted);
+    auto status=host::RtlStrings::handles(ordinal)?host::RtlStrings::call(ordinal,host,hosted):host::RtlMemory::call(ordinal,host,hosted);
     bool equal=status==abi::ImportCallResult::completed;
     if(descriptor_result){
         equal=equal&&read32(original,descriptor)==read32(hosted,descriptor)&&read32(original,descriptor+4)==read32(hosted,descriptor+4);
-    }else if(buffer_result){
+    }
+    if(buffer_result){
         std::array<std::uint8_t,256> left{},right{};
         equal=equal&&original.read(buffer,left)&&hosted.read(buffer,right)&&left==right;
-    }else equal=equal&&static_cast<std::uint32_t>(call.gpr[3])==host.gpr[3];
+    }
+    if(status_result||(!descriptor_result&&!buffer_result))equal=equal&&static_cast<std::uint32_t>(call.gpr[3])==host.gpr[3];
     if(equal)++tally.matched;
     else{
         if(tally.different<6)std::cout<<"difference ordinal="<<std::hex<<ordinal<<" original="<<(descriptor_result?read32(original,descriptor):static_cast<std::uint32_t>(call.gpr[3]))
@@ -54,7 +57,7 @@ int main(int argc,char** argv){
        {{base+131072,3768,0x60000020},{base+135168,1050312,0x60000020}},{},{}};
     machine::AddressSpace original,hosted;
     require(original.map(base,image,false),"map original read-only kernel");
-    std::array<std::uint8_t,256> scratch{};std::array<std::uint8_t,8> out{};
+    std::array<std::uint8_t,256> scratch{};std::array<std::uint8_t,16> out{};
     for(auto* m:{&original,&hosted}){
         require(m->map(buffer,scratch,true),"scratch");
         require(m->map(descriptor,out,true),"descriptor");
@@ -114,6 +117,70 @@ int main(int argc,char** argv){
     }
     summary("RtlCompareMemory",byte_compare);
     summary("RtlFillMemoryUlong",fill);
+    // Additional counted-string and conversion contracts. All buffers are
+    // synthetic and guard bytes are compared, not just the reported length.
+    Tally copy_ansi,copy_wide,compare_string,crc,mb_to_wide,wide_to_mb;
+    for(unsigned width:{1u,2u}){
+        for(unsigned length=0;length<=16;length+=2){
+            for(unsigned capacity=0;capacity<=20;capacity+=2){
+                std::array<std::uint8_t,256> src{},dst{};dst.fill(0x5a);
+                for(unsigned i=0;i<length;++i)src[i*width+width-1]=std::uint8_t(65+i);
+                for(auto* m:{&original,&hosted}){
+                    require(m->write(buffer,dst)&&m->write(second,src),"copy buffers");
+                    require(m->store_be32(descriptor,capacity*width)&&m->store_be32(descriptor+4,buffer),"destination descriptor");
+                    require(m->store_be32(descriptor+8,(length*width<<16)|((length+1)*width))&&m->store_be32(descriptor+12,second),"source descriptor");
+                }
+                abi::GuestCall s{};s.gpr[3]=descriptor;s.gpr[4]=descriptor+8;
+                run(module,original,hosted,width==1?0x121:0x122,width==1?0x80086190:0x80086678,s,width==1?copy_ansi:copy_wide,true,true);
+            }
+        }
+        for(auto* m:{&original,&hosted}){
+            require(m->store_be32(descriptor,(4u<<16)|8u)&&m->store_be32(descriptor+4,buffer),"null source descriptor");
+        }
+        abi::GuestCall s{};s.gpr[3]=descriptor;s.gpr[4]=0;
+        run(module,original,hosted,width==1?0x121:0x122,width==1?0x80086190:0x80086678,s,width==1?copy_ansi:copy_wide,true,true);
+    }
+    for(unsigned fold=0;fold<=1;++fold){
+        for(unsigned n1=0;n1<=8;++n1){
+            for(unsigned n2=0;n2<=8;++n2){
+                std::array<std::uint8_t,256> src{},dst{};
+                for(unsigned i=0;i<8;++i){src[i]=std::uint8_t('A'+i);dst[i]=std::uint8_t('a'+i);}
+                for(auto* m:{&original,&hosted})require(m->write(buffer,src)&&m->write(second,dst),"compare strings");
+                abi::GuestCall s{};s.gpr[3]=buffer;s.gpr[4]=n1;s.gpr[5]=second;s.gpr[6]=n2;s.gpr[7]=fold;
+                run(module,original,hosted,0x11d,0x80086390,s,compare_string,false);
+            }
+        }
+    }
+    for(auto seed:{0u,0x12345678u,0xffffffffu}){
+        for(unsigned length=0;length<=64;++length){
+            std::array<std::uint8_t,256> src{};
+            for(unsigned i=0;i<src.size();++i)src[i]=std::uint8_t(17*i+3);
+            for(auto* m:{&original,&hosted})require(m->write(second,src),"CRC input");
+            abi::GuestCall s{};s.gpr[3]=seed;s.gpr[4]=second;s.gpr[5]=length;
+            run(module,original,hosted,0x27b,0x80088f58,s,crc,false);
+        }
+    }
+    for(unsigned wide:{0u,1u}){
+        for(unsigned length=0;length<=16;length+=2){
+            for(unsigned capacity=0;capacity<=20;capacity+=2){
+                std::array<std::uint8_t,256> src{},dst{};dst.fill(0x5a);
+                for(unsigned i=0;i<length;++i)src[i*(wide?1:2)+(wide?0:1)]=std::uint8_t(65+i);
+                for(auto* m:{&original,&hosted}){
+                    require(m->write(buffer,dst)&&m->write(second,src),"conversion buffers");
+                    require(m->store_be32(descriptor,0xdeadbeef)&&m->store_be32(descriptor+4,0x12345678),"conversion output guards");
+                }
+                abi::GuestCall s{};s.gpr[3]=buffer;s.gpr[4]=capacity*(wide?2:1);s.gpr[5]=descriptor;
+                s.gpr[6]=second;s.gpr[7]=length*(wide?1:2);
+                run(module,original,hosted,wide?0x133:0x143,wide?0x800868a8:0x80086920,s,wide?mb_to_wide:wide_to_mb,true,true,true);
+            }
+        }
+    }
+    summary("RtlCopyString_experiment",copy_ansi);
+    summary("RtlCopyUnicodeString_experiment",copy_wide);
+    summary("RtlCompareStringN_experiment",compare_string);
+    summary("RtlComputeCrc32_experiment",crc);
+    summary("RtlMultiByteToUnicodeN_experiment",mb_to_wide);
+    summary("RtlUnicodeToMultiByteN_experiment",wide_to_mb);
     // All valid aligned buffers, including partial trailing words, must match.
     return compare.returned==1156&&compare.matched==1156&&ansi.returned==34&&ansi.matched==34&&unicode.returned==34&&unicode.matched==34&&byte_compare.returned==561&&byte_compare.matched==561&&fill.returned==68&&fill.matched==68?0:1;
 }
