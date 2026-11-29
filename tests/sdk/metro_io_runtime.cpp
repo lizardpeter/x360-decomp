@@ -745,3 +745,22 @@ REX_TEST_CASE("metro_io_runtime: completion queue capacity preserves FIFO and re
     REQUIRE(c.Kernel("NtClose",{port})==0);
   });
 }
+
+
+REX_TEST_CASE("metro_io_runtime: retail RTL compares matching prefix bytes and ignores partial word",
+              "[kernel][files][metro_io_runtime]") {
+  KernelFixture fixture;
+  fixture.RunOnGuestThread([](Caller& c) {
+    constexpr u32 pattern=0x12345678;
+    const u32 buffer=c.Alloc(64);
+    REQUIRE(buffer%4==0);
+    for (u32 mismatch=0;mismatch<=16;++mismatch) {
+      for (u32 i=0;i<16;++i)
+        c.Store32(buffer+4*i,i==mismatch?pattern^1:pattern);
+      for (u32 length=0;length<=67;++length) {
+        const u32 prefix=4*(mismatch<length/4?mismatch:length/4);
+        CHECK(c.Kernel("RtlCompareMemoryUlong",{buffer,length,pattern})==prefix);
+      }
+    }
+  });
+}

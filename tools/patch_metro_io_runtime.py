@@ -1277,7 +1277,39 @@ u32 RtlAppendStringToString_entry(u32 destination, u32 source) {
 
 """
 
+RTL_COMPARE_OLD = """u32 RtlCompareMemoryUlong_entry(MappedVoid source, u32 length, u32 pattern) {
+  if (source.GetGuestAddress() % 4 || length % 4) {
+    return 0;
+  }
+
+  u32 n = 0;
+  for (u32 i = 0; i < (length / 4); i++) {
+    u32 val = source.AsArray<u32>()[i];
+    if (val == pattern) {
+      n++;
+    }
+  }
+
+  return n;
+}"""
+RTL_COMPARE_NEW = """u32 RtlCompareMemoryUlong_entry(MappedVoid source, u32 length, u32 pattern) {
+  // Retail 17559 export 011B / 8008859C: matching prefix BYTES,
+  // stopping at first unequal word and ignoring a partial final word.
+  // Unaligned guest pointers retain the existing hosted boundary policy.
+  if (source.GetGuestAddress() % 4) {
+    return 0;
+  }
+  u32 i = 0;
+  for (; i < length / 4; ++i) {
+    if (static_cast<u32>(source.AsArray<u32>()[i]) != pattern) {
+      break;
+    }
+  }
+  return i * 4;
+}"""
+
 def patch_rtl_append(source):
+    source=replace(source,RTL_COMPARE_OLD,RTL_COMPARE_NEW)
     source=replace(source,"#include <rex/kernel/title_runtime.h>",
         "#include <rex/kernel/title_runtime.h>\n#include <rex/kernel/guest_memory.h>\n#include <cstring>")
     source=replace(source,"void RtlCopyString_entry(",RTL_APPEND_IMPL+"void RtlCopyString_entry(")
