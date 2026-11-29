@@ -23,3 +23,16 @@ python tools/audit_kernel_candidate.py /path/to/loaded-kernel.image.bin --sha256
 ```
 
 The parser's PE layout and export interpretation are tested using synthetic fixtures only. The actual retail kernel format and image are not yet verified; raw disk-format PE, protected firmware fragments and other layouts are intentionally rejected. Keep full original code and binaries outside Git.
+
+## Original update recovery experiment
+
+The separately licensed GPL-2.0 utility [xenon-bltool](https://github.com/InvoxiPlayGames/xenon-bltool) at e780331d0a561405f756f75be81c66f1b6a12fa5 explicitly supports CE decompression and original CF/CG updates. Its source is checked out separately, not copied into this project. Direct R2 inspection finds 36 bounded CE compression blocks covering exactly 352362 input bytes and 1179648 decompressed bytes. The recovery experiment validates the signed update container, reference CF signature, reference base/target integrity checks, and then tries the loaded PE candidate inventory. It rejects mismatched inputs rather than modifying any checks. The assumed HV split at 0x40000 and version export interpretation require actual output validation.
+
+Run locally using a checkout of the pinned reference:
+```sh
+make -C build/reference/xenon-bltool
+python tools/fetch_originals.py --only kernel_base_ce1888 --only pirs
+python tools/recover_kernel_image.py --reference build/reference/xenon-bltool --output build/kernel-recovery
+```
+
+CI uploads only JSON metadata; the raw recovered firmware is never distributed or executed. Upstream tool output is captured and not printed because it includes sensitive intermediate values. A successful delta recovery and a successful structural inventory are separate gates; the receipt preserves the former even if PE parsing fails. No result is claimed before the run finishes.

@@ -1,0 +1,36 @@
+name: Recover original 17559 kernel metadata
+on:
+  push:
+    branches: [main]
+    paths: ['tools/recover_kernel_image.py', 'tools/audit_kernel_candidate.py', 'tools/verify_kernel_sources.py', 'tests/test_kernel_recovery.py', 'target.toml', '.github/workflows/kernel-recovery.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          repository: InvoxiPlayGames/xenon-bltool
+          ref: e780331d0a561405f756f75be81c66f1b6a12fa5
+          path: build/reference/xenon-bltool
+          persist-credentials: false
+      - run: make -C build/reference/xenon-bltool
+      - run: python tools/fetch_originals.py --only kernel_base_ce1888 --only pirs
+      - run: python tools/recover_kernel_image.py --reference build/reference/xenon-bltool --output build/kernel-recovery
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kernel-recovery-metadata
+          path: |
+            build/kernel-recovery/recovery.json
+            build/kernel-recovery/candidate.json
+          if-no-files-found: error
