@@ -69,6 +69,12 @@ key = "x360/Xbox360-Metro-V2-17559/SystemUpdate_17559_USB/$SystemUpdate/su200760
 bytes = 11862016
 sha256 = "8119312192ad3ac41345336c6302a97bc471af2ab6689f04ffe92e9e07bc7c45"
 
+[[source]]
+id = "kernel_base_ce1888"
+key = "x360/Xbox360-Metro-V2-17559/J-Runner-with-Extras/xeBuild/common/ce_1888.bin"
+bytes = 352362
+sha256 = "d3afd03378f4ce503690a8f228c1f02614a080eaadaae33ddf515ffdda8620db"
+
 # User-provided exact font complements are intentionally not redistributed.
 [[local_resource]]
 name = "XenonCLatin.xtt"
