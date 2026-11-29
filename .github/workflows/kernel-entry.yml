@@ -1,0 +1,42 @@
+name: Original retail kernel entry execution
+on:
+  push:
+    branches: [main]
+    paths: ['tools/native/kernel_entry_probe.cpp','tools/verify_kernel_entry.py','tools/verify_module_loading.py','runtime/execution/bootstrap_ppc.cpp','runtime/execution/module_registry.cpp','runtime/launcher/module_loader.cpp','runtime/machine/address_space.cpp','include/abi/guest_call.hpp','include/execution/bootstrap_ppc.hpp','.github/workflows/kernel-entry.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  original-entry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          repository: InvoxiPlayGames/xenon-bltool
+          ref: e780331d0a561405f756f75be81c66f1b6a12fa5
+          path: build/reference/xenon-bltool
+          persist-credentials: false
+      - name: Recover and verify exact original
+        run: |
+          make -C build/reference/xenon-bltool
+          python tools/fetch_originals.py --only kernel_base_ce1888 --only pirs
+          python tools/recover_kernel_image.py --reference build/reference/xenon-bltool --output build/kernel-recovery
+          python tools/stage_kernel_analysis.py
+      - name: Build and execute original entry diagnostics
+        run: |
+          c++ -std=c++20 -O2 -Iinclude tools/native/kernel_entry_probe.cpp runtime/execution/bootstrap_ppc.cpp runtime/execution/module_registry.cpp runtime/launcher/module_loader.cpp runtime/machine/address_space.cpp -o build/kernel-entry-probe
+          set -o pipefail
+          python tools/verify_kernel_entry.py build/kernel-entry-probe originals/decoded/kernel_17559.image.bin | tee build/kernel-entry.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kernel-entry-metadata
+          path: build/kernel-entry.txt
+          if-no-files-found: warn

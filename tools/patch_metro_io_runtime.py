@@ -1369,7 +1369,7 @@ RTL_STRING_N_NEW = """u32 RtlCompareStringN_entry(MappedString string_1, u32 str
 
   // Retail 17559 returns the length difference after an equal common prefix.
   // Preserve the existing terminated-string policy for embedded NULs.
-  if (ret || (len && std::memchr(string_1.GetValue(), 0, len))) {
+  if (ret || (len && std::memchr(static_cast<const char*>(string_1), 0, len))) {
     return static_cast<u32>(ret);
   }
   return len1 - len2;
