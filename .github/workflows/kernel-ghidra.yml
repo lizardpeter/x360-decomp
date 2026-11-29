@@ -1,0 +1,66 @@
+name: Ghidra retail kernel 17559
+on:
+  push:
+    branches: [main]
+    paths: ['tools/stage_kernel_analysis.py', 'tools/recover_kernel_image.py', 'tools/audit_kernel_candidate.py', '.github/workflows/kernel-ghidra.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/checkout@v4
+        with:
+          repository: InvoxiPlayGames/xenon-bltool
+          ref: e780331d0a561405f756f75be81c66f1b6a12fa5
+          path: build/reference/xenon-bltool
+          persist-credentials: false
+      - name: Recover and stage exact original kernel
+        run: |
+          make -C build/reference/xenon-bltool
+          python tools/fetch_originals.py --only kernel_base_ce1888 --only pirs
+          python tools/recover_kernel_image.py --reference build/reference/xenon-bltool --output build/kernel-recovery
+          python tools/stage_kernel_analysis.py
+      - name: Obtain pinned Xenon Ghidra
+        run: |
+          curl --fail --location --retry 3 -o build/reference/ghidra.zip https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
+          echo "2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67  build/reference/ghidra.zip" | sha256sum -c
+          unzip -q build/reference/ghidra.zip -d build/reference
+          curl --fail --location --retry 3 -o build/reference/xenon.zip https://github.com/freeqaz/ghidra-xenon-extension/releases/download/v12.1/ghidra_12.1_PUBLIC_20260212_GhidraXenon.zip
+          echo "cdbdddf60f23f4a53d6e7f9bc020720a3c35401ca6989085190fbf77e59604d8  build/reference/xenon.zip" | sha256sum -c
+          bash tools/ghidra/install-xenon-12.2.sh build/reference/ghidra_12.2_PUBLIC build/reference/xenon.zip
+          bash tools/ghidra/verify-xenon.sh build/reference/ghidra_12.2_PUBLIC
+      - name: Analyze kernel function boundaries and decompile
+        run: bash tools/ghidra/run.sh build/reference/ghidra_12.2_PUBLIC kernel_17559
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kernel-17559-ghidra-metadata
+          path: |
+            build/kernel-recovery/recovery.json
+            analysis/kernel_17559/decoded.json
+            analysis/kernel_17559/functions.tsv
+            analysis/kernel_17559/export_kinds.tsv
+            build/ghidra/kernel_17559/export/summary.json
+            build/ghidra/kernel_17559/export/functions.tsv
+            build/ghidra/kernel_17559/export/decompile_errors.tsv
+            build/ghidra/kernel_17559/export/decompile_retries.tsv
+            build/ghidra/kernel_17559/export/missing_seeds.tsv
+            build/ghidra/kernel_17559/export/*candidates.tsv
+            build/ghidra/kernel_17559/export/seed_reconciliation.tsv
+            build/ghidra/kernel_17559/export/reconcile_receipt.json
+            build/ghidra/kernel_17559/seed_receipt.json
+            build/ghidra/kernel_17559/auto_receipt.json
+          if-no-files-found: warn

@@ -93,3 +93,11 @@ repository = "https://github.com/fabegalo/x360-native"
 tag = "v1.34.6"
 license = "BSD-3-Clause"
 rexglue_commit = "f5337cdc947ff6d4c4196737e2c807a48f2a1fc2"
+
+# Derived from signed 17559 update; not a downloadable binary source.
+[recovered_kernel]
+sha256 = "e1d1c87dbcbec01c71c5400cc129a462fa46738d267e29151a91c5354bdf6cb8"
+bytes = 1769472
+image_base = 0x80040000
+combined_sha256 = "951ef69619fb0c6940480c245b999a014f9310e1d723f2a4fd6f83a77298f41c"
+reference_run = 46211521261

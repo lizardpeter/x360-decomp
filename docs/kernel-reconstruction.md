@@ -36,3 +36,9 @@ python tools/recover_kernel_image.py --reference build/reference/xenon-bltool --
 ```
 
 CI uploads only JSON metadata; the raw recovered firmware is never distributed or executed. Upstream tool output is captured and not printed because it includes sensitive intermediate values. A successful delta recovery and a successful structural inventory are separate gates; the receipt preserves the former even if PE parsing fails. No result is claimed before the run finishes.
+
+## Successful recovery: 46211521261
+
+The recovery job 141186099844 passed, metadata artifact 15289634407. The reference verified CF signature, CG integrity, base and updated hashes. The HV header and exported XboxKrnlVersion confirm 17559 (2.0.17559.0). Combined firmware: 2031616 bytes, SHA-256 951ef69619fb0c6940480c245b999a014f9310e1d723f2a4fd6f83a77298f41c. Loaded kernel: 1769472 bytes, SHA-256 e1d1c87dbcbec01c71c5400cc129a462fa46738d267e29151a91c5354bdf6cb8, virtual base 80040000, entry 80123078.
+
+The candidate receipt contains 3188 original PDATA boundaries, 921 populated exports (886 executable-section targets, 35 data-section targets), and all 519 expected reference ordinal/kind matches. Of the executable exports, 569 coincide with PDATA starts; the remaining 317 need independent function discovery/validation. The exact recovered image is now pinned in target.toml. No arbitrary candidate is promoted. The separate kernel Ghidra job regenerates the verified image locally, seeds original boundaries and exports, and publishes metadata only. Original imports within the kernel have not yet been inventoried; the Ghidra seed import manifest is explicitly empty pending that audit. DeviceAuth is still not reconstructed.
