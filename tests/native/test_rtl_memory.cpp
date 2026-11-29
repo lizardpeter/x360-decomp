@@ -20,11 +20,12 @@ int main(){
     };
     for(unsigned i=0;i<512;++i){
         auto off=rng()%4096,n=rng()%(8193-off);std::uint32_t expected=0;
-        for(unsigned j=off;j<off+n;++j)expected+=a[j]==b[j];
+        for(unsigned j=off;j<off+n&&a[j]==b[j];++j)++expected;
         auto [res,val]=call(0x11a,0x10000+off,0x20000+off,n);
         check(res==ImportCallResult::completed&&val==expected,"byte comparison");
     }
-    check(call(0x11a,0x10000,0x20000,8193).first==ImportCallResult::fault,"compare across gap");
+    check(call(0x11a,0x10000,0x20000,8193).second==0,"early mismatch does not read beyond prefix");
+    check(call(0x11a,0x10000,0x10000,8193).first==ImportCallResult::fault,"equal prefix reaches gap");
     check(call(0x126,0x10000,8192,0x12345678).first==ImportCallResult::completed,"fill");
     check(call(0x11b,0x10000,8192,0x12345678).second==8192,"word prefix bytes");
     check(m.store_be32(0x10004,0)&&call(0x11b,0x10000,8192,0x12345678).second==4,"stop at first mismatching word");

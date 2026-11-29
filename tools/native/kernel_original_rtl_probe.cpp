@@ -112,8 +112,8 @@ int main(int argc,char** argv){
             run(module,original,hosted,0x126,0x80088ee8,s,fill,false,true);
         }
     }
-    summary("RtlCompareMemory_experiment",byte_compare);
-    summary("RtlFillMemoryUlong_experiment",fill);
+    summary("RtlCompareMemory",byte_compare);
+    summary("RtlFillMemoryUlong",fill);
     // All valid aligned buffers, including partial trailing words, must match.
-    return compare.returned==1156&&compare.matched==1156&&ansi.returned==34&&ansi.matched==34&&unicode.returned==34&&unicode.matched==34?0:1;
+    return compare.returned==1156&&compare.matched==1156&&ansi.returned==34&&ansi.matched==34&&unicode.returned==34&&unicode.matched==34&&byte_compare.returned==561&&byte_compare.matched==561&&fill.returned==68&&fill.matched==68?0:1;
 }

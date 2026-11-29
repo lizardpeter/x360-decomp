@@ -20,17 +20,8 @@ ImportCallResult RtlMemory::call(std::uint16_t ordinal,abi::GuestCall& s,abi::Gu
         if(n>max_transfer)return ImportCallResult::unsupported;
         if(!range(a,n)||!range(b,n))return ImportCallResult::fault;
         if(!n)return done(s,0);
-        // Count equal positions, including matches following a mismatch.
-        std::array<std::uint8_t,4096> left{},right{};
-        std::uint32_t count=0;
-        for(std::uint32_t off=0;off<n;){
-            const auto len=std::min<std::uint32_t>(left.size(),n-off);
-            if(!memory.read(a+off,std::span(left).first(len))||
-               !memory.read(b+off,std::span(right).first(len)))return ImportCallResult::fault;
-            for(std::uint32_t j=0;j<len;++j)count+=left[j]==right[j];
-            off+=len;
-        }
-        return done(s,count);
+        auto prefix=kernel::retail_17559::compare_memory(memory,a,b,n);
+        return prefix?done(s,*prefix):ImportCallResult::fault;
     }
     if(ordinal==0x11b||ordinal==0x126){
         const auto n=static_cast<std::uint32_t>(s.gpr[4]),pattern=static_cast<std::uint32_t>(s.gpr[5]);
