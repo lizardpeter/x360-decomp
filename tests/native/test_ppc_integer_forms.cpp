@@ -68,5 +68,11 @@ int main(){
     r=run(x(3,10,3,124)|1,s);check(r.gpr[10]==~s.gpr[3]&&r.cr==0x93456789,"nor. CR0 and SO");
     s.gpr[10]=0x1234;s.gpr[11]=0x2000;s.gpr[29]=2;
     r=run(0x7d4beb2e,s);check(r.gpr[10]==s.gpr[10]&&r.gpr[11]==s.gpr[11],"original indexed halfword store");
+    s.gpr[4]=0x2000;s.gpr[11]=0x2000;
+    r=run(0x8ce40001,s);check(r.gpr[7]==0x23&&r.gpr[4]==0x2001,"original lbzu loads unsigned byte and updates base");
+    run(d(35,4,4,1),s,false);
+    run(d(35,7,0,1),s,false);
+    s.gpr[4]=1;s.gpr[11]=0x2000;
+    r=run(0x7d0b20ae,s);check(r.gpr[8]==0x23&&r.gpr[11]==s.gpr[11],"original lbzx zero extends and preserves base");
     std::cout<<"PPC carry, wrap masks, insert, DS loads, hinted branches and cache-hint regressions passed\n";
 }

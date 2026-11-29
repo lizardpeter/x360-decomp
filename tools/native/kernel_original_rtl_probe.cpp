@@ -34,7 +34,15 @@ void run(const ModuleManifest& module,machine::AddressSpace& original,machine::A
     }
     if(buffer_result){
         std::array<std::uint8_t,256> left{},right{};
-        equal=equal&&original.read(buffer,left)&&hosted.read(buffer,right)&&left==right;
+        require(original.read(buffer,left)&&hosted.read(buffer,right),"read differential output");
+        if(left!=right&&tally.different<6){
+            const auto it=std::mismatch(left.begin(),left.end(),right.begin()).first;
+            const auto i=static_cast<unsigned>(it-left.begin());
+            std::cout<<"buffer difference ordinal="<<std::hex<<ordinal<<" offset="<<i
+                     <<" original="<<unsigned(left[i])<<" host="<<unsigned(right[i])
+                     <<" input_gpr4="<<host.gpr[4]<<" input_gpr5="<<host.gpr[5]<<std::dec<<"\n";
+        }
+        equal=equal&&left==right;
     }
     if(status_result||(!descriptor_result&&!buffer_result))equal=equal&&static_cast<std::uint32_t>(call.gpr[3])==host.gpr[3];
     if(equal)++tally.matched;

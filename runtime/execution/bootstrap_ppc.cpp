@@ -112,14 +112,18 @@ BootstrapResult bootstrap_ppc(const ModuleManifest& m,abi::GuestMemory& memory,
             const std::array<std::uint8_t,2> bytes{
                 static_cast<std::uint8_t>(s.gpr[d]>>8),static_cast<std::uint8_t>(s.gpr[d])};
             if(!memory.write(ea,bytes))return stop(BootstrapStop::access_fault,ea);
-        }else if(op==31&&(xo==23||xo==151)&&!(w&1)){
+        }else if(op==31&&(xo==23||xo==87||xo==151)&&!(w&1)){
             const auto ea=static_cast<abi::Address>(reg_base(s,a)+s.gpr[b]);
-            if(auto i=import_at(m,ea,ImportKind::value,4)){
+            if(auto i=import_at(m,ea,ImportKind::value,xo==87?1:4)){
                 auto v=provider&&xo==23&&ea==i->address?provider->value(i->library,i->ordinal):std::nullopt;
                 if(!v)return stop(BootstrapStop::import_value,i->address,i);
                 s.gpr[d]=*v;result.services.push_back({i->address,i->ordinal,i->kind});s.pc=next;++result.retired;continue;
             }
-            if(xo==23){
+            if(xo==87){
+                std::array<std::uint8_t,1> byte{};
+                if(!memory.read(ea,byte))return stop(BootstrapStop::access_fault,ea);
+                s.gpr[d]=byte[0];
+            }else if(xo==23){
                 std::uint32_t value{};
                 if(!memory.load_be32(ea,value))return stop(BootstrapStop::access_fault,ea);
                 s.gpr[d]=value;
@@ -154,11 +158,11 @@ BootstrapResult bootstrap_ppc(const ModuleManifest& m,abi::GuestMemory& memory,
             v|=v<<32;
             s.gpr[a]=(v&mask)|(op==20?(s.gpr[a]&~mask):0);
             if(w&1)compare_field(s,0,compare(std::bit_cast<std::int64_t>(s.gpr[a]),std::int64_t{0}));
-        }else if(op==32||op==34||op==40||op==42||op==58){
-            const bool update=op==58&&(w&3)==1;
+        }else if(op==32||op==34||op==35||op==40||op==42||op==58){
+            const bool update=op==35||(op==58&&(w&3)==1);
             const bool algebraic=op==58&&(w&3)==2;
             if((op==58&&(w&3)==3)||(update&&(!a||a==d)))return unsupported();
-            unsigned n=op==32||algebraic?4:op==34?1:op==58?8:2;
+            unsigned n=op==32||algebraic?4:(op==34||op==35)?1:op==58?8:2;
             auto ea=static_cast<abi::Address>(reg_base(s,a)+static_cast<std::uint64_t>(op==58?sign_extend(w&65532,16):imm));
             if(auto i=import_at(m,ea,ImportKind::value,n)){
                 auto v=provider&&ea==i->address&&n==4&&op==32?provider->value(i->library,i->ordinal):std::nullopt;
