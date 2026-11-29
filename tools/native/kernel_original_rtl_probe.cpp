@@ -1,0 +1,84 @@
+#include "execution/bootstrap_ppc.hpp"
+#include "machine/address_space.hpp"
+#include "host/rtl_memory.hpp"
+#include <algorithm>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <vector>
+using namespace x360;
+using namespace x360::execution;
+namespace {
+constexpr abi::Address base=0x80040000, buffer=0x10000, descriptor=0x20000, ret=0x30000;
+constexpr std::uint32_t pattern=0x12345678;
+struct Tally {unsigned returned{},matched{},different{},stopped{};};
+void require(bool ok,const char* why){if(!ok){std::cerr<<why<<"\n";std::exit(1);}}
+std::uint32_t read32(machine::AddressSpace& m,abi::Address a){std::uint32_t v{};require(m.load_be32(a,v),"read scratch");return v;}
+void run(const ModuleManifest& module,machine::AddressSpace& original,machine::AddressSpace& hosted,
+         std::uint16_t ordinal,abi::Address entry,abi::GuestCall call,Tally& tally,bool descriptor_result){
+    call.pc=entry;call.lr=ret;auto host=call;
+    const auto result=bootstrap_ppc(module,original,call,ret,8192);
+    if(result.stop!=BootstrapStop::return_address){
+        if(!tally.stopped)std::cout<<"stop ordinal="<<std::hex<<ordinal<<" pc="<<result.address
+             <<" word="<<(result.trace.empty()?0:result.trace.back().word)<<" reason="<<static_cast<unsigned>(result.stop)<<std::dec<<"\n";
+        ++tally.stopped;return;
+    }
+    ++tally.returned;
+    auto status=host::RtlMemory::call(ordinal,host,hosted);
+    bool equal=status==abi::ImportCallResult::completed;
+    if(descriptor_result){
+        equal=equal&&read32(original,descriptor)==read32(hosted,descriptor)&&read32(original,descriptor+4)==read32(hosted,descriptor+4);
+    }else equal=equal&&static_cast<std::uint32_t>(call.gpr[3])==host.gpr[3];
+    if(equal)++tally.matched;
+    else{
+        if(tally.different<6)std::cout<<"difference ordinal="<<std::hex<<ordinal<<" original="<<(descriptor_result?read32(original,descriptor):static_cast<std::uint32_t>(call.gpr[3]))
+             <<" host="<<(descriptor_result?read32(hosted,descriptor):static_cast<std::uint32_t>(host.gpr[3]))<<std::dec<<"\n";
+        ++tally.different;
+    }
+}
+void summary(const char* name,const Tally& t){std::cout<<"KERNEL_ORIGINAL_RTL "<<name<<" returned="<<t.returned<<" matched="<<t.matched<<" different="<<t.different<<" stopped="<<t.stopped<<"\n";}
+}
+int main(int argc,char** argv){
+    require(argc==2,"usage: kernel_original_rtl_probe loaded-image");
+    std::ifstream f(argv[1],std::ios::binary);
+    require(bool(f),"open verified image");
+    std::vector<std::uint8_t> image((std::istreambuf_iterator<char>(f)),{});
+    require(image.size()==1769472,"unexpected image extent");
+    // Exact authenticated 17559 executable section ranges, from decoded.json.
+    ModuleManifest module{"xboxkrnl.exe","retail_17559",base,0x80123078,1769472,
+       {{base+131072,3768,0x60000020},{base+135168,1050312,0x60000020}},{},{}};
+    machine::AddressSpace original,hosted;
+    require(original.map(base,image,false),"map original read-only kernel");
+    std::array<std::uint8_t,256> scratch{};std::array<std::uint8_t,8> out{};
+    for(auto* m:{&original,&hosted}){
+        require(m->map(buffer,scratch,true),"scratch");
+        require(m->map(descriptor,out,true),"descriptor");
+    }
+    Tally compare,ansi,unicode;
+    // Deliberately vary interior mismatch position, length, alignment, and tail.
+    for(unsigned mismatch=0;mismatch<=16;++mismatch){
+        for(unsigned i=0;i<16;++i)
+            for(auto* m:{&original,&hosted})
+                require(m->store_be32(buffer+4*i,i==mismatch?pattern^1:pattern),"initialize words");
+        for(unsigned length=0;length<=64;length+=4){
+            abi::GuestCall s{};s.gpr[3]=buffer;s.gpr[4]=length;s.gpr[5]=pattern;
+            run(module,original,hosted,0x11b,0x8008859c,s,compare,false);
+        }
+    }
+    // Valid terminated strings, null input, and non-ASCII data (length only).
+    for(unsigned wide=0;wide<=1;++wide){
+        for(unsigned length=0;length<=32;++length){
+            std::array<std::uint8_t,256> bytes{};
+            for(unsigned i=0;i<length;++i)bytes[i*(wide+1)+wide]=std::uint8_t(0x80+i);
+            for(auto* m:{&original,&hosted})require(m->write(buffer,bytes),"write string");
+            abi::GuestCall s{};s.gpr[3]=descriptor;s.gpr[4]=buffer;
+            run(module,original,hosted,wide?0x12d:0x12c,wide?0x80086150:0x80086110,s,wide?unicode:ansi,true);
+        }
+        abi::GuestCall s{};s.gpr[3]=descriptor;s.gpr[4]=0;
+        run(module,original,hosted,wide?0x12d:0x12c,wide?0x80086150:0x80086110,s,wide?unicode:ansi,true);
+    }
+    summary("RtlCompareMemoryUlong",compare);summary("RtlInitAnsiString",ansi);summary("RtlInitUnicodeString",unicode);
+    // Exploratory differential: disagreement is evidence, not a passing match.
+    return compare.returned+ansi.returned+unicode.returned?0:1;
+}
