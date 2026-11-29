@@ -11,13 +11,14 @@ using namespace x360;
 using namespace x360::execution;
 namespace {
 constexpr abi::Address base=0x80040000, buffer=0x10000, descriptor=0x20000, ret=0x30000;
+constexpr abi::Address second=0x11000, stack=0x40000;
 constexpr std::uint32_t pattern=0x12345678;
 struct Tally {unsigned returned{},matched{},different{},stopped{};};
 void require(bool ok,const char* why){if(!ok){std::cerr<<why<<"\n";std::exit(1);}}
 std::uint32_t read32(machine::AddressSpace& m,abi::Address a){std::uint32_t v{};require(m.load_be32(a,v),"read scratch");return v;}
 void run(const ModuleManifest& module,machine::AddressSpace& original,machine::AddressSpace& hosted,
-         std::uint16_t ordinal,abi::Address entry,abi::GuestCall call,Tally& tally,bool descriptor_result){
-    call.pc=entry;call.lr=ret;auto host=call;
+         std::uint16_t ordinal,abi::Address entry,abi::GuestCall call,Tally& tally,bool descriptor_result, bool buffer_result=false){
+    call.pc=entry;call.lr=ret;call.gpr[1]=stack+0x800;auto host=call;
     const auto result=bootstrap_ppc(module,original,call,ret,8192);
     if(result.stop!=BootstrapStop::return_address){
         if(!tally.stopped)std::cout<<"stop ordinal="<<std::hex<<ordinal<<" pc="<<result.address
@@ -29,6 +30,9 @@ void run(const ModuleManifest& module,machine::AddressSpace& original,machine::A
     bool equal=status==abi::ImportCallResult::completed;
     if(descriptor_result){
         equal=equal&&read32(original,descriptor)==read32(hosted,descriptor)&&read32(original,descriptor+4)==read32(hosted,descriptor+4);
+    }else if(buffer_result){
+        std::array<std::uint8_t,256> left{},right{};
+        equal=equal&&original.read(buffer,left)&&hosted.read(buffer,right)&&left==right;
     }else equal=equal&&static_cast<std::uint32_t>(call.gpr[3])==host.gpr[3];
     if(equal)++tally.matched;
     else{
@@ -54,6 +58,9 @@ int main(int argc,char** argv){
     for(auto* m:{&original,&hosted}){
         require(m->map(buffer,scratch,true),"scratch");
         require(m->map(descriptor,out,true),"descriptor");
+        require(m->map(second,scratch,true),"second input");
+        std::array<std::uint8_t,4096> stack_bytes{};
+        require(m->map(stack,stack_bytes,true),"isolated stack");
     }
     Tally compare,ansi,unicode;
     // Deliberately vary interior mismatch position, length, alignment, and tail.
@@ -79,6 +86,34 @@ int main(int argc,char** argv){
         run(module,original,hosted,wide?0x12d:0x12c,wide?0x80086150:0x80086110,s,wide?unicode:ansi,true);
     }
     summary("RtlCompareMemoryUlong",compare);summary("RtlInitAnsiString",ansi);summary("RtlInitUnicodeString",unicode);
+    // Additional export addresses come from the verified kernel PE inventory.
+    // These experiments do not assume the old hosted implementations are correct.
+    Tally byte_compare,fill;
+    for(unsigned mismatch=0;mismatch<=16;++mismatch){
+        std::array<std::uint8_t,256> left{},right{};
+        for(unsigned i=0;i<left.size();++i){
+            left[i]=std::uint8_t(i*13+7);
+            right[i]=i==mismatch?std::uint8_t(left[i]^0x80):left[i];
+        }
+        for(auto* m:{&original,&hosted}){
+            require(m->write(buffer,left),"left bytes");
+            require(m->write(second,right),"right bytes");
+        }
+        for(unsigned length=0;length<=32;++length){
+            abi::GuestCall s{};s.gpr[3]=buffer;s.gpr[4]=second;s.gpr[5]=length;
+            run(module,original,hosted,0x11a,0x80087db0,s,byte_compare,false);
+        }
+    }
+    for(unsigned alignment=0;alignment<=12;alignment+=4){
+        for(unsigned length=0;length<=64;length+=4){
+            std::array<std::uint8_t,256> initial{};initial.fill(0x5a);
+            for(auto* m:{&original,&hosted})require(m->write(buffer,initial),"fill guards");
+            abi::GuestCall s{};s.gpr[3]=buffer+alignment;s.gpr[4]=length;s.gpr[5]=pattern;
+            run(module,original,hosted,0x126,0x80088ee8,s,fill,false,true);
+        }
+    }
+    summary("RtlCompareMemory_experiment",byte_compare);
+    summary("RtlFillMemoryUlong_experiment",fill);
     // All valid aligned buffers, including partial trailing words, must match.
     return compare.returned==1156&&compare.matched==1156&&ansi.returned==34&&ansi.matched==34&&unicode.returned==34&&unicode.matched==34?0:1;
 }
