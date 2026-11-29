@@ -40,7 +40,9 @@ void run(const ModuleManifest& module,machine::AddressSpace& original,machine::A
             const auto i=static_cast<unsigned>(it-left.begin());
             std::cout<<"buffer difference ordinal="<<std::hex<<ordinal<<" offset="<<i
                      <<" original="<<unsigned(left[i])<<" host="<<unsigned(right[i])
-                     <<" input_gpr4="<<host.gpr[4]<<" input_gpr5="<<host.gpr[5]<<std::dec<<"\n";
+                     <<" input_gpr4="<<host.gpr[4]<<" input_gpr5="<<host.gpr[5];
+            if(ordinal==0x122&&call.pc==ret)std::cout<<" dest_descriptor="<<read32(original,descriptor)<<" source_descriptor="<<read32(original,descriptor+8);
+            std::cout<<std::dec<<"\n";
         }
         equal=equal&&left==right;
     }
@@ -192,5 +194,5 @@ int main(int argc,char** argv){
     summary("RtlMultiByteToUnicodeN_experiment",mb_to_wide);
     summary("RtlUnicodeToMultiByteN_experiment",wide_to_mb);
     // All valid aligned buffers, including partial trailing words, must match.
-    return compare.returned==1156&&compare.matched==1156&&ansi.returned==34&&ansi.matched==34&&unicode.returned==34&&unicode.matched==34&&byte_compare.returned==561&&byte_compare.matched==561&&fill.returned==68&&fill.matched==68?0:1;
+    return compare.returned==1156&&compare.matched==1156&&ansi.returned==34&&ansi.matched==34&&unicode.returned==34&&unicode.matched==34&&byte_compare.returned==561&&byte_compare.matched==561&&fill.returned==68&&fill.matched==68&&copy_ansi.matched==100&&compare_string.matched==162&&crc.matched==195&&mb_to_wide.matched==99&&wide_to_mb.matched==99?0:1;
 }

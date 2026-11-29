@@ -174,10 +174,10 @@ BootstrapResult bootstrap_ppc(const ModuleManifest& m,abi::GuestMemory& memory,
             std::uint64_t value=0;for(unsigned i=0;i<n;++i)value=(value<<8)|bytes[i];
             s.gpr[d]=op==42||algebraic?static_cast<std::uint64_t>(sign_extend(static_cast<std::uint32_t>(value),algebraic?32:16)):value;
             if(update)s.gpr[a]=ea;
-        }else if(op==36||op==37||op==38||op==44||op==62){
-            bool update=op==37||(op==62&&(w&3)==1);
+        }else if(op==36||op==37||op==38||op==39||op==44||op==62){
+            bool update=op==37||op==39||(op==62&&(w&3)==1);
             if((op==62&&(w&3)>1)||(update&&!a))return unsupported();
-            unsigned n=op==36||op==37?4:op==38?1:op==44?2:8;
+            unsigned n=op==36||op==37?4:(op==38||op==39)?1:op==44?2:8;
             auto ea=static_cast<abi::Address>(reg_base(s,a)+static_cast<std::uint64_t>(op==62?sign_extend(w&65532,16):imm));
             if(auto i=import_at(m,ea,ImportKind::value,n))return stop(BootstrapStop::import_value,i->address,i);
             std::array<std::uint8_t,8> bytes{};

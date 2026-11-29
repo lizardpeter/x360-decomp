@@ -8,7 +8,7 @@ static void check(bool b,const char* why){if(!b){std::cerr<<why<<'\n';std::exit(
 static std::uint32_t d(unsigned op,unsigned rt,unsigned ra,unsigned imm){return op<<26|rt<<21|ra<<16|(imm&65535);}
 static std::uint32_t x(unsigned rt,unsigned ra,unsigned rb,unsigned xo){return 31u<<26|rt<<21|ra<<16|rb<<11|xo<<1;}
 static std::uint32_t m(unsigned op,unsigned rs,unsigned ra,unsigned sh,unsigned mb,unsigned me,unsigned rc=0){return op<<26|rs<<21|ra<<16|sh<<11|mb<<6|me<<1|rc;}
-static abi::GuestCall run(std::uint32_t instruction,abi::GuestCall state, bool valid=true){
+static abi::GuestCall run(std::uint32_t instruction,abi::GuestCall state, bool valid=true, int expected_byte=-1, unsigned byte_offset=0){
     std::array<std::uint8_t,4> bytes{};for(unsigned i=0;i<4;++i)bytes[i]=std::uint8_t(instruction>>(24-i*8));
     machine::AddressSpace memory;ModuleRegistry registry;
     ModuleManifest manifest{"test","test",0x1000,0x1000,4,{{0x1000,4,0x60000020}},{},{}};
@@ -19,6 +19,7 @@ static abi::GuestCall run(std::uint32_t instruction,abi::GuestCall state, bool v
     auto r=bootstrap_ppc(manifest,memory,state,0xf000,1);
     if(valid)check(r.stop==BootstrapStop::budget&&r.retired==1,"instruction retired");
     else check(r.stop==BootstrapStop::unsupported_instruction&&r.retired==0&&state==before,"invalid form mutated state");
+    if(expected_byte>=0){std::array<std::uint8_t,16> actual{};check(memory.read(0x2000,actual),"read store result");data[byte_offset]=static_cast<std::uint8_t>(expected_byte);check(actual==data,"store byte and guards");}
     return state;
 }
 int main(){
@@ -74,5 +75,11 @@ int main(){
     run(d(35,7,0,1),s,false);
     s.gpr[4]=1;s.gpr[11]=0x2000;
     r=run(0x7d0b20ae,s);check(r.gpr[8]==0x23&&r.gpr[11]==s.gpr[11],"original lbzx zero extends and preserves base");
+    s.gpr[3]=0x2000;s.gpr[7]=0x123456ab;
+    r=run(0x9ce30001,s,true,0xab,1);check(r.gpr[3]==0x2001&&r.gpr[7]==s.gpr[7]&&r.cr==s.cr&&r.xer==s.xer,"original stbu updates base after byte store");
+    r=run(d(39,7,3,0),s,true,0xab,0);check(r.gpr[3]==0x2000,"stbu zero displacement");
+    s.gpr[3]=0x2002;r=run(d(39,7,3,0xffff),s,true,0xab,1);check(r.gpr[3]==0x2001,"stbu negative displacement");
+    r=run(d(39,3,3,1),s,true,0x02,3);check(r.gpr[3]==0x2003,"stbu source aliases base, stores old value");
+    run(d(39,7,0,1),s,false);
     std::cout<<"PPC carry, wrap masks, insert, DS loads, hinted branches and cache-hint regressions passed\n";
 }

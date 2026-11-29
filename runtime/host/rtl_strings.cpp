@@ -65,11 +65,14 @@ ImportCallResult RtlStrings::call(std::uint16_t o,abi::GuestCall& s,abi::GuestMe
         unsigned width=o==0x122?2:1;Descriptor dest{},src{};
         if(!descriptor(m,a,dest,width)||(b&&!descriptor(m,b,src,width)))return ImportCallResult::fault;
         const auto n=b?std::min(dest.capacity,src.length):0u;
-        if(!can_write(*space,a,4)||!can_write(*space,dest.pointer,n)||overlaps(a,8,dest.pointer,n))
+        // Retail Unicode copy appears to clear the trailing UTF-16 unit when
+        // the destination has spare capacity; ANSI copy remains counted only.
+        const auto written=n+((width==2&&b&&dest.capacity>n)?2u:0u);
+        if(!can_write(*space,a,4)||!can_write(*space,dest.pointer,written)||overlaps(a,8,dest.pointer,written))
             return ImportCallResult::fault;
-        std::vector<std::uint8_t> bytes(n);
-        if(n&&!m.read(src.pointer,bytes))return ImportCallResult::fault;
-        if(n&&!m.write(dest.pointer,bytes))return ImportCallResult::fault;
+        std::vector<std::uint8_t> bytes(written);
+        if(n&&!m.read(src.pointer,std::span(bytes).first(n)))return ImportCallResult::fault;
+        if(written&&!m.write(dest.pointer,bytes))return ImportCallResult::fault;
         if(!m.store_be32(a,(n<<16)|dest.capacity))return ImportCallResult::fault;
         return ImportCallResult::completed;
     }
