@@ -16,7 +16,9 @@ def main():
         output=subprocess.check_output([str(a.probe.resolve()),*args],text=True)
     rows=[dict(item.split("=",1) for item in line.split()[1:])
           for line in output.splitlines() if line.startswith("KERNEL_ENTRY ")]
-    if [r["profile"] for r in rows]!=["zero-state","diagnostic-stack"]:
+    expected=[(t,p) for t in ("pe-entry","text-start","startup-candidate")
+              for p in ("zero-state","diagnostic-stack")]
+    if [(r["target"],r["profile"]) for r in rows]!=expected:
         raise ValueError("missing or unexpected diagnostic profiles")
     print(output,end="")
     print("Verified original entry probes; these profiles are not a retail boot handoff.")

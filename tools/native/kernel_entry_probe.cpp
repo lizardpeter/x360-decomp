@@ -23,10 +23,10 @@ const char* reason(BootstrapStop s){
     }
     return "unknown";
 }
-void run(const ModuleManifest& manifest,std::span<const std::uint8_t> image,bool synthetic_stack){
+void run(const ModuleManifest& manifest,std::span<const std::uint8_t> image,abi::Address start,const char* target,bool synthetic_stack){
     machine::AddressSpace memory;ModuleRegistry registry;
     require(launcher::load_verified_module(memory,registry,manifest,image)==launcher::LoadResult::loaded,"map kernel");
-    abi::GuestCall s{};s.pc=manifest.entry;
+    abi::GuestCall s{};s.pc=start;
     if(synthetic_stack){
         std::vector<std::uint8_t> bytes(65536);
         require(memory.map(stack_base,bytes,true),"map diagnostic stack");
@@ -35,15 +35,15 @@ void run(const ModuleManifest& manifest,std::span<const std::uint8_t> image,bool
     // No host providers, MMIO responses, privileged state or original boot
     // loader handoff are synthesized. Each profile is an independent probe.
     const auto result=bootstrap_ppc(*registry.module(manifest.name),memory,s,sentinel,4096);
-    std::cout<<"KERNEL_ENTRY profile="<<(synthetic_stack?"diagnostic-stack":"zero-state")
-             <<" retired="<<result.retired<<" stop="<<reason(result.stop)
+    std::cout<<"KERNEL_ENTRY target="<<target<<" profile="<<(synthetic_stack?"diagnostic-stack":"zero-state")
+             <<" start="<<std::hex<<start<<std::dec<<" retired="<<result.retired<<" stop="<<reason(result.stop)
              <<" pc="<<std::hex<<s.pc<<" address="<<result.address
              <<" word="<<(result.trace.empty()?0:result.trace.back().word)<<std::dec<<"\n";
     const auto first=result.trace.size()>12?result.trace.size()-12:0;
     for(auto i=first;i<result.trace.size();++i)
         std::cout<<"KERNEL_TRACE "<<std::hex<<result.trace[i].address<<" "<<result.trace[i].word<<std::dec<<"\n";
     require(!result.trace.empty(),"no original instruction fetched");
-    require(result.trace.front().address==manifest.entry,"entry trace mismatch");
+    require(result.trace.front().address==start,"entry trace mismatch");
 }
 }
 int main(int argc,char** argv){
@@ -64,6 +64,12 @@ int main(int argc,char** argv){
         require(f.eof()&&m.exports.size()==921&&ModuleRegistry::executable(m,m.entry),"manifest completeness");
         std::ifstream in(argv[2],std::ios::binary);require(bool(in),"open image");
         std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)),{});
-        run(m,bytes,false);run(m,bytes,true);
+        // The .text start and graph-selected root are experimental targets,
+        // not established boot handoffs. Use independent memory and state.
+        for(auto [address,label]:std::array<std::pair<abi::Address,const char*>,3>{{
+            {m.entry,"pe-entry"},{0x80061000,"text-start"},{0x800610e8,"startup-candidate"}}}){
+            require(ModuleRegistry::executable(m,address),"candidate not executable");
+            run(m,bytes,address,label,false);run(m,bytes,address,label,true);
+        }
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }
