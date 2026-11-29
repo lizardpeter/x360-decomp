@@ -1,0 +1,37 @@
+name: Full Git source archive
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/source-archive.yml'
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Package full Git checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          git clone --no-hardlinks --mirror https://github.com/lizardpeter/x360-decomp.git x360-decomp-mirror.git
+          git clone --no-hardlinks x360-decomp-mirror.git x360-decomp
+          git -C x360-decomp remote set-url origin https://github.com/lizardpeter/x360-decomp.git
+          git -C x360-decomp fsck --full
+          git -C x360-decomp-mirror.git fsck --full
+          git -C x360-decomp ls-files | wc -l
+          zip -q -r -y x360-decomp-full.zip x360-decomp x360-decomp-mirror.git
+          unzip -tq x360-decomp-full.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x360-decomp-full
+          path: ${{ runner.temp }}/x360-decomp-full.zip
+          if-no-files-found: error
+          retention-days: 7
