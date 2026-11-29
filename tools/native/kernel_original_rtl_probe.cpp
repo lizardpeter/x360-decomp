@@ -55,22 +55,16 @@ int main(int argc,char** argv){
         require(m->map(buffer,scratch,true),"scratch");
         require(m->map(descriptor,out,true),"descriptor");
     }
-    Tally compare,ansi,unicode,tail;
+    Tally compare,ansi,unicode;
     // Deliberately vary interior mismatch position, length, alignment, and tail.
     for(unsigned mismatch=0;mismatch<=16;++mismatch){
         for(unsigned i=0;i<16;++i)
             for(auto* m:{&original,&hosted})
                 require(m->store_be32(buffer+4*i,i==mismatch?pattern^1:pattern),"initialize words");
-        for(unsigned length=0;length<=64;length+=4){
+        for(unsigned length=0;length<=67;++length){
             abi::GuestCall s{};s.gpr[3]=buffer;s.gpr[4]=length;s.gpr[5]=pattern;
             run(module,original,hosted,0x11b,0x8008859c,s,compare,false);
         }
-    }
-    // Observe non-word tails separately; not yet part of the aligned contract.
-    for(unsigned length=1;length<16;++length){
-        if(length%4==0)continue;
-        abi::GuestCall s{};s.gpr[3]=buffer;s.gpr[4]=length;s.gpr[5]=pattern;
-        run(module,original,hosted,0x11b,0x8008859c,s,tail,false);
     }
     // Valid terminated strings, null input, and non-ASCII data (length only).
     for(unsigned wide=0;wide<=1;++wide){
@@ -85,7 +79,6 @@ int main(int argc,char** argv){
         run(module,original,hosted,wide?0x12d:0x12c,wide?0x80086150:0x80086110,s,wide?unicode:ansi,true);
     }
     summary("RtlCompareMemoryUlong",compare);summary("RtlInitAnsiString",ansi);summary("RtlInitUnicodeString",unicode);
-    summary("RtlCompareMemoryUlong_tail_experiment",tail);
-    // Mandatory valid-input coverage. Tail behavior remains exploratory.
-    return compare.returned==289&&compare.matched==289&&ansi.returned==34&&ansi.matched==34&&unicode.returned==34&&unicode.matched==34?0:1;
+    // All valid aligned buffers, including partial trailing words, must match.
+    return compare.returned==1156&&compare.matched==1156&&ansi.returned==34&&ansi.matched==34&&unicode.returned==34&&unicode.matched==34?0:1;
 }

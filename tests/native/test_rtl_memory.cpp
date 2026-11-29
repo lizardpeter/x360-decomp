@@ -29,6 +29,8 @@ int main(){
     check(call(0x11b,0x10000,8192,0x12345678).second==8192,"word prefix bytes");
     check(m.store_be32(0x10004,0)&&call(0x11b,0x10000,8192,0x12345678).second==4,"stop at first mismatching word");
     check(call(0x11b,0x10001,4,0).second==0,"unaligned hosted boundary");
+    check(call(0x11b,0x10000,3,0x12345678).second==0,"ignore short tail");
+    check(call(0x11b,0x10000,7,0x12345678).second==4,"ignore incomplete trailing word");
     check(call(0x11b,0x10004,8192,0x12345678).second==0,"early mismatch does not read across gap");
     check(call(0x11b,0x10008,8192,0x12345678).first==ImportCallResult::fault,"matching prefix reaches inaccessible memory");
     check(call(0x126,0x10000,8196,0).first==ImportCallResult::fault,"atomic fill");

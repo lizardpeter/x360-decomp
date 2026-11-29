@@ -34,12 +34,12 @@ ImportCallResult RtlMemory::call(std::uint16_t ordinal,abi::GuestCall& s,abi::Gu
     }
     if(ordinal==0x11b||ordinal==0x126){
         const auto n=static_cast<std::uint32_t>(s.gpr[4]),pattern=static_cast<std::uint32_t>(s.gpr[5]);
-        if((a&3u)||(n&3u)){
+        if((a&3u)||(ordinal==0x126&&(n&3u))){
             if(ordinal==0x11b)return done(s,0);
             return ImportCallResult::unsupported;
         }
         if(n>max_transfer)return ImportCallResult::unsupported;
-        if(!range(a,n))return ImportCallResult::fault;
+        if(!range(a,ordinal==0x11b?(n&~3u):n))return ImportCallResult::fault;
         if(!n)return ordinal==0x11b?done(s,0):ImportCallResult::completed;
         if(ordinal==0x11b){
             auto prefix=kernel::retail_17559::compare_memory_ulong(memory,a,n,pattern);

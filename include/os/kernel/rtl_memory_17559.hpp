@@ -3,7 +3,7 @@
 #include <optional>
 
 namespace x360::kernel::retail_17559 {
-// Original export 011B, 8008859C. Aligned, nonwrapping word-buffer domain.
+// Original export 011B, 8008859C. Aligned, nonwrapping complete-word domain; ignore trailing bytes.
 // Return matching prefix length in bytes; stop reading at first mismatch.
 // A failed guest-memory read is not an invented comparison result.
 std::optional<std::uint32_t> compare_memory_ulong(const abi::GuestMemory& memory,
