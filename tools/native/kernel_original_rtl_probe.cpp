@@ -187,12 +187,12 @@ int main(int argc,char** argv){
             }
         }
     }
-    summary("RtlCopyString_experiment",copy_ansi);
-    summary("RtlCopyUnicodeString_experiment",copy_wide);
-    summary("RtlCompareStringN_experiment",compare_string);
-    summary("RtlComputeCrc32_experiment",crc);
-    summary("RtlMultiByteToUnicodeN_experiment",mb_to_wide);
-    summary("RtlUnicodeToMultiByteN_experiment",wide_to_mb);
+    summary("RtlCopyString",copy_ansi);
+    summary("RtlCopyUnicodeString",copy_wide);
+    summary("RtlCompareStringN",compare_string);
+    summary("RtlComputeCrc32",crc);
+    summary("RtlMultiByteToUnicodeN",mb_to_wide);
+    summary("RtlUnicodeToMultiByteN",wide_to_mb);
     // All valid aligned buffers, including partial trailing words, must match.
-    return compare.returned==1156&&compare.matched==1156&&ansi.returned==34&&ansi.matched==34&&unicode.returned==34&&unicode.matched==34&&byte_compare.returned==561&&byte_compare.matched==561&&fill.returned==68&&fill.matched==68&&copy_ansi.matched==100&&compare_string.matched==162&&crc.matched==195&&mb_to_wide.matched==99&&wide_to_mb.matched==99?0:1;
+    return compare.returned==1156&&compare.matched==1156&&ansi.returned==34&&ansi.matched==34&&unicode.returned==34&&unicode.matched==34&&byte_compare.returned==561&&byte_compare.matched==561&&fill.returned==68&&fill.matched==68&&copy_ansi.matched==100&&copy_wide.matched==100&&compare_string.matched==162&&crc.matched==195&&mb_to_wide.matched==99&&wide_to_mb.matched==99?0:1;
 }

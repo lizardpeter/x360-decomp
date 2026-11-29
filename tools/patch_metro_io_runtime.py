@@ -1333,7 +1333,90 @@ RTL_COMPARE_NEW = """u32 RtlCompareMemoryUlong_entry(MappedVoid source, u32 leng
   return i * 4;
 }"""
 
+RTL_STRING_N_OLD = """u32 RtlCompareStringN_entry(MappedString string_1, u32 string_1_len, MappedString string_2,
+                            u32 string_2_len, u32 case_insensitive) {
+  u32 len1 = string_1_len;
+  u32 len2 = string_2_len;
+
+  if (string_1_len == 0xFFFF) {
+    len1 = static_cast<u32>(std::strlen(string_1));
+  }
+  if (string_2_len == 0xFFFF) {
+    len2 = static_cast<u32>(std::strlen(string_2));
+  }
+  auto len = std::min(len1, len2);
+
+  int ret = case_insensitive ? rex::string::CompareIgnoreCaseN(string_1, string_2, len)
+                             : std::strncmp(string_1, string_2, len);
+
+  return ret;
+}"""
+RTL_STRING_N_NEW = """u32 RtlCompareStringN_entry(MappedString string_1, u32 string_1_len, MappedString string_2,
+                            u32 string_2_len, u32 case_insensitive) {
+  u32 len1 = string_1_len;
+  u32 len2 = string_2_len;
+
+  if (string_1_len == 0xFFFF) {
+    len1 = static_cast<u32>(std::strlen(string_1));
+  }
+  if (string_2_len == 0xFFFF) {
+    len2 = static_cast<u32>(std::strlen(string_2));
+  }
+  auto len = std::min(len1, len2);
+
+  int ret = case_insensitive ? rex::string::CompareIgnoreCaseN(string_1, string_2, len)
+                             : std::strncmp(string_1, string_2, len);
+
+  // Retail 17559 returns the length difference after an equal common prefix.
+  // Preserve the existing terminated-string policy for embedded NULs.
+  if (ret || (len && std::memchr(string_1.GetValue(), 0, len))) {
+    return static_cast<u32>(ret);
+  }
+  return len1 - len2;
+}"""
+RTL_UNICODE_COPY_OLD = """void RtlCopyUnicodeString_entry(GuestPtrT<X_UNICODE_STRING> destination,
+                                GuestPtrT<X_UNICODE_STRING> source) {
+  if (!source) {
+    destination->length = 0;
+    return;
+  }
+
+  auto length = std::min(destination->maximum_length, source->length);
+  if (length > 0) {
+    auto dst_buf =
+        kernel::GetCurrentState().GetAddressSpace()->TranslateVirtual(destination->pointer);
+    auto src_buf = kernel::GetCurrentState().GetAddressSpace()->TranslateVirtual(source->pointer);
+    std::memcpy(dst_buf, src_buf, length);
+  }
+  destination->length = length;
+}"""
+RTL_UNICODE_COPY_NEW = """void RtlCopyUnicodeString_entry(GuestPtrT<X_UNICODE_STRING> destination,
+                                GuestPtrT<X_UNICODE_STRING> source) {
+  if (!source) {
+    destination->length = 0;
+    return;
+  }
+
+  auto length = std::min(destination->maximum_length, source->length);
+  // Retail 17559 writes a UTF-16 terminator when spare capacity permits.
+  const bool terminate = static_cast<u32>(destination->maximum_length) >= static_cast<u32>(length) + 2;
+  if (length > 0 || terminate) {
+    auto dst_buf =
+        kernel::GetCurrentState().GetAddressSpace()->TranslateVirtual(destination->pointer);
+    if (length > 0) {
+      auto src_buf = kernel::GetCurrentState().GetAddressSpace()->TranslateVirtual(source->pointer);
+      std::memcpy(dst_buf, src_buf, length);
+    }
+    if (terminate) {
+      std::memset(dst_buf + static_cast<u32>(length), 0, 2);
+    }
+  }
+  destination->length = length;
+}"""
+
 def patch_rtl_append(source):
+    source=replace(source,RTL_STRING_N_OLD,RTL_STRING_N_NEW)
+    source=replace(source,RTL_UNICODE_COPY_OLD,RTL_UNICODE_COPY_NEW)
     source=replace(source,RTL_BYTE_COMPARE_OLD,RTL_BYTE_COMPARE_NEW)
     source=replace(source,RTL_COMPARE_OLD,RTL_COMPARE_NEW)
     source=replace(source,"#include <rex/kernel/title_runtime.h>",

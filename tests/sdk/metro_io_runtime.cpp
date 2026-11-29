@@ -786,3 +786,52 @@ REX_TEST_CASE("metro_io_runtime: retail RTL byte comparison stops at first misma
     }
   });
 }
+
+REX_TEST_CASE("metro_io_runtime: retail counted RTL comparison and Unicode copy",
+              "[kernel][files][metro_io_runtime]") {
+  KernelFixture fixture;
+  fixture.RunOnGuestThread([](Caller& c) {
+    const u32 left=c.Alloc(32), right=c.Alloc(32);
+    c.Store32(left,0x41424344); c.Store32(left+4,0x45464748); c.Store32(left+8,0);
+    c.Store32(right,0x61626364); c.Store32(right+4,0x65666768); c.Store32(right+8,0);
+    for (u32 fold=0;fold<=1;++fold)
+      for (u32 n1=0;n1<=8;++n1)
+        for (u32 n2=0;n2<=8;++n2) {
+          const u32 expected=(!fold&&n1&&n2)?static_cast<u32>(-32):n1-n2;
+          CHECK(static_cast<u32>(c.Kernel("RtlCompareStringN",{left,n1,right,n2,fold}))==expected);
+        }
+    const u32 src=c.Alloc(64),dst=c.Alloc(64),desc=c.Alloc(16);
+    for (u32 i=0;i<8;++i) c.Store32(src+4*i,((65+2*i)<<16)|(66+2*i));
+    for (u32 length=0;length<=16;length+=2)
+      for (u32 capacity=0;capacity<=20;capacity+=2) {
+        for (u32 i=0;i<16;++i)c.Store32(dst+4*i,0x5a5a5a5a);
+        c.Store32(desc,capacity*2);c.Store32(desc+4,dst);
+        c.Store32(desc+8,(length*2<<16)|((length+1)*2));c.Store32(desc+12,src);
+        c.Kernel("RtlCopyUnicodeString",{desc,desc+8});
+        const u32 count=std::min(length,capacity);
+        CHECK(c.Load32(desc)==((count*2<<16)|capacity*2));
+        CHECK(c.Load32(desc+4)==dst);
+        for(u32 i=0;i<16;++i) {
+          const auto unit=[&](u32 j)->u32 {return j<count?65+j:(j==count&&capacity>count)?0:0x5a5a;};
+          CHECK(c.Load32(dst+4*i)==((unit(2*i)<<16)|unit(2*i+1)));
+        }
+      }
+    c.Store32(desc,(4u<<16)|8u);c.Store32(dst,0x5a5a5a5a);
+    c.Kernel("RtlCopyUnicodeString",{desc,0});
+    CHECK(c.Load32(desc)==8);CHECK(c.Load32(dst)==0x5a5a5a5a);
+  });
+}
+
+REX_TEST_CASE("metro_io_runtime: retail CRC incremental seeds",
+              "[kernel][files][metro_io_runtime]") {
+  KernelFixture fixture;
+  fixture.RunOnGuestThread([](Caller& c) {
+    const u32 input=c.Alloc(16);
+    c.Store32(input,0x31323334);c.Store32(input+4,0x35363738);c.Store32(input+8,0x39000000);
+    CHECK(c.Kernel("RtlComputeCrc32",{0,input,9})==0xcbf43926u);
+    const u32 seed=0x12345678;
+    CHECK(c.Kernel("RtlComputeCrc32",{seed,input,0})==seed);
+    const u32 prefix=c.Kernel("RtlComputeCrc32",{seed,input,4});
+    CHECK(c.Kernel("RtlComputeCrc32",{prefix,input+4,5})==c.Kernel("RtlComputeCrc32",{seed,input,9}));
+  });
+}

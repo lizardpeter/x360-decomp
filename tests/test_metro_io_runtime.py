@@ -134,12 +134,16 @@ class IoRuntime(unittest.TestCase):
         self.assertIn("offline device cannot write",provider[0][1])
         self.assertNotIn("return Ok()",provider[0][1])
     def test_rtl_append_is_counted_and_checked(self):
-        source="#include <rex/kernel/title_runtime.h>\n"+RTL_BYTE_COMPARE_OLD+"\n"+RTL_COMPARE_OLD+"\nvoid RtlCopyString_entry(\n"+RTL_APPEND_STUB
+        source="#include <rex/kernel/title_runtime.h>\n"+RTL_BYTE_COMPARE_OLD+"\n"+RTL_COMPARE_OLD+"\n"+RTL_STRING_N_OLD+"\n"+RTL_UNICODE_COPY_OLD+"\nvoid RtlCopyString_entry(\n"+RTL_APPEND_STUB
         result=patch_rtl_append(source)
         self.assertIn(RTL_BYTE_COMPARE_NEW,result)
         self.assertNotIn(RTL_BYTE_COMPARE_OLD,result)
         self.assertIn(RTL_COMPARE_NEW,result)
         self.assertNotIn(RTL_COMPARE_OLD,result)
+        self.assertIn(RTL_STRING_N_NEW,result)
+        self.assertNotIn(RTL_STRING_N_OLD,result)
+        self.assertIn(RTL_UNICODE_COPY_NEW,result)
+        self.assertNotIn(RTL_UNICODE_COPY_OLD,result)
         self.assertIn(RTL_APPEND_EXPORT,result)
         self.assertNotIn(RTL_APPEND_STUB,result)
         self.assertIn("count>capacity-used",result)
