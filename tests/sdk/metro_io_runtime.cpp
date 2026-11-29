@@ -764,3 +764,25 @@ REX_TEST_CASE("metro_io_runtime: retail RTL compares matching prefix bytes and i
     }
   });
 }
+
+
+REX_TEST_CASE("metro_io_runtime: retail RTL byte comparison stops at first mismatch",
+              "[kernel][files][metro_io_runtime]") {
+  KernelFixture fixture;
+  fixture.RunOnGuestThread([](Caller& c) {
+    const u32 left=c.Alloc(64), right=c.Alloc(64);
+    for (u32 mismatch=0;mismatch<=16;++mismatch) {
+      for (u32 i=0;i<16;++i) {
+        c.Store32(left+4*i,0x12345678);
+        u32 value=0x12345678;
+        if (mismatch/4==i)
+          value^=0x80u<<(24-8*(mismatch%4));
+        c.Store32(right+4*i,value);
+      }
+      for (u32 length=0;length<=32;++length) {
+        const u32 expected=mismatch<length?mismatch:length;
+        CHECK(c.Kernel("RtlCompareMemory",{left,right,length})==expected);
+      }
+    }
+  });
+}

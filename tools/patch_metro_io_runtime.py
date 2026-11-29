@@ -1277,6 +1277,31 @@ u32 RtlAppendStringToString_entry(u32 destination, u32 source) {
 
 """
 
+RTL_BYTE_COMPARE_OLD = """u32 RtlCompareMemory_entry(MappedVoid source1, MappedVoid source2, u32 length) {
+  u8* p1 = source1;
+  u8* p2 = source2;
+
+  // Counts the matching bytes at every position, so memcmp does not apply.
+  u32 c = 0;
+  for (u32 n = 0; n < length; n++, p1++, p2++) {
+    if (*p1 == *p2) {
+      c++;
+    }
+  }
+
+  return c;
+}"""
+RTL_BYTE_COMPARE_NEW = """u32 RtlCompareMemory_entry(MappedVoid source1, MappedVoid source2, u32 length) {
+  // Retail 17559 export 011A / 80087DB0: matching prefix bytes.
+  const u8* p1 = source1;
+  const u8* p2 = source2;
+  u32 n = 0;
+  while (n < length && p1[n] == p2[n]) {
+    ++n;
+  }
+  return n;
+}"""
+
 RTL_COMPARE_OLD = """u32 RtlCompareMemoryUlong_entry(MappedVoid source, u32 length, u32 pattern) {
   if (source.GetGuestAddress() % 4 || length % 4) {
     return 0;
@@ -1309,6 +1334,7 @@ RTL_COMPARE_NEW = """u32 RtlCompareMemoryUlong_entry(MappedVoid source, u32 leng
 }"""
 
 def patch_rtl_append(source):
+    source=replace(source,RTL_BYTE_COMPARE_OLD,RTL_BYTE_COMPARE_NEW)
     source=replace(source,RTL_COMPARE_OLD,RTL_COMPARE_NEW)
     source=replace(source,"#include <rex/kernel/title_runtime.h>",
         "#include <rex/kernel/title_runtime.h>\n#include <rex/kernel/guest_memory.h>\n#include <cstring>")
