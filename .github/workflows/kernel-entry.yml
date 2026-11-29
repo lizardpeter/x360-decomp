@@ -2,7 +2,7 @@ name: Original retail kernel entry execution
 on:
   push:
     branches: [main]
-    paths: ['tools/native/kernel_entry_probe.cpp','tools/verify_kernel_entry.py','tools/verify_module_loading.py','runtime/execution/bootstrap_ppc.cpp','runtime/execution/module_registry.cpp','runtime/launcher/module_loader.cpp','runtime/machine/address_space.cpp','include/abi/guest_call.hpp','include/execution/bootstrap_ppc.hpp','.github/workflows/kernel-entry.yml']
+    paths: ['tools/native/kernel_entry_probe.cpp','tools/verify_kernel_entry.py','tools/audit_kernel_startup_graph.py','tests/test_kernel_startup_graph.py','tools/verify_module_loading.py','runtime/execution/bootstrap_ppc.cpp','runtime/execution/module_registry.cpp','runtime/launcher/module_loader.cpp','runtime/machine/address_space.cpp','include/abi/guest_call.hpp','include/execution/bootstrap_ppc.hpp','.github/workflows/kernel-entry.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,9 +34,15 @@ jobs:
           c++ -std=c++20 -O2 -Iinclude tools/native/kernel_entry_probe.cpp runtime/execution/bootstrap_ppc.cpp runtime/execution/module_registry.cpp runtime/launcher/module_loader.cpp runtime/machine/address_space.cpp -o build/kernel-entry-probe
           set -o pipefail
           python tools/verify_kernel_entry.py build/kernel-entry-probe originals/decoded/kernel_17559.image.bin | tee build/kernel-entry.txt
+      - name: Inventory startup graph evidence
+        run: |
+          python -m unittest discover -s tests -p test_kernel_startup_graph.py
+          python tools/audit_kernel_startup_graph.py originals/decoded/kernel_17559.image.bin build/kernel-recovery/candidate.json --output build/kernel-startup-graph.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: kernel-entry-metadata
-          path: build/kernel-entry.txt
+          path: |
+            build/kernel-entry.txt
+            build/kernel-startup-graph.json
           if-no-files-found: warn
