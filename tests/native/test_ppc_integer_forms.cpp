@@ -81,5 +81,15 @@ int main(){
     s.gpr[3]=0x2002;r=run(d(39,7,3,0xffff),s,true,0xab,1);check(r.gpr[3]==0x2001,"stbu negative displacement");
     r=run(d(39,3,3,1),s,true,0x02,3);check(r.gpr[3]==0x2003,"stbu source aliases base, stores old value");
     run(d(39,7,0,1),s,false);
+    {
+        const std::array<std::uint8_t,4> code{0x44,0,0,2};
+        machine::AddressSpace memory;ModuleRegistry registry;
+        ModuleManifest manifest{"syscall","test",0x1000,0x1000,4,{{0x1000,4,0x60000020}},{},{}};
+        check(launcher::load_verified_module(memory,registry,manifest,code)==launcher::LoadResult::loaded,"map sc");
+        abi::GuestCall state{};state.pc=0x1000;state.gpr[0]=13;state.gpr[3]=0x68;
+        const auto before=state;const auto result=bootstrap_ppc(manifest,memory,state,0xf000,1);
+        check(result.stop==BootstrapStop::system_call&&result.address==0x1000&&result.retired==0&&state==before,"sc stops without fabricated return or CPU mutation");
+        check(result.trace.size()==1&&result.trace[0].word==0x44000002,"sc trace");
+    }
     std::cout<<"PPC carry, wrap masks, insert, DS loads, hinted branches and cache-hint regressions passed\n";
 }

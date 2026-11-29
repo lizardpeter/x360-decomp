@@ -75,7 +75,12 @@ BootstrapResult bootstrap_ppc(const ModuleManifest& m,abi::GuestMemory& memory,
         auto unsupported=[&](){return stop(BootstrapStop::unsupported_instruction,pc);};
         // Decode before modifying state. Memory reads and writes have the
         // checked provider contract; any unhandled instruction stops.
-        if(op==14||op==15){
+        if(w==0x44000002u){
+            // The original system-call instruction requires a privileged
+            // exception/hypervisor contract absent from this integer executor.
+            // Stop before retirement; do not invent a return or advance PC.
+            return stop(BootstrapStop::system_call,pc);
+        }else if(op==14||op==15){
             s.gpr[d]=reg_base(s,a)+static_cast<std::uint64_t>(imm*(op==15?65536:1));
         }else if(op==8){
             s.gpr[d]=add_carry(s,~s.gpr[a],static_cast<std::uint64_t>(imm),true);

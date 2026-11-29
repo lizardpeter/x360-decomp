@@ -3,7 +3,7 @@
 #include "abi/guest_memory.hpp"
 #include "abi/import_provider.hpp"
 namespace x360::execution {
-enum class BootstrapStop {budget,return_address,import_value,import_thunk,unsupported_instruction,access_fault,non_executable};
+enum class BootstrapStop {budget,return_address,import_value,import_thunk,unsupported_instruction,access_fault,non_executable,system_call};
 struct BootstrapTrace {abi::Address address;std::uint32_t word;};
 struct BootstrapService {abi::Address slot;std::uint16_t ordinal;ImportKind kind;};
 struct BootstrapResult {

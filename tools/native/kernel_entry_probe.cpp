@@ -20,6 +20,7 @@ const char* reason(BootstrapStop s){
     case BootstrapStop::unsupported_instruction:return "unsupported_instruction";
     case BootstrapStop::access_fault:return "access_fault";
     case BootstrapStop::non_executable:return "non_executable";
+    case BootstrapStop::system_call:return "system_call";
     }
     return "unknown";
 }
@@ -38,7 +39,9 @@ void run(const ModuleManifest& manifest,std::span<const std::uint8_t> image,abi:
     std::cout<<"KERNEL_ENTRY target="<<target<<" profile="<<(synthetic_stack?"diagnostic-stack":"zero-state")
              <<" start="<<std::hex<<start<<std::dec<<" retired="<<result.retired<<" stop="<<reason(result.stop)
              <<" pc="<<std::hex<<s.pc<<" address="<<result.address
-             <<" word="<<(result.trace.empty()?0:result.trace.back().word)<<std::dec<<"\n";
+             <<" word="<<(result.trace.empty()?0:result.trace.back().word);
+    if(result.stop==BootstrapStop::system_call)std::cout<<" syscall_r0="<<s.gpr[0]<<" arg_r3="<<s.gpr[3];
+    std::cout<<std::dec<<"\n";
     const auto first=result.trace.size()>12?result.trace.size()-12:0;
     for(auto i=first;i<result.trace.size();++i)
         std::cout<<"KERNEL_TRACE "<<std::hex<<result.trace[i].address<<" "<<result.trace[i].word<<std::dec<<"\n";
