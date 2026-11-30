@@ -215,7 +215,20 @@ def guide_callback_hints(image,base,pe,raw):
         raise ValueError("original Guide public export identity")
     if ppc_branch(0x816F2E6C,word(image,base,0x816F2E6C))!=(0x816F0400,False):
         raise ValueError("original Guide input export tail")
-    candidates={0x816F09E8,0x816F0DE0,0x816F0F28,0x816C3580,0x816F2E60,0x816F0400}
+    launch_entries = {
+        0x816A0964: 0x3D60816A, 0x816A0968: 0x386B0400,
+        0x816A0404: 0x806BF850, 0x816A0408: 0x4BFFFDA0,
+        0x816A0398: 0x387F0330, 0x816A039C: 0x483D1E99,
+        0x816A03B0: 0x387F0340, 0x816A03B4: 0x483D1E91,
+        0x8169CAF8: 0x387F0330, 0x8169CAFC: 0x483D5749,
+        0x8169CBA8: 0x387F0340, 0x8169CBAC: 0x483D5689,
+    }
+    if any(word(image,base,a)!=insn for a,insn in launch_entries.items()):
+        raise ValueError("original XAM executable-start handshake differs")
+    if not any(a==0x8169CAB8 for a,_,_ in pe["functions"]):
+        raise ValueError("original XAM loader peer is not a function entry")
+    candidates={0x816F09E8,0x816F0DE0,0x816F0F28,0x816C3580,0x816F2E60,
+                0x816F0400,0x816A0400}
     result=[]
     for a in sorted(candidates):
         if not inside(a,code) or not linear_export_extent(image,base,pe,a):

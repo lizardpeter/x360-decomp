@@ -23,6 +23,7 @@ DECL = """
   };
   [[nodiscard]] Result<HostedSystemAttach> AttachHostedSystemModule(u32 address,
                                                                   u32 module_handle);
+  [[nodiscard]] Result<void> RunHostedXamLaunchHandshake();
 """
 BODY = r'''
 Result<void> TitleRuntime::PrepareHostedXamHeapFlag() {
@@ -119,6 +120,81 @@ Result<TitleRuntime::HostedSystemAttach> TitleRuntime::AttachHostedSystemModule(
   if (!completion->done.load(std::memory_order_acquire))
     return Err<HostedSystemAttach>(StatusError(X_STATUS_UNSUCCESSFUL));
   return completion->value;
+}
+
+Result<void> TitleRuntime::RunHostedXamLaunchHandshake() {
+  constexpr u32 kTitleCallback = 0x816A0400;
+  constexpr u32 kLoaderPeer = 0x8169CAB8;
+  constexpr u32 kLoaderObjectSlot = 0x81A9F850;
+  auto* caller = KernelThread::GetCallingThread();
+  auto* dispatcher = state_->GetFunctionDispatcher();
+  if (!caller || &caller->GetRuntime() != this || !caller->IsMainThread() ||
+      !dispatcher || !dispatcher->GetFunction(kTitleCallback) ||
+      !dispatcher->GetFunction(kLoaderPeer))
+    return Err(StatusError(X_STATUS_INVALID_PARAMETER));
+
+  const auto* caller_body = caller->GetGuestObject<X_KTHREAD>();
+  const u32 system_process = state_->GetSystemProcess();
+  if (!caller_body || caller_body->process_type != kXProcTypeUser || !system_process)
+    return Err(StatusError(X_STATUS_INVALID_PARAMETER));
+  const u32 title_process = caller_body->process;
+  if (!title_process || title_process == system_process)
+    return Err(StatusError(X_STATUS_INVALID_PARAMETER));
+  auto& memory = GetGuestMemory();
+  const auto object = memory.Load<be_u32>(kLoaderObjectSlot);
+  if (!object || !static_cast<u32>(*object) ||
+      u64{static_cast<u32>(*object)} + 0x350 > 0x100000000ull)
+    return Err(StatusError(X_STATUS_INVALID_PARAMETER));
+  const u32 loader = *object;
+  // XAM's own constructor initializes both embedded notification events.
+  // Verify the idle headers and leave signaling to the two guest routines.
+  for (u32 offset : {0x330u, 0x340u}) {
+    const u32 event = loader + offset;
+    const auto type = memory.Load<u8>(event);
+    const auto signal = memory.Load<be_u32>(event + 4);
+    const auto next = memory.Load<be_u32>(event + 8);
+    const auto prev = memory.Load<be_u32>(event + 12);
+    if (!type || *type != 0 || !signal || *signal != 0 ||
+        !next || *next != event + 8 || !prev || *prev != event + 8)
+      return Err(StatusError(X_STATUS_INVALID_PARAMETER));
+  }
+
+  auto& threads = GetThreadRegistry();
+  struct Workers {
+    TitleRuntime& runtime;
+    X_HANDLE handles[2]{};
+    bool finished = false;
+    ~Workers() {
+      for (auto handle : handles) {
+        if (!handle) continue;
+        if (!finished) {
+          if (auto thread = runtime.GetThreadRegistry().FindByHandle(handle)) thread->RequestStop();
+        }
+        CloseOwned(runtime.GetObjectTable(), handle);
+      }
+    }
+  } workers{*this};
+  // The loader peer runs in the system process. The launch callback runs
+  // with title process identity and the original zero argument. Keep the
+  // host's main guest thread available to bound and cancel the handshake.
+  auto peer = threads.Launch(std::make_unique<KernelThread>(
+      *this, 0, 0, kLoaderPeer, loader, 0, true, false, system_process));
+  if (!peer) return Err(peer.error());
+  workers.handles[0] = *peer;
+  auto callback = threads.Launch(std::make_unique<KernelThread>(
+      *this, 0, 0, kTitleCallback, 0, 0, true, false, title_process));
+  if (!callback) return Err(callback.error());
+  workers.handles[1] = *callback;
+  u64 timeout = static_cast<u64>(-20LL * 10000000LL);
+  constexpr u32 kWaitAll = 0;
+  const auto waited = threads.GetObjectWaiter().WaitGuestObjects(
+      workers.handles, kWaitAll, 0, 0, 0, &timeout);
+  if (waited != X_STATUS_SUCCESS) return Err(StatusError(waited));
+  workers.finished = true;
+  // Original callback publishes completion after the second wait returns.
+  const auto completed = memory.Load<be_u32>(loader + 0x278);
+  if (!completed || *completed != 1) return Err(StatusError(X_STATUS_UNSUCCESSFUL));
+  return Ok();
 }
 '''
 

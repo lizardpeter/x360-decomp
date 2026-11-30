@@ -408,6 +408,18 @@ inline void startup(PPCContext& ctx, rex::u8* base) {
     }
     const auto bound_pads=attached_xam->bound_pads;
     std::cout << "METRO_BOOT hosted_pads=" << bound_pads << std::endl;
+    const char* launch = std::getenv("X360_METRO_GUIDE_LAUNCH");
+    if (launch && std::string_view(launch) == "1") {
+        std::cout << "METRO_GUIDE_LAUNCH begin" << std::endl;
+        auto handshake = thread->GetRuntime().RunHostedXamLaunchHandshake();
+        if (!handshake) {
+            std::cout << "METRO_GUIDE_LAUNCH fail " << handshake.error().GetDescription() << std::endl;
+            thread->Exit(1);
+        }
+        const auto ready = memory.Load<rex::be_u32>(0x81AAC264);
+        std::cout << "METRO_GUIDE_LAUNCH complete ready="
+                  << (ready && static_cast<rex::u32>(*ready) != 0) << std::endl;
+    }
     attached.store(true, std::memory_order_release);
     std::cout << "METRO_BOOT pass xam_attach\nMETRO_BOOT pass dashboard_entry" << std::endl;
     entry.dashboard(ctx, base);

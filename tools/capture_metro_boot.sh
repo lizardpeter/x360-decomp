@@ -102,7 +102,7 @@ if [ "$placeholder_frames" -ne 0 ]; then
   echo "720p fidelity capture encountered asynchronous placeholder draws." >&2
   exit 1
 fi
-grep -E '^METRO_BOOT (pass|fail|frames|guest_exit)' "$out/boot.log" >> "$out/receipt.txt" || true
+grep -E '^METRO_BOOT (pass|fail|frames|guest_exit)|^METRO_GUIDE_LAUNCH ' "$out/boot.log" >> "$out/receipt.txt" || true
 cat "$out/receipt.txt"
 if [ "$samples" -eq 0 ]; then
   echo "No live, nonblank title-frame candidate captured." >&2

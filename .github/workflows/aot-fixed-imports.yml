@@ -322,6 +322,7 @@ jobs:
         if: always() && steps.preflight.outcome == 'success'
         env:
           X360_METRO_PROFILE_PROBE: ${{ inputs.profile_modules && '1' || '0' }}
+          X360_METRO_GUIDE_LAUNCH: ${{ inputs.profile_modules && '1' || '0' }}
           X360_METRO_PROFILE_FIXTURE: ${{ github.workspace }}/build/sdk-source/tests/fixtures/filesystem/stfs_con.bin
         run: |
           sudo apt-get update
@@ -352,6 +353,7 @@ jobs:
         if: always() && steps.preflight.outcome == 'success'
         env:
           X360_METRO_PROFILE_PROBE: ${{ inputs.profile_modules && '1' || '0' }}
+          X360_METRO_GUIDE_LAUNCH: ${{ inputs.profile_modules && '1' || '0' }}
           X360_METRO_PROFILE_FIXTURE: ${{ github.workspace }}/build/sdk-source/tests/fixtures/filesystem/stfs_con.bin
         run: |
           folder="$PWD/build/fixed-imports/dash_17559"
