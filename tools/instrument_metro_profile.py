@@ -84,11 +84,13 @@ STORAGE_CALLS={
     0x8167EE34:"DrvSetContentStorageCallback",
 }
 STATUS={"StfsCreateDevice","StfsControlDevice","IoCreateDevice","DrvGetContentStorageNotification"}
+SIGNIN_RETURN=0x816DD1E0
 MARKER=re.compile(r"^(\s*)// METRO_GUEST_PC ([0-9A-Fa-f]{8})\s*$")
 STAMP="/* METRO_PROFILE_TRACE_INSERTED */"
 
 def points():
     xam={a:(name,"entry") for name,a in EXPORTS.items()}
+    xam[SIGNIN_RETURN]=("XamUserGetSigninState","return")
     for a,name in STORAGE_CALLS.items():
         if a in xam or a+4 in xam:raise ValueError("duplicate original trace")
         xam[a]=(name,"call")
@@ -118,6 +120,8 @@ def insert(source,module,plan):
         # For return markers only classify the already-produced r3 status.
         # This does not access guest addresses, buffers or argument values.
         result='(ctx.r3.u32==0?"zero":(ctx.r3.u32&0x80000000u?"negative":"positive"))' if phase=="return" else '"observed"'
+        if module=="generated_xam" and a==SIGNIN_RETURN:
+            result='(ctx.r29.u32==0?"signed_out":(ctx.r29.u32==1?"local":(ctx.r29.u32==2?"online":"unknown")))'
         out.extend([
             p+'if (std::getenv("X360_METRO_PROFILE_TRACE")) {\n',
             p+'  static std::atomic<unsigned> metro_profile_samples{0};\n',

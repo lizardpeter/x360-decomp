@@ -149,6 +149,7 @@ METRIC_POINTS={
  "generated_hud":{}
 }
 METRIC_KIND={pc:kind for rows in METRIC_POINTS.values() for pc,(_,_,kind) in rows.items()}
+DRAW_LAYOUT = 0x922284AC
 HEADER_PROBE=r"""
 #include <rex/kernel/title_runtime.h>
 #include <rex/kernel/guest_memory.h>
@@ -254,6 +255,21 @@ void metro_metric_observe(unsigned pc,const PPCContext& ctx,unsigned kind) {
                      pc,tag.name,tag.units,status,values[0],values[1],values[2],values[3]);
     }
 }
+[[maybe_unused]] void metro_draw_layout_observe(const PPCContext& ctx) {
+    auto* mem=REX_GUEST_MEMORY();
+    if(!mem)return;
+    const auto tag=metro_header_tag(*mem,ctx.r23.u32);
+    if(!tag.name)return;
+    // Original XUI computes the line before emitting glyph geometry.
+    // Keep a separate sample for a complete and a shortened run.
+    const unsigned selected=ctx.r22.u32;
+    const unsigned shortened=selected<tag.units;
+    static std::atomic<unsigned> counts[8][2]{};
+    if(counts[tag.index][shortened].fetch_add(1,std::memory_order_relaxed)>=16)return;
+    std::fprintf(stderr,"METRO_HEADER_LAYOUT pc=922284AC label=%s units=%u selected=%u width=%d advance=%d ellipsis=%u style=%08X\n",
+        tag.name,tag.units,selected,static_cast<int>(ctx.r15.s32),
+        static_cast<int>(ctx.r26.s32),ctx.r28.u32,ctx.r19.u32);
+}
 }
 """
 
@@ -342,6 +358,8 @@ def probes(module):
     for pc,(name,phase,_) in METRIC_POINTS[module].items():
         if pc in result:raise ValueError("duplicate metric point")
         result[pc]=(name,phase)
+    if module=="generated":
+        result[DRAW_LAYOUT]=("text_draw_layout","return")
     return result
 
 def insert(source,points):
@@ -356,6 +374,9 @@ def insert(source,points):
         name,phase=points[pc];hits[pc]+=1
         prefix=m[1]
         args=", ".join(f"static_cast<unsigned>(ctx.r{i}.u32)" for i in range(3,9))
+        if pc==DRAW_LAYOUT and name=="text_draw_layout":
+            result.append(prefix+'if (std::getenv("X360_METRO_BOOT")) metro_draw_layout_observe(ctx);\n')
+            continue
         if pc in METRIC_KIND:
             result.append(prefix+f'if (std::getenv("X360_METRO_BOOT")) metro_metric_observe(0x{pc:08X}u,ctx,{METRIC_KIND[pc]}u);\n')
             continue
@@ -383,7 +404,7 @@ def insert(source,points):
         result.append(prefix+'  }\n'+prefix+'}\n')
     if not hits:return source,hits
     font=FONT_HEADER if set(hits)&(set(FONT_PATH_RETURNS)|FONT_DESCRIPTORS|FONT_PATCH_RETURNS) else ""
-    header=HEADER_PROBE if set(hits)&(HEADER_KIND.keys()|METRIC_KIND.keys()) else ""
+    header=HEADER_PROBE if set(hits)&(HEADER_KIND.keys()|METRIC_KIND.keys()|{DRAW_LAYOUT}) else ""
     return MARK+"\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"+font+header+"".join(result),hits
 
 def instrument(folder):

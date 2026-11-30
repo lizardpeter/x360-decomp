@@ -47,6 +47,23 @@ def word(image,base,a):
         raise ValueError("invalid image word")
     return struct.unpack_from(">I",image,a-base)[0]
 
+def verify_layout_and_signin_probes(dash, dash_base, xam, xam_base):
+    from instrument_metro_ui import DRAW_LAYOUT
+    from instrument_metro_profile import SIGNIN_RETURN
+    # Verify the draw's width and selected line operands, and the three
+    # original sign-in outcomes before r29 moves into the return register.
+    checks = (
+        (dash, dash_base, {0x92228234: 0x7DE94050, 0x922283D4: 0x4BFFF425,
+                          0x922283E0: 0x82E10068, 0x922284A4: 0x82C10070,
+                          0x922284A8: 0x8341006C, DRAW_LAYOUT: 0x566B056B}),
+        (xam, xam_base, {0x816DD130: 0x3BA00000, 0x816DD154: 0x3BA00002,
+                        0x816DD1DC: 0x3BA00001, SIGNIN_RETURN: 0x7FA3EB78}),
+    )
+    for image, base, sites in checks:
+        for pc, instruction in sites.items():
+            if word(image,base,pc)!=instruction:
+                raise ValueError(f"original layout or sign-in probe differs at {pc:08X}")
+
 def pointer_sites(image,base,pe,candidates):
     out=collections.defaultdict(list)
     for lo,hi in sections(pe,base,False):
@@ -316,6 +333,7 @@ def main():
     # 17559 explicitly constructs the callback passed to DrvSetUserBindingCallback.
     # Verify both instructions and its exact import call; do not scan arbitrary pointers.
     xb=xm["image_base"]
+    verify_layout_and_signin_probes(image,base,xi,xb)
     callback=0x816D9060
     hi=word(xi,xb,0x8169690C);lo=word(xi,xb,0x81696910)
     if hi>>26!=15 or (hi>>21)&31!=11 or (hi>>16)&31!=0 or lo>>26!=14 or (lo>>21)&31!=3 or (lo>>16)&31!=11:
