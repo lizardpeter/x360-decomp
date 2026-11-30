@@ -26,7 +26,41 @@ IO_BODY = """  // An unavailable device endpoint is neither a disk nor an auth p
   // Never apply the utility-drive geometry success path to it.
   const auto endpoint_file=kernel::GetCurrent().GetObjectTable().Get<FileObject>(handle);
   if (!endpoint_file) return X_STATUS_INVALID_HANDLE;
-  if (HasFlags(endpoint_file->file->GetInfo().attributes,filesystem::FileAttributes::kDevice)) {
+  const auto device_info = endpoint_file->file->GetInfo();
+  if (HasFlags(device_info.attributes, filesystem::FileAttributes::kDevice)) {
+    // Retail 17559 queues 00474000 when the device-notification list is empty
+    // (8015A320 -> 8015A1B0 -> 801593E8). A pending request has no output,
+    // completion status, signal or APC until a notification is delivered.
+    if (io_control_code == 0x00474000 &&
+        device_info.absolute_path == R"(\\Device\\DeviceAuth)" &&
+        !endpoint_file->is_synchronous && !event_handle && apc_routine) {
+      if (input_buffer.GetGuestAddress() || input_buffer_len)
+        return X_STATUS_INVALID_PARAMETER;
+      if (output_buffer_len < sizeof(be_u32)) return X_STATUS_BUFFER_TOO_SMALL;
+      auto* thread = KernelThread::GetCallingThread();
+      if (!thread) return X_STATUS_INVALID_PARAMETER;
+      auto& memory = kernel::GetCurrent().GetGuestMemory();
+      const u32 output = output_buffer.GetGuestAddress();
+      if (!output || !io_status_block || !memory.GetWritableSpan(output, sizeof(be_u32)) ||
+          !memory.GetWritableSpan(io_status_block, sizeof(X_IO_STATUS_BLOCK)))
+        return X_STATUS_ACCESS_VIOLATION;
+      if (u64{output} < u64{io_status_block} + sizeof(X_IO_STATUS_BLOCK) &&
+          u64{io_status_block} < u64{output} + sizeof(be_u32))
+        return X_STATUS_INVALID_PARAMETER;
+      {
+        std::lock_guard lock(endpoint_file->file_lock);
+        auto& pending = endpoint_file->pending_device_notifications;
+        for (const auto& request : pending) {
+          if (request.io_status_block == io_status_block) return X_STATUS_INVALID_PARAMETER;
+        }
+        // Bound allocations per open. The file owns the queue and retires it
+        // at destruction. The offline endpoint has no notification producer.
+        if (pending.size() >= 64) return X_STATUS_INSUFFICIENT_RESOURCES;
+        pending.push_back({io_status_block, output, apc_routine, apc_context, thread->GetThreadID()});
+      }
+      REXKRNL_DEBUG("METRO_OFFLINE_DEVICE pending_ioctl=00474000");
+      return X_STATUS_PENDING;
+    }
     REXKRNL_WARN("METRO_OFFLINE_DEVICE unsupported_ioctl={:08X} input_bytes={} output_bytes={}",
                  io_control_code,input_buffer_len,output_buffer_len);
     return X_STATUS_NOT_SUPPORTED;
@@ -1243,6 +1277,19 @@ def patch_offline_endpoint_sources(root,outputs):
             source=replace(source,old,new)
         outputs[path]=source
 
+def patch_device_notification_queue(source):
+    anchor = "  bool is_synchronous = false;"
+    return replace(source, anchor, """  struct PendingDeviceNotification {
+    u32 io_status_block;
+    u32 output;
+    u32 apc_routine;
+    u32 apc_context;
+    u32 thread_id;
+  };
+  // Guarded by file_lock. Only the offline device's notification wait uses this queue.
+  std::vector<PendingDeviceNotification> pending_device_notifications;
+""" + anchor)
+
 RTL_APPEND_STUB = "REX_EXPORT_STUB(__imp__RtlAppendStringToString);"
 RTL_APPEND_EXPORT = "REX_EXPORT(__imp__RtlAppendStringToString, rex::kernel::xboxkrnl::RtlAppendStringToString_entry)"
 RTL_APPEND_IMPL = r"""// Counted byte strings: do not use strlen and do not reserve a byte for a
@@ -1471,7 +1518,7 @@ def main():
     outputs={crypt:patch_system_entropy(corrected_signature_verifier(patch_public_verification(crypt.read_text()))),
              kernel_cmake:patch_entropy_linkage(kernel_cmake.read_text()),
              rtl:patch_rtl_append(rtl.read_text()),
-             file_header:patch_directory_header(file_header.read_text()),
+             file_header:patch_device_notification_queue(patch_directory_header(file_header.read_text())),
              filesystem:patch_filesystem(filesystem.read_text()),
              filesystem_header:patch_filesystem_header(filesystem_header.read_text()),
              node_file:patch_node_file(node_file.read_text()),

@@ -512,8 +512,29 @@ REX_TEST_CASE("metro_io_runtime: offline device endpoint opens without authentic
     CHECK(c.Kernel("NtWaitForSingleObjectEx",{event,1,0,c.AllocQuad(0)})==X_STATUS_TIMEOUT);
     CHECK(c.Kernel("NtQueryVolumeInformationFile",{handle,iosb,out,64,XFileFsSizeInformation})==X_STATUS_NOT_SUPPORTED);
     CHECK(c.Load32(out)==0xCAFEBABE);
+    const u32 request_iosb=c.Alloc(8);
+    c.Store32(request_iosb,0x12345678);
+    c.Store32(request_iosb+4,0x87654321);
+    auto wait_for_device=[&](u32 file_handle,u32 output,u32 size) {
+      return c.Kernel("NtDeviceIoControlFile",{file_handle,0,0x816E7410,0x4000,
+          request_iosb,0x00474000,0,0,output,size});
+    };
+    CHECK(wait_for_device(handle,out,3)==X_STATUS_BUFFER_TOO_SMALL);
+    CHECK(wait_for_device(handle,0,4)==X_STATUS_ACCESS_VIOLATION);
+    CHECK(wait_for_device(handle,request_iosb+4,4)==X_STATUS_INVALID_PARAMETER);
+    REQUIRE(wait_for_device(handle,out,4)==X_STATUS_PENDING);
+    CHECK(wait_for_device(handle,out,4)==X_STATUS_INVALID_PARAMETER);
+    CHECK(c.Load32(out)==0xCAFEBABE);
+    CHECK(c.Load32(request_iosb)==0x12345678);
+    CHECK(c.Load32(request_iosb+4)==0x87654321);
     CHECK(c.Kernel("NtClose",{event})==0);
+    file={};
     CHECK(c.Kernel("NtClose",{handle})==0);
+    CHECK(wait_for_device(handle,out,4)==X_STATUS_INVALID_HANDLE);
+    REQUIRE(c.Kernel("NtOpenFile",{h,3,c.AllocAttributes("\\Device\\DeviceAuth"),iosb,0,0})==0);
+    const u32 reopened=c.Load32(h);
+    CHECK(wait_for_device(reopened,out,4)==X_STATUS_PENDING);
+    CHECK(c.Kernel("NtClose",{reopened})==0);
   });
 }
 
