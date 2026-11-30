@@ -12,8 +12,21 @@ from pathlib import Path
 import struct
 import subprocess
 import tempfile
+from stage_metro_profile import stage
 
 NAME = "E000000000000001"
+SDK_FIXTURE_SHA256 = "14313e477eb811043a897853036f7ba6f1eda7abb7b79b1c704157f012459774"
+
+
+def stage_live_fixture(fixture, user_root):
+    raw = fixture.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != SDK_FIXTURE_SHA256:
+        raise ValueError("expected the pinned synthetic SDK fixture")
+    with tempfile.TemporaryDirectory(prefix="metro-profile-fixture-") as tmp:
+        source = Path(tmp) / NAME
+        source.write_bytes(profile_fixture(raw))
+        return stage(source, user_root / "metro-17559" / "profile-storage")
+
 def profile_fixture(raw):
     data = bytearray(raw)
     if len(data) != 65536 or data[:4] != b"CON ":
@@ -84,4 +97,13 @@ def main():
     a=p.parse_args()
     raise SystemExit(0 if verify(a.host,a.inputs,a.fixture,a.output) else 1)
 
-if __name__=="__main__":main()
+if __name__=="__main__":
+    import sys
+    if sys.argv[1:2] == ["stage-live-fixture"]:
+        parser = argparse.ArgumentParser()
+        parser.add_argument("fixture", type=Path)
+        parser.add_argument("user_root", type=Path)
+        args = parser.parse_args(sys.argv[2:])
+        print(f"METRO_PROFILE_FIXTURE staged_bytes={stage_live_fixture(args.fixture, args.user_root)}")
+    else:
+        main()

@@ -546,10 +546,11 @@ def patch(sdk,tests):
     }
   }""")
     # Separate ordered per-frame draw evidence from the deduplicated clip
-    # census. Log only the observed text shader pair, never vertex contents.
+    # census. Log the two observed text pixel shaders and their clip planes.
     v=replace(v,"  // Barriers submit after all commands that may dispatch or copy, then the render pass resumes.",r"""  if (metro_clip_trace && draw_resolution_scale_x == 1 && draw_resolution_scale_y == 1 &&
       vertex_shader->GetUcodeDataHash() == 0xD2A767E3841B7716ull &&
-      pixel_shader && pixel_shader->GetUcodeDataHash() == 0x1429DDC4231217E0ull) {
+      pixel_shader && (pixel_shader->GetUcodeDataHash() == 0x1429DDC4231217E0ull ||
+                       pixel_shader->GetUcodeDataHash() == 0x1EA41E58BC01C5FBull)) {
     static thread_local u64 trace_frame=0;
     static thread_local u32 trace_draw=0;
     if (trace_frame != frame_current_) {
@@ -562,13 +563,26 @@ def patch(sdk,tests):
     if (ordinal <= 64 && (trace_frame <= 120 || trace_frame % 30 == 0)) {
       draw_state::Scissor clip;
       draw_state::GetScissor(regs,clip);
-      REXGPU_INFO("METRO_TEXT_DRAW frame={} ordinal={} guest_vertices={} host_vertices={} guest_prim={} index_kind={} x={} y={} w={} h={} viewport_x={} viewport_y={} viewport_w={} viewport_h={}",
-        trace_frame,ordinal,primitive_processing_result.guest_draw_vertex_count,
+      const auto clip_control = regs.Get<xenos::reg::PA_CL_CLIP_CNTL>();
+      REXGPU_INFO("METRO_TEXT_DRAW frame={} ordinal={} ps={:016X} guest_vertices={} host_vertices={} guest_prim={} index_kind={} x={} y={} w={} h={} viewport_x={} viewport_y={} viewport_w={} viewport_h={} clip_control={:08X}",
+        trace_frame,ordinal,pixel_shader->GetUcodeDataHash(),primitive_processing_result.guest_draw_vertex_count,
         primitive_processing_result.host_draw_vertex_count,static_cast<u32>(prim_type),
         static_cast<u32>(primitive_processing_result.index_buffer_type),
         clip.offset[0],clip.offset[1],clip.extent[0],clip.extent[1],
         viewport_info.xy_offset[0],viewport_info.xy_offset[1],
-        viewport_info.xy_extent[0],viewport_info.xy_extent[1]);
+        viewport_info.xy_extent[0],viewport_info.xy_extent[1],clip_control.value);
+      if (!clip_control.clip_disable) {
+        u32 packed = 0;
+        for (u32 plane = 0; plane < 6; ++plane) {
+          if (!(clip_control.ucp_ena & (1u << plane))) continue;
+          const auto first = std::to_underlying(xenos::Register::PA_CL_UCP_0_X) + plane * 4;
+          const auto& host_plane = system_constants_.user_clip_planes[packed++];
+          REXGPU_INFO("METRO_TEXT_PLANE frame={} ordinal={} plane={} guest={},{},{},{} host={},{},{},{}",
+            trace_frame,ordinal,plane,regs.Get<f32>(first),regs.Get<f32>(first+1),
+            regs.Get<f32>(first+2),regs.Get<f32>(first+3),
+            host_plane[0],host_plane[1],host_plane[2],host_plane[3]);
+        }
+      }
     }
   }
 

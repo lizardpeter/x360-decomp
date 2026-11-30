@@ -322,6 +322,7 @@ jobs:
         if: always() && steps.preflight.outcome == 'success'
         env:
           X360_METRO_PROFILE_PROBE: ${{ inputs.profile_modules && '1' || '0' }}
+          X360_METRO_PROFILE_FIXTURE: ${{ github.workspace }}/build/sdk-source/tests/fixtures/filesystem/stfs_con.bin
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xauth xdotool imagemagick mesa-vulkan-drivers
@@ -344,13 +345,14 @@ jobs:
           # Metadata-only visual localization; always preserve failed observations.
           python tools/metro_720p_text_probe.py "$folder/native/metro-capture" --output build/receipts/metro-text-720p.json
           if [ -f "$log" ]; then
-            grep 'METRO_TEXT_CLIP ' "$log" > build/receipts/metro-text-clip.log || true
+            grep -E 'METRO_TEXT_(CLIP|DRAW|PLANE) ' "$log" > build/receipts/metro-text-clip.log || true
           fi
           exit "$status"
       - name: Compare original 720p glyph rendering using native triangle-list conversion
         if: always() && steps.preflight.outcome == 'success'
         env:
           X360_METRO_PROFILE_PROBE: ${{ inputs.profile_modules && '1' || '0' }}
+          X360_METRO_PROFILE_FIXTURE: ${{ github.workspace }}/build/sdk-source/tests/fixtures/filesystem/stfs_con.bin
         run: |
           folder="$PWD/build/fixed-imports/dash_17559"
           set +e
@@ -360,7 +362,7 @@ jobs:
           printf '%s\n' "$status" > build/receipts/metro-quad-exit-code.txt
           python tools/metro_720p_text_probe.py "$folder/native/metro-capture-quad" --output build/receipts/metro-text-720p-quad.json
           if [ -f "$folder/native/metro-capture-quad/boot.log" ]; then
-            grep 'METRO_TEXT_CLIP ' "$folder/native/metro-capture-quad/boot.log" > build/receipts/metro-text-clip-quad.log || true
+            grep -E 'METRO_TEXT_(CLIP|DRAW|PLANE) ' "$folder/native/metro-capture-quad/boot.log" > build/receipts/metro-text-clip-quad.log || true
           fi
           exit "$status"
       - name: Compare actual settled Home pixels across the two paths

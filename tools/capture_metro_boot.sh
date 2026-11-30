@@ -3,6 +3,7 @@
 # A captured candidate is NOT proof that the dashboard menu has loaded.
 set -euo pipefail
 if [ "$#" -ne 2 ]; then echo "usage: $0 HOST_BUILD_DIR RUNTIME_ROOT" >&2; exit 2; fi
+script_dir="$(cd "$(dirname "$0")" && pwd)"
 native="$(realpath "$1")"
 root="$(realpath "$2")"
 variant="${METRO_CAPTURE_VARIANT:-baseline}"
@@ -12,12 +13,11 @@ case "$variant" in
   *) echo "Unknown capture variant: $variant" >&2; exit 2;;
 esac
 mkdir -p "$out"
-# An empty, private per-run user root tests local storage routing without
-# importing a real account or altering the other variant's profile state.
+# Each capture has its own private storage. The integrated run stages only
+# the pinned synthetic package through the packaged profile importer.
 user_root="$(mktemp -d "$out/user.XXXXXXXX")"
 rm -f "$out"/candidate-*.png "$out"/input-*.png "$out/next.png" "$out/receipt.txt" "$out/boot.log"
 export X360_METRO_BOOT=1
-# CI mounts only a fresh, empty directory, never a real local account.
 export X360_METRO_LOCAL_PROFILES=1
 export X360_METRO_TEXT_CLIP_TRACE=1
 export SDL_AUDIODRIVER=dummy
@@ -27,8 +27,13 @@ mkdir -p "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 cd "$native"
 profile_args=()
+profile_fixture=empty
 if [ "${X360_METRO_PROFILE_PROBE:-0}" = 1 ]; then
-  # Synthetic input only: never mount a real local profile in CI.
+  if [ -n "${X360_METRO_PROFILE_FIXTURE:-}" ]; then
+    python "$script_dir/verify_metro_profile_storage.py" stage-live-fixture \
+      "$X360_METRO_PROFILE_FIXTURE" "$user_root"
+    profile_fixture=staged
+  fi
   export X360_METRO_PROFILE_TRACE=1
   export X360_METRO_GUIDE_TRACE=1
   export X360_METRO_GUIDE_UI="${X360_METRO_GUIDE_UI:-1}"
@@ -60,7 +65,7 @@ samples=0
 last_frame=0
 last_sample=0
 : > "$out/receipt.txt"
-printf 'menu_visually_verified=false\nvariant=%s\nquad_conversion=%s\nsynthetic_empty_profile_root=true\nprofile_probe=%s\nguide_ui=%s\n' "$variant" "$quad" "${X360_METRO_PROFILE_PROBE:-0}" "${X360_METRO_GUIDE_UI:-0}" >> "$out/receipt.txt"
+printf 'menu_visually_verified=false\nvariant=%s\nquad_conversion=%s\nsynthetic_profile_fixture=%s\nprofile_probe=%s\nguide_ui=%s\n' "$variant" "$quad" "$profile_fixture" "${X360_METRO_PROFILE_PROBE:-0}" "${X360_METRO_GUIDE_UI:-0}" >> "$out/receipt.txt"
 for tick in $(seq 1 65); do
   kill -0 "$pid" 2>/dev/null || break
   frame="$(grep -E '^METRO_BOOT frames [1-9][0-9]*$' "$out/boot.log" | tail -n 1 | awk '{print $3}' || true)"

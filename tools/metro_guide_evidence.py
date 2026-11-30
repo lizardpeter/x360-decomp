@@ -443,6 +443,45 @@ def offline_notification_state(image,base,pe,funcs,thunks):
             "state_zero_requires_completed_nonzero_four_byte_record":True,
             "retirement_candidates":candidates,"driver_semantics_verified":False}
 
+def guide_readiness_points(image, base, pe, thunks):
+    # The original request handler tests readiness before performing the
+    # hardware and application checks. Trace each branch's fallthrough and
+    # the direct writers so a registered callback cannot be mistaken for
+    # a ready Guide.
+    sites = {
+        0x816F0710: (0x419A0088, "readiness_check", "r11_class"),
+        0x816F0714: (0x3D60815F, "readiness_passed", "observed"),
+        0x816F0724: (0x40820074, "hardware_check", "r11_class"),
+        0x816F0728: (0x38600000, "hardware_passed", "observed"),
+        0x816F0734: (0x40820064, "application_check", "r3_class"),
+        0x816F0738: (0x57AB063E, "application_passed", "observed"),
+        0x81693AC8: (0x93AAC264, "write_81693AC8", "r29_class"),
+        0x81694040: (0x916AC264, "write_81694040", "r11_class"),
+        0x8169462C: (0x93C9C264, "write_8169462C", "r30_class"),
+        0x816947F0: (0x916AC264, "write_816947F0", "r11_class"),
+        0x81694E5C: (0x916AC264, "write_81694E5C", "r11_class"),
+        0x816A02BC: (0x916AC264, "write_816A02BC", "r11_class"),
+        0x816BDC58: (0x916AC264, "write_816BDC58", "r11_class"),
+    }
+    if struct.unpack_from(">I", image, 0x816F0708 - base)[0] != 0x816BC264:
+        raise ValueError("original Guide readiness load differs")
+    start = 0x816A096C
+    destination = branch(start, struct.unpack_from(">I", image, start-base)[0])
+    if (not destination or not destination[1] or
+        thunks.get(destination[0], {}).get("name") != "XexStartExecutable" or
+        struct.unpack_from(">II", image, start-base-8) != (0x3D60816A, 0x386B0400)):
+        raise ValueError("original executable-start callback differs")
+    sites[start] = (0x483D2169, "executable_start_call", "observed")
+    sites[0x816A0400] = (0x3D6081AA, "executable_start_callback", "observed")
+    trace = {}
+    for pc, (insn, name, kind) in sites.items():
+        if not executable(pe, base, pc) or struct.unpack_from(">I", image, pc-base)[0] != insn:
+            raise ValueError("original Guide readiness site differs at " + hx(pc))
+        trace[hx(pc)] = {"name": "guide_readiness_" + name,
+                         "phase": "observed", "result_kind": kind}
+    return trace
+
+
 def scan(label,raw,image,meta,catalog,stubs):
     base=meta["image_base"];pe=pe_info(image,base);thunks={}
     for row in imports(image,base,parse_xex(raw)):
@@ -771,6 +810,7 @@ def scan(label,raw,image,meta,catalog,stubs):
                   0x816F0710,0x816F0724,0x816F0734,0x816F0760,0x816F0764,0x816F0794,0x816F0C8C,0x816F0C90,
                   0x816F0D08,0x816F0DAC,0x816F0DCC,0x816F03F0):
             mark(a,"guide_lifecycle_"+hx(a),"observed")
+        trace.update(guide_readiness_points(image, base, pe, thunks))
         for row in nonadjacent_refs:
             mark(int(row["owner"],16),"guide_init_registrar","entry")
             mark(int(row["site"],16),"guide_init_callback_materialized","observed")
