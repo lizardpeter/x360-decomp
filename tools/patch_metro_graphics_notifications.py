@@ -172,7 +172,7 @@ SWAP_COMMANDS=r"""
         memory.GetWritableSpan(progress_address,4)) {
       const auto physical = state.GetAddressSpace()->GetPhysicalAddress(progress_address);
       const u32 requested = state.GetAddressSpace()->GetPhysicalAddress(writeback.GetGuestAddress());
-      std::array<be_u32,2> command{};
+      std::array<be_u32,7> command{};
       std::memcpy(command.data(),record->data(),sizeof(command));
       const u32 list = command[0], words = command[1];
       const bool valid_list = list && !(list&3) && words && words<=0xfffffu &&
@@ -191,6 +191,30 @@ SWAP_COMMANDS=r"""
           dwords[offset++] = xenos::BuildPacketType3(xenos::PM4_INDIRECT_BUFFER,2);
           dwords[offset++] = list;
           dwords[offset++] = words;
+
+          // The retail swap also publishes a replacement scanout surface
+          // when the record supplies its address at +8. Keep the verified
+          // title fetch layout for a replacement in the same video mode.
+          const u32 output_address = command[2];
+          if (output_address) {
+            const u32 output_physical = output_address<0x20000000u ? output_address
+                : state.GetAddressSpace()->GetPhysicalAddress(output_address);
+            const auto output_format = static_cast<xenos::TextureFormat>(static_cast<u32>(command[3]));
+            const bool same_layout = output_format==gpu_fetch.format &&
+                command[4]==*color_space_ptr && command[5]==*width && command[6]==*height;
+            if (same_layout && output_physical<0x20000000u && !(output_physical&0xfffu)) {
+              gpu_fetch.base_address = output_physical >> 12;
+              frontbuffer_physical_address = output_physical;
+              *frontbuffer_ptr = output_address;
+              static std::atomic_bool first_surface{true};
+              if (first_surface.exchange(false))
+                REXKRNL_INFO("METRO_SYSTEM_BUFFER compositor scanout selected");
+            } else {
+              static std::atomic_bool first_mismatch{true};
+              if (first_mismatch.exchange(false))
+                REXKRNL_WARN("METRO_SYSTEM_BUFFER incompatible compositor scanout layout");
+            }
+          }
         }
         // Retail 800C8CC8 tags this physical destination with 8-in-32
         // byte swapping. The CPU observes the identifier in big endian.
