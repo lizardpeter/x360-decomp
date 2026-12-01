@@ -146,7 +146,7 @@ Result<void> TitleRuntime::RunHostedXamLaunchHandshake() {
       u64{static_cast<u32>(*object)} + 0x350 > 0x100000000ull)
     return Err(StatusError(X_STATUS_INVALID_PARAMETER));
   const u32 loader = *object;
-  // XAM's own constructor initializes both embedded notification events.
+  // XAM's own constructor initializes both embedded synchronization events.
   // Verify the idle headers and leave signaling to the two guest routines.
   for (u32 offset : {0x330u, 0x340u}) {
     const u32 event = loader + offset;
@@ -154,9 +154,15 @@ Result<void> TitleRuntime::RunHostedXamLaunchHandshake() {
     const auto signal = memory.Load<be_u32>(event + 4);
     const auto next = memory.Load<be_u32>(event + 8);
     const auto prev = memory.Load<be_u32>(event + 12);
-    if (!type || *type != 0 || !signal || *signal != 0 ||
-        !next || *next != event + 8 || !prev || *prev != event + 8)
+    constexpr u8 kSynchronizationEvent = 1;
+    if (!type || *type != kSynchronizationEvent || !signal || *signal != 0 ||
+        !next || *next != event + 8 || !prev || *prev != event + 8) {
+      REXSYS_WARN("METRO_GUIDE_LAUNCH invalid event header offset={:03X} type={} signal={} self_linked={}",
+                  offset, type ? static_cast<int>(*type) : -1,
+                  signal ? static_cast<i64>(static_cast<u32>(*signal)) : -1,
+                  next && *next == event + 8 && prev && *prev == event + 8);
       return Err(StatusError(X_STATUS_INVALID_PARAMETER));
+    }
   }
 
   auto& threads = GetThreadRegistry();

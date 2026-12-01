@@ -239,6 +239,9 @@ def guide_callback_hints(image,base,pe,raw):
         0x816A03B0: 0x387F0340, 0x816A03B4: 0x483D1E91,
         0x8169CAF8: 0x387F0330, 0x8169CAFC: 0x483D5749,
         0x8169CBA8: 0x387F0340, 0x8169CBAC: 0x483D5689,
+        0x816A14C8: 0x3BC00001, 0x816A14E4: 0x3BA00000,
+        0x816A166C: 0x9BDF0330, 0x816A1674: 0x93BF0334,
+        0x816A168C: 0x9BDF0340, 0x816A1694: 0x93BF0344,
     }
     if any(word(image,base,a)!=insn for a,insn in launch_entries.items()):
         raise ValueError("original XAM executable-start handshake differs")

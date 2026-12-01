@@ -10,6 +10,7 @@ variant="${METRO_CAPTURE_VARIANT:-baseline}"
 case "$variant" in
   baseline) out="$native/metro-capture"; quad=false;;
   quad) out="$native/metro-capture-quad"; quad=true;;
+  guide) out="$native/metro-capture-guide"; quad=false;;
   *) echo "Unknown capture variant: $variant" >&2; exit 2;;
 esac
 mkdir -p "$out"
@@ -318,6 +319,14 @@ if [ "${X360_METRO_PROFILE_PROBE:-0}" = 1 ]; then
     echo "Guide or cancel did not reach original guest." >&2
     guide_status=1
   fi
+  if [[ "$variant" == guide ]] && ((guide_callbacks==0 || guide_original==0 || guide_worker==0 || change==0)); then
+    echo "Guide capture did not show an original worker and a visible response." >&2
+    guide_status=1
+  fi
+fi
+
+if [[ "$variant" == guide ]]; then
+  exit "$((navigation_status || guide_status))"
 fi
 
 # Separate, non-destructive tab-style sampling. Shoulder buttons switch

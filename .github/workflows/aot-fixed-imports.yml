@@ -322,7 +322,6 @@ jobs:
         if: always() && steps.preflight.outcome == 'success'
         env:
           X360_METRO_PROFILE_PROBE: ${{ inputs.profile_modules && '1' || '0' }}
-          X360_METRO_GUIDE_LAUNCH: ${{ inputs.profile_modules && '1' || '0' }}
           X360_METRO_PROFILE_FIXTURE: ${{ github.workspace }}/build/sdk-source/tests/fixtures/filesystem/stfs_con.bin
         run: |
           sudo apt-get update
@@ -353,7 +352,6 @@ jobs:
         if: always() && steps.preflight.outcome == 'success'
         env:
           X360_METRO_PROFILE_PROBE: ${{ inputs.profile_modules && '1' || '0' }}
-          X360_METRO_GUIDE_LAUNCH: ${{ inputs.profile_modules && '1' || '0' }}
           X360_METRO_PROFILE_FIXTURE: ${{ github.workspace }}/build/sdk-source/tests/fixtures/filesystem/stfs_con.bin
         run: |
           folder="$PWD/build/fixed-imports/dash_17559"
@@ -372,6 +370,34 @@ jobs:
         run: |
           folder="$PWD/build/fixed-imports/dash_17559/native"
           python tools/compare_metro_text_paths.py "$folder/metro-capture" "$folder/metro-capture-quad" --output build/receipts/metro-text-path-comparison.json
+      - name: Exercise original XAM executable-start handshake and Guide
+        if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true
+        env:
+          METRO_CAPTURE_VARIANT: guide
+          X360_METRO_GUIDE_LAUNCH: '1'
+          X360_METRO_PROFILE_PROBE: '1'
+          X360_METRO_PROFILE_FIXTURE: ${{ github.workspace }}/build/sdk-source/tests/fixtures/filesystem/stfs_con.bin
+        run: |
+          folder="$PWD/build/fixed-imports/dash_17559"
+          status=0
+          timeout --kill-after=15s 180s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_metro_boot.sh "$folder/native" "$folder/inputs" || status=$?
+          printf '%s\n' "$status" > build/receipts/metro-guide-launch-exit-code.txt
+          log="$folder/native/metro-capture-guide/boot.log"
+          if [ -f "$log" ]; then
+            cp "$log" build/receipts/metro-guide-launch.log
+            python tools/analyze_metro_boot.py "$log" --output build/receipts/metro-guide-launch-analysis.json
+            grep 'METRO_GUIDE_LAUNCH' "$log" || true
+          fi
+          exit "$status"
+      - name: Upload Guide handshake capture
+        if: always() && inputs.profile_modules == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: metro-native-guide-launch
+          path: |
+            build/fixed-imports/dash_17559/native/metro-capture-guide/input-profile-*.png
+            build/fixed-imports/dash_17559/native/metro-capture-guide/receipt.txt
+          if-no-files-found: ignore
       - name: Upload independent quad-conversion frame candidates
         if: always()
         uses: actions/upload-artifact@v4
