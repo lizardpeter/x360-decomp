@@ -399,6 +399,8 @@ jobs:
           path: |
             build/fixed-imports/dash_17559/native/metro-capture-guide/input-profile-*.png
             build/fixed-imports/dash_17559/native/metro-capture-guide/receipt.txt
+            build/receipts/metro-guide-launch.log
+            build/receipts/metro-guide-launch-symbolized.txt
           if-no-files-found: ignore
       - name: Compare opt-in Metro terminal glyph fit
         if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true

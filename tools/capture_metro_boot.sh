@@ -186,7 +186,9 @@ pulse_key() {
 }
 difference() {
   local count status=0
-  count="$(compare -fuzz 2% -metric AE "$1" "$2" null: 2>&1)" || status=$?
+  local -a options=()
+  if [ "$#" -eq 3 ]; then options=(-extract "$3"); fi
+  count="$(compare "${options[@]}" -fuzz 2% -metric AE "$1" "$2" null: 2>&1)" || status=$?
   if ((status>1)) || ! [[ "$count" =~ ^[0-9]+$ ]]; then return 1; fi
   printf '%s' "$count"
 }
@@ -320,9 +322,17 @@ if [ "${X360_METRO_PROFILE_PROBE:-0}" = 1 ]; then
     echo "Guide or cancel did not reach original guest." >&2
     guide_status=1
   fi
-  if [[ "$variant" == guide ]] && ((guide_callbacks==0 || guide_original==0 || guide_worker==0 || change==0)); then
-    echo "Guide capture did not show an original worker and a visible response." >&2
-    guide_status=1
+  if [[ "$variant" == guide ]]; then
+    # Ignore lower navigation prompts, which can change without the Guide.
+    region=640x440+320+140
+    guide_center="$(difference "$out/input-profile-before.png" "$out/input-profile-guide-4.png" "$region")" || exit 1
+    cancel_center="$(difference "$out/input-profile-before.png" "$out/input-profile-cancel-3.png" "$region")" || exit 1
+    printf 'guide_center_changed_pixels=%s\nguide_center_after_cancel=%s\n' "$guide_center" "$cancel_center" >> "$out/receipt.txt"
+    if ((guide_callbacks==0 || guide_original==0 || guide_worker==0 ||
+         guide_center==0 || cancel_center>=guide_center)); then
+      echo "Guide capture did not show an original worker and a reversible central overlay." >&2
+      guide_status=1
+    fi
   fi
 fi
 

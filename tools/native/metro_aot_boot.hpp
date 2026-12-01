@@ -104,16 +104,19 @@ inline bool mount_flash(rex::kernel::TitleRuntime& title) {
         return false;
     if (!fs.Link("flash:", "\\Device\\Flash"))
         return false;
-    // The original dashboard creates media: -> \SystemRoot itself.
-    // Mount the verified flat flash tree at the physical system name.
+    // XAM loads fonts before dashboard entry. Publish the same alias the
+    // dashboard later creates, backed by the verified read-only flash tree.
     if (!fs.Mount({"\\SystemRoot", rex::filesystem::ProviderType::kHostDirectory,
                    root, rex::filesystem::MountFlags::kNone, {}}))
+        return false;
+    if (!fs.Link("media:", "\\SystemRoot"))
         return false;
     return bool(fs.Stat("flash:\\dash.xex")) &&
            bool(fs.Stat("flash:\\xam.xex")) &&
            bool(fs.Stat("flash:\\shrdres.xzp")) &&
            bool(fs.Stat("\\SystemRoot\\shrdres.xzp")) &&
-           bool(fs.Stat("\\SystemRoot\\SegoeXbox-Light.xtt"));
+           bool(fs.Stat("\\SystemRoot\\SegoeXbox-Light.xtt")) &&
+           bool(fs.Stat("media:\\XenonJKLatin.xtt"));
 }
 
 

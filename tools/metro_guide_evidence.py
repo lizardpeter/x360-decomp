@@ -462,7 +462,23 @@ def guide_readiness_points(image, base, pe, thunks):
         0x81694E5C: (0x916AC264, "write_81694E5C", "r11_class"),
         0x816A02BC: (0x916AC264, "write_816A02BC", "r11_class"),
         0x816BDC58: (0x916AC264, "write_816BDC58", "r11_class"),
+        0x816F0988: (0x2C030000, "reserve_ui_result", "r3_class"),
+        0x816F09B0: (0x7C7F1B78, "submit_scene_result", "r3_class"),
+        0x816F0D44: (0x7C781B78, "worker_result", "r3_class"),
+        0x816CDDB4: (0x7C7A1B79, "scene_object_result", "r3_class"),
+        0x816CDEEC: (0x4BFEA1AD, "scene_queued", "observed"),
+        0x816CD7D4: (0x7C7E1B78, "scene_start_result", "r3_class"),
+        0x816C9EEC: (0x3D6081AA, "system_buffer_allocation_result", "r3_class"),
+        0x816C9F2C: (0x7C7A1B79, "system_device_creation_result", "r3_class"),
+        0x816C9F3C: (0x907C1B00, "system_graphics_context", "r3_class"),
+        0x816CD70C: (0x2C030000, "system_command_query_result", "r3_class"),
+        0x816CD714: (0x807C1B18, "system_render_path", "observed"),
     }
+    scene_calls = {0x816F0984: 0x4BFDA2DD, 0x816F09AC: 0x4BFDD3AD,
+                   0x816F0D40: 0x4BFFFBC9, 0x816CDEE8: 0x4BFFFD99}
+    if any(struct.unpack_from(">I", image, pc-base)[0] != insn
+           for pc, insn in scene_calls.items()):
+        raise ValueError("original Guide scene calls differ")
     if struct.unpack_from(">I", image, 0x816F0708 - base)[0] != 0x816BC264:
         raise ValueError("original Guide readiness load differs")
     start = 0x816A096C
