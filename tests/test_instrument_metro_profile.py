@@ -2,7 +2,7 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
-from instrument_metro_profile import insert,points,EXPORTS,STORAGE_CALLS,verify_export_join,verify_storage_join
+from instrument_metro_profile import ENUMERATION_RESULTS, insert,points,EXPORTS,STORAGE_CALLS,verify_export_join,verify_storage_join
 
 class ProfileTrace(unittest.TestCase):
     def test_original_entry_and_status_markers(self):
@@ -18,6 +18,15 @@ class ProfileTrace(unittest.TestCase):
         for token in ("ctx.r4","GetGuestMemory","%08X","base +"):
             self.assertNotIn(token,out)
         with self.assertRaises(ValueError):insert(out,"generated_xam",p)
+
+    def test_enumeration_records_status_codes_only(self):
+        source="".join(f"// METRO_GUEST_PC {pc:08X}\nnext();\n" for pc in ENUMERATION_RESULTS)
+        out,hits=insert(source,"generated_xam",points()["generated_xam"])
+        self.assertEqual(set(hits),set(ENUMERATION_RESULTS))
+        for name,phase in ENUMERATION_RESULTS.values():
+            self.assertIn(f"api={name} phase={phase} count=%u result=0x%08X",out)
+        self.assertEqual(out.count("static_cast<unsigned>(ctx.r3.u32)"),len(hits))
+        self.assertNotIn("base +",out)
 
     def test_original_identity_and_call_join(self):
         verify_export_join(EXPORTS)

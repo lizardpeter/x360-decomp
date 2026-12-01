@@ -49,7 +49,7 @@ def word(image,base,a):
 
 def verify_layout_and_signin_probes(dash, dash_base, xam, xam_base):
     from instrument_metro_ui import DRAW_LAYOUT, HEADER_FIT
-    from instrument_metro_profile import SIGNIN_RETURN
+    from instrument_metro_profile import ENUMERATION_RESULTS, SIGNIN_RETURN
     # Verify the draw's width and selected line operands, and the three
     # original sign-in outcomes before r29 moves into the return register.
     checks = (
@@ -64,10 +64,18 @@ def verify_layout_and_signin_probes(dash, dash_base, xam, xam_base):
         (xam, xam_base, {0x816DD130: 0x3BA00000, 0x816DD154: 0x3BA00002,
                         0x816DD1DC: 0x3BA00001, SIGNIN_RETURN: 0x7FA3EB78}),
     )
+    enumeration = {0x816DB8A8: 0x28030000, 0x816DB8F4: 0x7C7F1B79,
+                   0x816DB934: 0x38210070, 0x816D7888: 0x38210060}
+    if enumeration.keys() != ENUMERATION_RESULTS.keys():
+        raise ValueError("original profile enumeration trace sites differ")
+    enumeration.update({0x816DB8A4: 0x480156D5, 0x816DB8F0: 0x4BFC7699,
+                        0x816DB914: 0x38600000, 0x816DB930: 0x3860065B,
+                        0x816D7884: 0x480197ED})
+    checks += ((xam, xam_base, enumeration),)
     for image, base, sites in checks:
         for pc, instruction in sites.items():
             if word(image,base,pc)!=instruction:
-                raise ValueError(f"original layout or sign-in probe differs at {pc:08X}")
+                raise ValueError(f"original layout or profile probe differs at {pc:08X}")
 
 def pointer_sites(image,base,pe,candidates):
     out=collections.defaultdict(list)

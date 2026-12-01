@@ -85,12 +85,19 @@ STORAGE_CALLS={
 }
 STATUS={"StfsCreateDevice","StfsControlDevice","IoCreateDevice","DrvGetContentStorageNotification"}
 SIGNIN_RETURN=0x816DD1E0
+ENUMERATION_RESULTS={
+    0x816DB8A8:("XamProfileCreateEnumerator","allocate"),
+    0x816DB8F4:("XamProfileCreateEnumerator","initialize"),
+    0x816DB934:("XamProfileCreateEnumerator","return"),
+    0x816D7888:("XamProfileEnumerate","return"),
+}
 MARKER=re.compile(r"^(\s*)// METRO_GUEST_PC ([0-9A-Fa-f]{8})\s*$")
 STAMP="/* METRO_PROFILE_TRACE_INSERTED */"
 
 def points():
     xam={a:(name,"entry") for name,a in EXPORTS.items()}
     xam[SIGNIN_RETURN]=("XamUserGetSigninState","return")
+    xam.update(ENUMERATION_RESULTS)
     for a,name in STORAGE_CALLS.items():
         if a in xam or a+4 in xam:raise ValueError("duplicate original trace")
         xam[a]=(name,"call")
@@ -117,17 +124,19 @@ def insert(source,module,plan):
         if a not in plan:continue
         name,phase=plan[a];hits[a]+=1
         p=m[1]
+        exact_status=module=="generated_xam" and a in ENUMERATION_RESULTS
         # For return markers only classify the already-produced r3 status.
         # This does not access guest addresses, buffers or argument values.
         result='(ctx.r3.u32==0?"zero":(ctx.r3.u32&0x80000000u?"negative":"positive"))' if phase=="return" else '"observed"'
         if module=="generated_xam" and a==SIGNIN_RETURN:
             result='(ctx.r29.u32==0?"signed_out":(ctx.r29.u32==1?"local":(ctx.r29.u32==2?"online":"unknown")))'
+        fmt,arg=("0x%08X","static_cast<unsigned>(ctx.r3.u32)") if exact_status else ("%s",result)
         out.extend([
             p+'if (std::getenv("X360_METRO_PROFILE_TRACE")) {\n',
             p+'  static std::atomic<unsigned> metro_profile_samples{0};\n',
             p+'  const auto metro_profile_n=metro_profile_samples.fetch_add(1,std::memory_order_relaxed)+1;\n',
             p+'  if (metro_profile_n<=8 || (metro_profile_n&(metro_profile_n-1))==0)\n',
-            p+f'    std::fprintf(stderr,"METRO_PROFILE_TRACE module={module} pc={a:08X} api={name} phase={phase} count=%u result=%s\\n",metro_profile_n,{result});\n',
+            p+f'    std::fprintf(stderr,"METRO_PROFILE_TRACE module={module} pc={a:08X} api={name} phase={phase} count=%u result={fmt}\\n",metro_profile_n,{arg});\n',
             p+'}\n'])
     return (STAMP+"\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"+"".join(out),hits) if hits else (source,hits)
 
@@ -145,6 +154,9 @@ def instrument(folder):
                         "points":[{"pc":f"{a:08X}","api":n,"phase":p,"occurrences":total[a]}
                                   for a,(n,p) in sorted(plan.items())]}
         if not total:raise ValueError("no actual profile trace markers "+module)
+        if module=="generated_xam" and (missing:=set(ENUMERATION_RESULTS).difference(total)):
+            raise ValueError("missing original profile enumeration trace markers "+
+                             ", ".join(f"{pc:08X}" for pc in sorted(missing)))
     for path,source in pending.items():path.write_text(source)
     return report
 
