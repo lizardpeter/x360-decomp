@@ -16,12 +16,14 @@
 #include <iomanip>
 #include <cstdlib>
 #include <cstddef>
+#include <cstring>
 #include <string_view>
 #include <array>
 #include <bit>
 #include <cmath>
 #include <string>
 #include <rex/filesystem/file_system.h>
+#include <rex/filesystem/xex.h>
 #include <algorithm>
 #include <rex/kernel/guest_memory.h>
 #include "generated/dash_17559_init.h"
@@ -37,6 +39,41 @@ using rex::kernel::TitleRuntime;
 bool fail(const char* stage) {
     std::cout << "METRO_PREFLIGHT fail " << stage << std::endl;
     return false;
+}
+
+bool verify_loaded_xex_header(TitleRuntime& title, const ModuleObject& module) {
+    using rex::be_u32;
+    using rex::u32;
+    using rex::kernel::X_LDR_DATA_TABLE_ENTRY;
+    using rex::kernel::XEXHeader;
+    using rex::kernel::XEXSecurityInfoHeader;
+    const auto& image = module.GetXEX()->GetImage();
+    const auto file_header = image.GetHeaderBytes();
+    auto& memory = title.GetGuestMemory();
+    const auto header = memory.Load<be_u32>(module.hmodule_ptr +
+                                           offsetof(X_LDR_DATA_TABLE_ENTRY, xex_header_base));
+    if (!header || !static_cast<u32>(*header) || *header != module.user.guest_xex_header)
+        return false;
+    constexpr u32 security_field = offsetof(XEXHeader, security_offset);
+    constexpr u32 field_end = security_field + sizeof(be_u32);
+    const u32 security_offset = image.GetHeader().security_offset;
+    if (file_header.size() < field_end ||
+        rex::u64{security_offset} + offsetof(XEXSecurityInfoHeader, page_descriptors) >
+            file_header.size())
+        return false;
+    const u32 guest_header = *header;
+    if (rex::u64{guest_header} + file_header.size() > 0x100000000ull)
+        return false;
+    const auto view = memory.GetReadOnlySpan(guest_header, static_cast<u32>(file_header.size()));
+    const auto security = memory.Load<be_u32>(guest_header + security_field);
+    if (!view || !security || *security != guest_header + security_offset)
+        return false;
+    const auto flags = memory.Load<be_u32>(static_cast<u32>(*security) +
+                                           offsetof(XEXSecurityInfoHeader, image_flags));
+    return flags && *flags == image.GetSecurity().image_flags &&
+           std::memcmp(view->data(), file_header.data(), security_field) == 0 &&
+           std::memcmp(view->data() + field_end, file_header.data() + field_end,
+                       file_header.size() - field_end) == 0;
 }
 
 template <std::size_t N>
@@ -357,6 +394,8 @@ public:
             return fail("dashboard_entry");
         if (!entry_function)
             return fail("dashboard_entry_function");
+        if (!verify_loaded_xex_header(title_, *dash))
+            return fail("dashboard_loaded_header");
         std::cout << "METRO_PREFLIGHT pass dashboard_identity" << std::endl;
 
         // The SDK's built-in hosted XAM is not the retail XAM user module.
@@ -383,6 +422,8 @@ public:
             xam->GetEntryPoint() != kXamEntry ||
             !title_.FindFunction(kXamEntry))
             return fail("xam_identity");
+        if (!verify_loaded_xex_header(title_, *module))
+            return fail("xam_loaded_header");
         std::cout << "METRO_PREFLIGHT pass xam_load" << std::endl;
         if (!metro_boot::prepare_hosted_heap_flag(title_)) return fail("hosted_heap_flag");
         std::cout << "METRO_PREFLIGHT pass hosted_heap_flag" << std::endl;
