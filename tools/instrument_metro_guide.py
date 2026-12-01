@@ -15,11 +15,12 @@ INIT_OBJECT={"816F0EC8"}
 MANDATORY={"816F0E70","816F0E84","816F0E88","816F0EC8","816F0DF0",
            "816F0E40","816F0E44","816F0E54","816F06E8","816F0368",
            "816F0AE0","816F03F0","816F09E8","816F0DB8","816F0DCC",
-           "816CBFD8","816CC01C","816CC358","816CE980","816CEA04"}
+           "816CBFD8","816CC01C","816CC358","816CE980","816CEA04","816CEBC8"}
 
 def insert(source,module,plan):
     if STAMP in source:raise ValueError("Guide trace already installed")
     out=[];hits=collections.Counter()
+    signal=False
     for line in source.splitlines(keepends=True):
         out.append(line)
         m=MARKER.fullmatch(line.rstrip("\r\n"))
@@ -52,13 +53,17 @@ def insert(source,module,plan):
         if name=="deferred_key_service" and phase=="return":
             result='(ctx.r3.u32==0?"zero":(ctx.r3.u32&0x80000000u?"negative":"positive"))'
         if pc in INIT_OBJECT:result='(ctx.r3.u32?"nonzero_object":"null_object")'
+        if module=="xam" and pc=="816CEBC8" and name=="guide_readiness_ui_initialized":
+            signal=True
+            out.append(p+'if (auto* runtime=REX_RUNTIME()) runtime->NotifyHostedXamUiInitialized();\n')
         out.extend([p+'if (std::getenv("X360_METRO_GUIDE_TRACE")) {\n',
           p+'  static std::atomic<unsigned> metro_guide_count{0};\n',
           p+'  auto count=metro_guide_count.fetch_add(1,std::memory_order_relaxed)+1;\n',
           p+'  if (count<=8 || (count&(count-1))==0)\n',
           p+f'    std::fprintf(stderr,"METRO_GUIDE_TRACE module={module} pc={pc} name={name} phase={phase} count=%u result=%s pcr=%08X lr=%08X\\n",count,{result},ctx.r13.u32,static_cast<unsigned>(ctx.lr));\n',
           p+'}\n'])
-    return (STAMP+"\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"+"".join(out),hits) if hits else (source,hits)
+    runtime_header="#include <rex/kernel/title_runtime.h>\n" if signal else ""
+    return (STAMP+"\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"+runtime_header+"".join(out),hits) if hits else (source,hits)
 
 def instrument(folder,evidence):
     reports={};pending={}

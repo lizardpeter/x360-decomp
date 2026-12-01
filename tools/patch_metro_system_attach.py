@@ -24,6 +24,7 @@ DECL = """
   [[nodiscard]] Result<HostedSystemAttach> AttachHostedSystemModule(u32 address,
                                                                   u32 module_handle);
   [[nodiscard]] Result<void> RunHostedXamLaunchHandshake();
+  void NotifyHostedXamUiInitialized();
 """
 BODY = r'''
 Result<void> TitleRuntime::PrepareHostedXamHeapFlag() {
@@ -122,6 +123,10 @@ Result<TitleRuntime::HostedSystemAttach> TitleRuntime::AttachHostedSystemModule(
   return completion->value;
 }
 
+void TitleRuntime::NotifyHostedXamUiInitialized() {
+  if (auto& ready = state_->hosted_xam_ui_initialized) ready->Set();
+}
+
 Result<void> TitleRuntime::RunHostedXamLaunchHandshake() {
   constexpr u32 kTitleCallback = 0x816A0400;
   constexpr u32 kLoaderPeer = 0x8169CAB8;
@@ -140,6 +145,17 @@ Result<void> TitleRuntime::RunHostedXamLaunchHandshake() {
   const u32 title_process = caller_body->process;
   if (!title_process || title_process == system_process)
     return Err(StatusError(X_STATUS_INVALID_PARAMETER));
+  auto& threads = GetThreadRegistry();
+  auto& ui_ready = state_->hosted_xam_ui_initialized;
+  if (!ui_ready) return Err(StatusError(X_STATUS_UNSUCCESSFUL));
+  const auto ui_wait = threads.GetObjectWaiter().WaitHostObject(
+      ui_ready.get(), std::chrono::seconds(20));
+  if (ui_wait != rex::platform::WaitResult::kSuccess) {
+    REXSYS_WARN("METRO_GUIDE_LAUNCH original XAM UI completion was not observed");
+    return Err(StatusError(ui_wait == rex::platform::WaitResult::kTimeout
+                               ? X_STATUS_TIMEOUT : X_STATUS_UNSUCCESSFUL));
+  }
+  REXSYS_INFO("METRO_GUIDE_LAUNCH original XAM UI completion observed");
   auto& memory = GetGuestMemory();
   const auto object = memory.Load<be_u32>(kLoaderObjectSlot);
   if (!object || !static_cast<u32>(*object) ||
@@ -165,7 +181,6 @@ Result<void> TitleRuntime::RunHostedXamLaunchHandshake() {
     }
   }
 
-  auto& threads = GetThreadRegistry();
   struct Workers {
     TitleRuntime& runtime;
     X_HANDLE handles[2]{};
@@ -316,6 +331,7 @@ def patch_sources(sdk,tests):
     thread=sdk/"src/kernel/kernel_thread.cpp"
     public=sdk/"include/rex/kernel/title_runtime.h"
     runtime=sdk/"src/kernel/title_runtime.cpp"
+    state=sdk/"src/kernel/title_state.h"
     test=sdk/"tests/unit/kernel/xam_input_test.cpp"
     exports=sdk/"src/kernel/xboxkrnl/xboxkrnl_threading.cpp"
     table=sdk/"src/kernel/object_table.cpp"
@@ -333,8 +349,14 @@ def patch_sources(sdk,tests):
         "                           rex::MoveOnlyFunction<int()> host_fn, u32 process, bool guest_thread)\n    : KernelThread(runtime, stack_size, 0, 0, 0, creation_flags, guest_thread, false, process) {")
     out[public]=replace(public.read_text(),"  GuestMemory& GetGuestMemory() const;",
                         "  GuestMemory& GetGuestMemory() const;\n"+DECL)
+    state_header=replace(state.read_text(),"#include <atomic>",
+                         "#include <atomic>\n#include <rex/platform/sync.h>")
+    out[state]=replace(state_header,"  kernel::shim::GuestHeap heap;",
+        "  std::unique_ptr<rex::platform::Event> hosted_xam_ui_initialized =\n"
+        "      rex::platform::Event::CreateManualResetEvent(false);\n"
+        "  kernel::shim::GuestHeap heap;")
     source=replace(runtime.read_text(),"#include <format>",
-        "#include <format>\n#include <atomic>\n#include <cstring>\n#include <rex/kernel/heap.h>\n#include <rex/kernel/guest_memory.h>\n#include <rex/kernel/object/kernel_thread.h>\n#include <rex/kernel/object/object_table.h>\n#include <rex/kernel/thread_registry.h>\n#include <rex/kernel/types/thread.h>")
+        "#include <format>\n#include <atomic>\n#include <chrono>\n#include <cstring>\n#include <rex/kernel/heap.h>\n#include <rex/kernel/guest_memory.h>\n#include <rex/kernel/object/kernel_thread.h>\n#include <rex/kernel/object/object_table.h>\n#include <rex/kernel/thread_registry.h>\n#include <rex/kernel/types/thread.h>")
     out[runtime]=replace(source,"GuestMemory& TitleRuntime::GetGuestMemory() const {",
                          BODY+"\nGuestMemory& TitleRuntime::GetGuestMemory() const {")
     old=test.read_text()

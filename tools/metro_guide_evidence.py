@@ -473,6 +473,14 @@ def guide_readiness_points(image, base, pe, thunks):
         raise ValueError("original executable-start callback differs")
     sites[start] = (0x483D2169, "executable_start_call", "observed")
     sites[0x816A0400] = (0x3D6081AA, "executable_start_callback", "observed")
+    ui_completion = {
+        0x816CEBB0: 0x917F00B0, 0x816CEBB8: 0x915F00B4,
+        0x816CEBC0: 0x387F00C4, 0x816CEBC4: 0x483A3671,
+    }
+    if any(struct.unpack_from(">I", image, pc-base)[0] != insn
+           for pc, insn in ui_completion.items()):
+        raise ValueError("original XAM UI completion signal differs")
+    sites[0x816CEBC8] = (0x38600000, "ui_initialized", "observed")
     trace = {}
     for pc, (insn, name, kind) in sites.items():
         if not executable(pe, base, pc) or struct.unpack_from(">I", image, pc-base)[0] != insn:

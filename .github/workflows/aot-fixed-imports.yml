@@ -386,6 +386,7 @@ jobs:
           log="$folder/native/metro-capture-guide/boot.log"
           if [ -f "$log" ]; then
             cp "$log" build/receipts/metro-guide-launch.log
+            python tools/symbolize_metro_crash.py "$log" "$folder/native" "$SDK" > build/receipts/metro-guide-launch-symbolized.txt
             python tools/analyze_metro_boot.py "$log" --output build/receipts/metro-guide-launch-analysis.json
             grep 'METRO_GUIDE_LAUNCH' "$log" || true
           fi
