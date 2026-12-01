@@ -2,6 +2,35 @@
 #include "gpu/xenos/command_processor.h"
 #include "gpu/xenos/pipeline/shader/shader.h"
 #include <rex/memory/stream.h>
+#include <rex/xenos/format.h>
+
+REX_TEST_CASE_METHOD(Fixture,"metro_gpu_ring: system swap writes a CPU-readable GPU sequence",
+                     "[gpu][metro_gpu_ring]") {
+  auto& memory=rex::test::GetTestMemory();
+  rex::test::FakeTitleContext title(memory);
+  rex::test::FakeDriverContext context;
+  rex::gpu::null::NullXenosGraphicsDriver driver;
+  REQUIRE(driver.Initialize(context));
+  REQUIRE(driver.AttachTitle(rex::TitleInfo{},title,title,title));
+  const auto allocation=memory.SystemHeapAlloc(0x2000,0x1000,rex::kernel::kSystemHeapPhysical);
+  REQUIRE(allocation);
+  const auto ring=memory.GetPhysicalAddress(allocation);
+  const auto progress=ring+0x1000;
+  constexpr rex::u32 identifier=0x12345679u;
+  Put(memory,progress,0);
+  Put(memory,ring,rex::xenos::BuildPacketType3(rex::xenos::PM4_EVENT_WRITE_SHD,3));
+  Put(memory,ring+4,3);
+  Put(memory,ring+8,progress | static_cast<rex::u32>(rex::xenos::Endian::k8in32));
+  Put(memory,ring+12,identifier);
+  driver.InitializeRingBuffer(ring,9);
+  driver.WriteRegister(kWritePointerRegister,4);
+  const auto end=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+  while(GetBig(memory,progress)==0 && std::chrono::steady_clock::now()<end)
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  CHECK(GetBig(memory,progress)==identifier);
+  driver.DetachTitle();
+  driver.Shutdown();
+}
 
 // Both rings execute actual guest PM4 on the SDK worker. No guest firmware.
 REX_TEST_CASE_METHOD(Fixture,"metro_gpu_ring: reinitialization does not consume prior ring's WPTR",

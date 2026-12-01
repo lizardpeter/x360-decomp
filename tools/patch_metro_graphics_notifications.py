@@ -192,11 +192,11 @@ SWAP_COMMANDS=r"""
           dwords[offset++] = list;
           dwords[offset++] = words;
         }
-        // The hosted EVENT_WRITE_SHD handler already stores guest-big-endian
-        // words. Its untagged address gives the retail fence's byte order.
+        // Retail 800C8CC8 tags this physical destination with 8-in-32
+        // byte swapping. The CPU observes the identifier in big endian.
         dwords[offset++] = xenos::BuildPacketType3(xenos::PM4_EVENT_WRITE_SHD,3);
         dwords[offset++] = 3;
-        dwords[offset++] = physical;
+        dwords[offset++] = physical | static_cast<u32>(xenos::Endian::k8in32);
         dwords[offset++] = identifier;
         static std::atomic_bool first_packet{true};
         static std::atomic_bool first_list{true};
