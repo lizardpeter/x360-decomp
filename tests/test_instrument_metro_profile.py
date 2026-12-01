@@ -26,6 +26,7 @@ class ProfileTrace(unittest.TestCase):
         for name,phase in ENUMERATION_RESULTS.values():
             self.assertIn(f"api={name} phase={phase} count=%u result=0x%08X",out)
         self.assertEqual(out.count("static_cast<unsigned>(ctx.r3.u32)"),len(hits))
+        self.assertEqual(out.count("ctx.r29.u32==0xFEu && ctx.r28.u32==0x23001u"),2)
         self.assertNotIn("base +",out)
 
     def test_original_identity_and_call_join(self):

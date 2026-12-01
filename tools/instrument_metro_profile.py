@@ -90,7 +90,10 @@ ENUMERATION_RESULTS={
     0x816DB8F4:("XamProfileCreateEnumerator","initialize"),
     0x816DB934:("XamProfileCreateEnumerator","return"),
     0x816D7888:("XamProfileEnumerate","return"),
+    0x816F0FBC:("XamProfileCreateEnumerator","create_object"),
+    0x816F1008:("XamProfileCreateEnumerator","insert_object"),
 }
+PROFILE_OBJECT_RESULTS={0x816F0FBC,0x816F1008}
 MARKER=re.compile(r"^(\s*)// METRO_GUEST_PC ([0-9A-Fa-f]{8})\s*$")
 STAMP="/* METRO_PROFILE_TRACE_INSERTED */"
 
@@ -131,8 +134,14 @@ def insert(source,module,plan):
         if module=="generated_xam" and a==SIGNIN_RETURN:
             result='(ctx.r29.u32==0?"signed_out":(ctx.r29.u32==1?"local":(ctx.r29.u32==2?"online":"unknown")))'
         fmt,arg=("0x%08X","static_cast<unsigned>(ctx.r3.u32)") if exact_status else ("%s",result)
+        # These sites are shared by all XAM enumerators. Match the original
+        # profile application and allocation message so unrelated calls
+        # cannot exhaust sampling before a profile is requested.
+        guard='std::getenv("X360_METRO_PROFILE_TRACE")'
+        if module=="generated_xam" and a in PROFILE_OBJECT_RESULTS:
+            guard+=' && ctx.r29.u32==0xFEu && ctx.r28.u32==0x23001u'
         out.extend([
-            p+'if (std::getenv("X360_METRO_PROFILE_TRACE")) {\n',
+            p+f'if ({guard}) {{\n',
             p+'  static std::atomic<unsigned> metro_profile_samples{0};\n',
             p+'  const auto metro_profile_n=metro_profile_samples.fetch_add(1,std::memory_order_relaxed)+1;\n',
             p+'  if (metro_profile_n<=8 || (metro_profile_n&(metro_profile_n-1))==0)\n',
