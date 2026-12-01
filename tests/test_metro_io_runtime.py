@@ -59,7 +59,7 @@ class IoRuntime(unittest.TestCase):
         result=patch_storage_notifications(NOTIFICATION_STUB)
         self.assertIn(NOTIFICATION_ENTRY,result)
         self.assertNotIn(NOTIFICATION_STUB,result)
-        self.assertIn("X_STATUS_NOT_SUPPORTED",result)
+        self.assertIn("return 0x8000001Au;",result)
         self.assertNotIn("X_STATUS_SUCCESS",result)
         with self.assertRaises(ValueError):patch_storage_notifications(result)
     def test_profile_mount_routes_explicit_alias_and_respects_provider_ownership(self):

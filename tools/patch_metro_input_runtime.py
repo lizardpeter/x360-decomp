@@ -54,17 +54,17 @@ FIELDS=FIELDS.replace("    hosted_pad_binding_callback.store(0);",
     "    hosted_sysreq_delivered.store(0);\n"
     "    hosted_content_storage_callback.store(0);")
 BODY += r"""
-// The original registration caller supplies one mapped code address and
-// ignores r3 on return. Keep the registration title-scoped. No invented
-// notification is queued or invoked by registration.
-void DrvSetContentStorageCallback_entry(u32 callback) {
+// Retail 17559 atomically replaces the callback and returns zero at 8012BB18.
+// Hosted registrations are title-scoped and require a mapped address or zero.
+u32 DrvSetContentStorageCallback_entry(u32 callback) {
   auto& state=kernel::GetCurrentState();
   if (callback && !state.GetFunctionDispatcher()->GetFunction(callback)) {
     REXKRNL_WARN("METRO_STORAGE_CALLBACK rejected unmapped callback={:08X}",callback);
-    return;
+    return X_STATUS_INVALID_PARAMETER;
   }
   state.hosted_content_storage_callback.store(callback,std::memory_order_release);
   REXKRNL_INFO("METRO_STORAGE_CALLBACK registered={}",callback!=0);
+  return X_STATUS_SUCCESS;
 }
 
 void DrvSetSysReqCallback_entry(u32 callback) {

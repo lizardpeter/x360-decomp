@@ -381,14 +381,15 @@ REX_TEST_CASE("metro_input_bridge: storage callback registration belongs to titl
       +[](PPCContext&,u8*) { ++invocations; },0);
     REQUIRE(callback);
     CHECK(state.hosted_content_storage_callback.load()==0);
-    c.Kernel("DrvSetContentStorageCallback",{callback});
+    CHECK(c.Kernel("DrvSetContentStorageCallback",{callback})==0);
     CHECK(state.hosted_content_storage_callback.load()==callback);
-    c.Kernel("DrvSetContentStorageCallback",{0xdeadbeec});
+    CHECK(c.Kernel("DrvSetContentStorageCallback",{0xdeadbeec})==
+          rex::kernel::X_STATUS_INVALID_PARAMETER);
     CHECK(state.hosted_content_storage_callback.load()==callback);
     CHECK(invocations.load()==0);
-    c.Kernel("DrvSetContentStorageCallback",{0});
+    CHECK(c.Kernel("DrvSetContentStorageCallback",{0})==0);
     CHECK(state.hosted_content_storage_callback.load()==0);
-    c.Kernel("DrvSetContentStorageCallback",{callback});
+    CHECK(c.Kernel("DrvSetContentStorageCallback",{callback})==0);
     state.ResetHostedPadBindings();
     CHECK(state.hosted_content_storage_callback.load()==0);
     CHECK(invocations.load()==0);

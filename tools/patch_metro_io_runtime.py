@@ -496,11 +496,11 @@ def patch_file(source):
 
 NOTIFICATION_STUB = "REX_EXPORT_STUB(__imp__DrvGetContentStorageNotification);"
 NOTIFICATION_ENTRY = """namespace rex::kernel::xboxkrnl {
-u32 DrvGetContentStorageNotification_entry(u32 notification_address) {
-  // Retail XAM treats any nonnegative return as a populated notification.
-  // The hosted provider does not implement this stream. Do not return the
-  // incoming r3 pointer or write an invented notification structure.
-  return notification_address ? X_STATUS_NOT_SUPPORTED : X_STATUS_INVALID_PARAMETER;
+u32 DrvGetContentStorageNotification_entry([[maybe_unused]] u32 notification_address) {
+  // Retail 17559 checks its queue before touching the caller's destination
+  // and returns STATUS_NO_MORE_ENTRIES at 8012BDD8 when the queue is empty.
+  // The hosted runtime has no content-device notification producer yet.
+  return 0x8000001Au;
 }
 }  // hosted storage notification namespace
 REX_EXPORT(__imp__DrvGetContentStorageNotification,

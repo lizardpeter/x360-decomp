@@ -11,4 +11,10 @@ The pinned SDK was declaring StfsCreateDevice as three unrelated arguments and r
 
 ### Original storage notification registration
 
-The original XAM registration at 8167EE34 constructs callback address 8167B700 in r3; its return is ignored. The verified-entry builder now checks the exact instructions, imported ordinal 020E and a bounded leaf extent before requesting AOT generation. The native runtime stores only a mapped callback in per-title state, rejects unmapped addresses and clears it on detach. It does not publish a fabricated device event or invoke the callback. DrvGetContentStorageNotification remains unsupported until the real producer and output lifetime are verified. The native test exercises registration, rejection, removal and reset, and proves no synthetic callback dispatch.
+The original XAM registration at 8167EE34 constructs callback address 8167B700 in r3; its return is ignored. The verified-entry builder checks the exact instructions, imported ordinal 020E and a bounded leaf extent before requesting AOT generation. The native runtime stores only a mapped callback in per-title state, rejects unmapped addresses and clears it on detach. The native test exercises registration, rejection, removal and reset. Content-device callbacks require a notification producer.
+
+### Retail kernel notification results
+
+The recovered 17559 kernel resolves ordinal 020E to `8012BAF8`. It replaces the callback with an atomic store and returns zero at `8012BB18`. Ordinal 0210 resolves to `8012BD48`. It checks the list head at `8012BD80` and returns `8000001A` (STATUS_NO_MORE_ENTRIES) without touching the caller's pointer when empty. For a queued record it first unlinks the entry, copies 24 bytes, clears the first eight bytes of the output, and returns zero. A producer at `8012BCA8` queues the record and calls the registered callback after releasing the lock.
+
+The hosted runtime now returns the verified statuses for registration and an empty queue. It still validates callback addresses and keeps registration scoped to the attached title. The existing filesystem mount does not publish a content-device record. This change supplies the correct empty-queue behavior and preserves the distinction between a mounted directory and a device recognized by XAM.
