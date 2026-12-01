@@ -38,6 +38,7 @@ on:
       - 'tests/sdk/metro_system_attach.cpp'
       - 'tools/instrument_metro_heap.py'
       - 'tools/instrument_metro_ui.py'
+      - 'enhanced/metro_header_fit.hpp'
       - 'tools/instrument_metro_audio.py'
       - 'tools/stage_metro_intro.py'
       - 'tools/native/metro_bootanim_mapping.hpp'
@@ -397,6 +398,33 @@ jobs:
           path: |
             build/fixed-imports/dash_17559/native/metro-capture-guide/input-profile-*.png
             build/fixed-imports/dash_17559/native/metro-capture-guide/receipt.txt
+          if-no-files-found: ignore
+      - name: Compare opt-in Metro terminal glyph fit
+        if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true
+        env:
+          METRO_CAPTURE_VARIANT: text-fit
+          X360_METRO_TEXT_FIT: '1'
+          X360_METRO_PROFILE_PROBE: '1'
+          X360_METRO_PROFILE_FIXTURE: ${{ github.workspace }}/build/sdk-source/tests/fixtures/filesystem/stfs_con.bin
+        run: |
+          folder="$PWD/build/fixed-imports/dash_17559"
+          status=0
+          timeout --kill-after=15s 180s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_metro_boot.sh "$folder/native" "$folder/inputs" || status=$?
+          log="$folder/native/metro-capture-text-fit/boot.log"
+          if [ -f "$log" ]; then
+            grep -E 'METRO_HEADER_(FIT|LAYOUT) ' "$log" > build/receipts/metro-header-fit.log || true
+          fi
+          python tools/metro_720p_text_probe.py "$folder/native/metro-capture-text-fit" --output build/receipts/metro-text-fit-720p.json
+          exit "$status"
+      - name: Upload terminal glyph fit capture
+        if: always() && inputs.profile_modules == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: metro-native-text-fit
+          path: |
+            build/fixed-imports/dash_17559/native/metro-capture-text-fit/candidate-*.png
+            build/fixed-imports/dash_17559/native/metro-capture-text-fit/input-tab-*.png
+            build/fixed-imports/dash_17559/native/metro-capture-text-fit/receipt.txt
           if-no-files-found: ignore
       - name: Upload independent quad-conversion frame candidates
         if: always()

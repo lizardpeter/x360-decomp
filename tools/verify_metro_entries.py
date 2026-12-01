@@ -48,14 +48,19 @@ def word(image,base,a):
     return struct.unpack_from(">I",image,a-base)[0]
 
 def verify_layout_and_signin_probes(dash, dash_base, xam, xam_base):
-    from instrument_metro_ui import DRAW_LAYOUT
+    from instrument_metro_ui import DRAW_LAYOUT, HEADER_FIT
     from instrument_metro_profile import SIGNIN_RETURN
     # Verify the draw's width and selected line operands, and the three
     # original sign-in outcomes before r29 moves into the return register.
     checks = (
         (dash, dash_base, {0x92228234: 0x7DE94050, 0x922283D4: 0x4BFFF425,
                           0x922283E0: 0x82E10068, 0x922284A4: 0x82C10070,
-                          0x922284A8: 0x8341006C, DRAW_LAYOUT: 0x566B056B}),
+                          0x922284A8: 0x8341006C, DRAW_LAYOUT: 0x566B056B,
+                          0x922277F8: 0x7D8802A6, 0x922277FC: 0x4BF713FD,
+                          0x92198C38: 0x9181FFF8, 0x92227800: 0x9421FF20,
+                          0x92227808: 0x7C972378, 0x92227810: 0x7CF83B78,
+                          0x92227A5C: 0x7D63D214, HEADER_FIT: 0x7F0BC000,
+                          0x92227A64: 0x41990024, 0x92227A68: 0xA3BF0000}),
         (xam, xam_base, {0x816DD130: 0x3BA00000, 0x816DD154: 0x3BA00002,
                         0x816DD1DC: 0x3BA00001, SIGNIN_RETURN: 0x7FA3EB78}),
     )

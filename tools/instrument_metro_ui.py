@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded read-only probes at original UI initialization and resource calls."""
+"""Bounded original UI probes and opt-in Metro header fitting adjustment."""
 import argparse
 import collections
 import json
@@ -150,6 +150,8 @@ METRIC_POINTS={
 }
 METRIC_KIND={pc:kind for rows in METRIC_POINTS.values() for pc,(_,_,kind) in rows.items()}
 DRAW_LAYOUT = 0x922284AC
+HEADER_FIT = 0x92227A60
+HEADER_FIT_SOURCE = Path(__file__).resolve().parents[1] / "enhanced" / "metro_header_fit.hpp"
 HEADER_PROBE=r"""
 #include <rex/kernel/title_runtime.h>
 #include <rex/kernel/guest_memory.h>
@@ -360,6 +362,7 @@ def probes(module):
         result[pc]=(name,phase)
     if module=="generated":
         result[DRAW_LAYOUT]=("text_draw_layout","return")
+        result[HEADER_FIT]=("text_header_fit","compare")
     return result
 
 def insert(source,points):
@@ -376,6 +379,9 @@ def insert(source,points):
         args=", ".join(f"static_cast<unsigned>(ctx.r{i}.u32)" for i in range(3,9))
         if pc==DRAW_LAYOUT and name=="text_draw_layout":
             result.append(prefix+'if (std::getenv("X360_METRO_BOOT")) metro_draw_layout_observe(ctx);\n')
+            continue
+        if pc==HEADER_FIT and name=="text_header_fit":
+            result.append(prefix+'if (const char* mode=std::getenv("X360_METRO_TEXT_FIT"); mode && std::string_view(mode)=="1") metro_allow_terminal_header_glyph(ctx);\n')
             continue
         if pc in METRIC_KIND:
             result.append(prefix+f'if (std::getenv("X360_METRO_BOOT")) metro_metric_observe(0x{pc:08X}u,ctx,{METRIC_KIND[pc]}u);\n')
@@ -404,8 +410,9 @@ def insert(source,points):
         result.append(prefix+'  }\n'+prefix+'}\n')
     if not hits:return source,hits
     font=FONT_HEADER if set(hits)&(set(FONT_PATH_RETURNS)|FONT_DESCRIPTORS|FONT_PATCH_RETURNS) else ""
-    header=HEADER_PROBE if set(hits)&(HEADER_KIND.keys()|METRIC_KIND.keys()|{DRAW_LAYOUT}) else ""
-    return MARK+"\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"+font+header+"".join(result),hits
+    header=HEADER_PROBE if set(hits)&(HEADER_KIND.keys()|METRIC_KIND.keys()|{DRAW_LAYOUT,HEADER_FIT}) else ""
+    fit='#include <string_view>\n'+HEADER_FIT_SOURCE.read_text()+"\n" if HEADER_FIT in hits else ""
+    return MARK+"\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"+font+header+fit+"".join(result),hits
 
 def instrument(folder):
     report={}

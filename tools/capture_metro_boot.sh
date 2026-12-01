@@ -11,6 +11,7 @@ case "$variant" in
   baseline) out="$native/metro-capture"; quad=false;;
   quad) out="$native/metro-capture-quad"; quad=true;;
   guide) out="$native/metro-capture-guide"; quad=false;;
+  text-fit) out="$native/metro-capture-text-fit"; quad=false;;
   *) echo "Unknown capture variant: $variant" >&2; exit 2;;
 esac
 mkdir -p "$out"
