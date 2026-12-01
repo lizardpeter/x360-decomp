@@ -55,6 +55,7 @@ class TestWindowsPackage(unittest.TestCase):
     def test_diagnostic_mode_is_separate_from_normal_boot(self):
         self.assertIn('if /i "%~1"=="guide" goto guide',LAUNCH)
         self.assertIn(":guide\nset X360_METRO_GUIDE_UI=1\nset X360_METRO_GUIDE_TRACE=1\nset X360_METRO_PROFILE_TRACE=1",LAUNCH)
+        self.assertIn("set X360_METRO_PROFILE_TRACE=1\nset X360_METRO_GUIDE_LAUNCH=1\n:boot",LAUNCH)
         self.assertIn("--hid.mnk_mode=true",LAUNCH)
         self.assertIn("--hid.guide_button=true --hid.keybind_guide=F9",LAUNCH)
         self.assertIn("set X360_METRO_GUIDE_UI=\n",LAUNCH)

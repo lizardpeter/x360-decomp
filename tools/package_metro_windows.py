@@ -91,6 +91,7 @@ goto boot
 set X360_METRO_GUIDE_UI=1
 set X360_METRO_GUIDE_TRACE=1
 set X360_METRO_PROFILE_TRACE=1
+set X360_METRO_GUIDE_LAUNCH=1
 :boot
 start "" /wait "%CD%\dash_17559.exe" --title.game_root="%CD%\inputs" --title.entry=dash.xex --gpu.driver=vulkan --ui.fullscreen=false --ui.window_width=1280 --ui.window_height=720 %METRO_RENDER_ARGS% %METRO_VIDEO_ARGS% %METRO_SCALE_ARGS% %METRO_INPUT_ARGS% --log.level=info --log.flush_level=info > "%METRO_LOG%" 2>&1
 set "code=%ERRORLEVEL%"
@@ -258,7 +259,7 @@ def package(folder,output,commit,sdk_source,profile_modules=False):
         (output/name).write_bytes(text.replace("\r\n","\n").replace("\n","\r\n").encode("ascii"))
     details=README
     if profile_modules:
-        details+="\nThis diagnostic includes all five original native profile UI DLLs.\nVerify Profile Modules.cmd runs ten load/unload cycles without executing\ntheir entrypoints. Launch Guide Diagnostic.cmd enables the original Guide\nstartup hardware experiment and status traces; F9 requests the Guide. Neither launcher signs in\na user or proves that the Guide opens.\n"
+        details+="\nThis diagnostic includes all five original native profile UI DLLs.\nVerify Profile Modules.cmd runs ten load/unload cycles without executing\ntheir entrypoints. Launch Guide Diagnostic.cmd enables the original XAM\nlaunch handshake and Guide traces. F9 requests the Guide. Guide display\nand profile sign-in are still under test.\n"
     (output/"README.txt").write_text(details,encoding="utf-8")
     (output/"windows-preflight.json").write_text(json.dumps({"passed":False,"status":"not_run","interactive_dashboard_verified":False},indent=2)+"\n")
     report={"commit":commit,"architecture":"Windows AMD64 PE32+","configuration":"Release",
