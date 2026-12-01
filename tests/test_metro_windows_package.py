@@ -36,6 +36,8 @@ class TestWindowsPackage(unittest.TestCase):
         self.assertIn("X360_METRO_INTRO=1",LAUNCH)
         self.assertIn(":preflight",LAUNCH)
         self.assertIn("inputs\\bootanim.xex",LAUNCH)
+        self.assertIn('if /i "%~1"=="text-fit" (\n    set X360_METRO_TEXT_FIT=1\n    set "METRO_LOG=metro-text-fit.log"\n)',LAUNCH)
+        self.assertEqual(LAUNCH.count("set X360_METRO_TEXT_FIT=1"),1)
 
     def test_profile_module_census_is_all_or_nothing(self):
         with tempfile.TemporaryDirectory() as temp:

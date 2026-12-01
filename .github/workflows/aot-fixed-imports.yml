@@ -416,7 +416,13 @@ jobs:
             grep -E 'METRO_HEADER_(FIT|LAYOUT) ' "$log" > build/receipts/metro-header-fit.log || true
           fi
           python tools/metro_720p_text_probe.py "$folder/native/metro-capture-text-fit" --output build/receipts/metro-text-fit-720p.json
-          exit "$status"
+          test "$status" -eq 0
+          fit=build/receipts/metro-header-fit.log
+          for label in 'home width=79' 'movies width=162'; do
+            grep -Eq "^METRO_HEADER_FIT label=$label required=[0-9]+$" "$fit"
+          done
+          grep -Eq '^METRO_HEADER_LAYOUT pc=922284AC label=home units=4 selected=4 width=79 advance=[0-9]+ ellipsis=0 style=00141411$' "$fit"
+          grep -Eq '^METRO_HEADER_LAYOUT pc=922284AC label=movies units=11 selected=11 width=162 advance=[0-9]+ ellipsis=0 style=00141411$' "$fit"
       - name: Upload terminal glyph fit capture
         if: always() && inputs.profile_modules == true
         uses: actions/upload-artifact@v4

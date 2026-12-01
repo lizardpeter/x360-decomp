@@ -73,6 +73,10 @@ if /i "%~1"=="quad" (
     set "METRO_RENDER_ARGS=--gpu.xenos.async_shader_compilation=false --gpu.vulkan.force_convert_quad_lists_to_triangle_lists=true"
     set "METRO_LOG=metro-quad.log"
 )
+if /i "%~1"=="text-fit" (
+    set X360_METRO_TEXT_FIT=1
+    set "METRO_LOG=metro-text-fit.log"
+)
 if /i "%~1"=="1080p" (
     set "METRO_VIDEO_ARGS=--ui.video_mode_width=1920 --ui.video_mode_height=1080"
     set "METRO_LOG=metro-1080p.log"
@@ -183,8 +187,9 @@ needed to prepare the local original inputs.
    Normal and intro launchers compile graphics pipelines synchronously: the
    pinned Vulkan driver can silently skip draws while a pipeline is compiling,
    including draws into persistent UI textures. 720p/1x is the normal mode.
-   This removes that known draw-loss path, but text clipping still needs visual
-   confirmation on the original dashboard.
+   Launch Metro with Text Fix.cmd opts in to the terminal glyph correction for
+   inactive Home and Movies & TV tabs and writes metro-text-fit.log. The 720p
+   Linux dashboard capture confirmed that both complete labels draw.
    Launch Metro 720p Quad Diagnostic.cmd changes only the native quad
    rendering path, not the original guest geometry or resolution. This is a
    comparison to isolate terminal text clipping, not a verified fix.
@@ -239,6 +244,7 @@ def package(folder,output,commit,sdk_source,profile_modules=False):
     launchers={"Prepare Inputs.cmd":PREPARE,"Import Local Profile.cmd":IMPORT_PROFILE,"launch.cmd":LAUNCH,
                       "Verify Local Profile Storage.cmd":'@echo off\ncall "%~dp0launch.cmd" storage-preflight\n',
                       "Launch Metro.cmd":'@echo off\ncall "%~dp0launch.cmd"\n',
+                      "Launch Metro with Text Fix.cmd":'@echo off\ncall "%~dp0launch.cmd" text-fit\n',
                       "Launch Metro 720p Quad Diagnostic.cmd":'@echo off\ncall "%~dp0launch.cmd" quad\n',
                       "Launch Metro HD.cmd":'@echo off\ncall "%~dp0launch.cmd" hd\n',
                       "Launch Metro 1080p Diagnostic.cmd":'@echo off\ncall "%~dp0launch.cmd" 1080p\n',
