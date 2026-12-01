@@ -108,3 +108,63 @@ REX_TEST_CASE("metro_graphics_notification: genuine original HUD resource XEX ma
     CHECK_FALSE(c.GetRuntime().GetModuleRegistry().FindUserModule("huduiskin.xex"));
   });
 }
+
+REX_TEST_CASE("metro_graphics_notification: system records follow GPU progress and wrap",
+              "[kernel][metro_graphics_notification]") {
+  using namespace rex::kernel;
+  const char* previous = std::getenv("X360_METRO_GUIDE_LAUNCH");
+  const std::optional<std::string> saved =
+      previous ? std::optional<std::string>{previous} : std::nullopt;
+  auto update = [](const char* value) {
+#ifdef _WIN32
+    return _putenv_s("X360_METRO_GUIDE_LAUNCH", value ? value : "");
+#else
+    return value ? setenv("X360_METRO_GUIDE_LAUNCH",value,1) : unsetenv("X360_METRO_GUIDE_LAUNCH");
+#endif
+  };
+  struct Restore {
+    decltype(update) set;
+    const std::optional<std::string>& saved;
+    ~Restore() { set(saved ? saved->c_str() : nullptr); }
+  } restore{update,saved};
+  REQUIRE(update("1")==0);
+  rex::test::KernelFixture fixture;
+  fixture.RunOnGuestThread([](rex::test::Caller& c) {
+    auto& runtime = c.GetRuntime();
+    auto& state = StateOf(runtime);
+    state.retail_xam_hmodule = 1;
+    struct Reset {
+      decltype(state)& value;
+      ~Reset() { value.retail_xam_hmodule=0; value.metro_system_buffers.Reset(); }
+    } reset{state};
+    const auto progress = runtime.GetGuestMemory().Allocate(4,4096,GuestProtect::kReadWrite,
+                                                           GuestHeap::kPhysical);
+    REQUIRE(progress);
+    c.Store32(*progress,0);
+    const u32 descriptor = c.Alloc(0x94), output = c.Alloc(0x98), token = c.Alloc(4);
+    c.Store32(output+0x94,0xa1b2c3d4);
+    c.Kernel("VdSetSystemCommandBufferGpuIdentifierAddress",{*progress});
+    c.Kernel("VdGetSystemCommandBuffer",{output,token});
+    CHECK(c.Load32(output)==0);
+    CHECK(c.Load32(token)==3);
+    CHECK(c.Kernel("VdQuerySystemCommandBuffer",{0})==0);
+    c.Store32(*progress,3);
+    REQUIRE(c.Kernel("VdQuerySystemCommandBuffer",{0})==1);
+    for (u32 cycle=0; cycle<5; ++cycle) {
+      c.Store32(descriptor,0x1000+cycle*4);
+      c.Store32(descriptor+0x90,0x12340000+cycle);
+      c.Kernel("VdSetSystemCommandBuffer",{descriptor});
+      c.Kernel("VdGetSystemCommandBuffer",{output,token});
+      CHECK(c.Load32(token)==5+cycle*2);
+      CHECK(c.Load32(output)==0x1000+cycle*4);
+      CHECK(c.Load32(output+0x90)==0x12340000+cycle);
+      CHECK(c.Load32(output+0x94)==0xa1b2c3d4);
+      c.Store32(*progress,c.Load32(token));
+      CHECK(c.Kernel("VdQuerySystemCommandBuffer",{0})==1);
+    }
+    CHECK(c.Kernel("VdQuerySystemCommandBuffer",{0xfffffff0})==0);
+    c.Kernel("VdSetSystemCommandBufferGpuIdentifierAddress",{0});
+    CHECK(c.Kernel("VdQuerySystemCommandBuffer",{0})==0);
+    REQUIRE(runtime.GetGuestMemory().Free(*progress));
+  });
+}
