@@ -323,13 +323,18 @@ if [ "${X360_METRO_PROFILE_PROBE:-0}" = 1 ]; then
     guide_status=1
   fi
   if [[ "$variant" == guide ]]; then
-    # Ignore lower navigation prompts, which can change without the Guide.
+    # Ignore lower navigation prompts and uniform dimming behind the Guide.
     region=640x440+320+140
     guide_center="$(difference "$out/input-profile-before.png" "$out/input-profile-guide-4.png" "$region")" || exit 1
     cancel_center="$(difference "$out/input-profile-before.png" "$out/input-profile-cancel-3.png" "$region")" || exit 1
-    printf 'guide_center_changed_pixels=%s\nguide_center_after_cancel=%s\n' "$guide_center" "$cancel_center" >> "$out/receipt.txt"
+    guide_foreground="$(convert "$out/input-profile-guide-4.png" "$out/input-profile-before.png" \
+      -crop "$region" +repage -colorspace gray -compose MinusSrc -composite \
+      -threshold 4% -format '%[fx:round(mean*w*h)]' info:)" || exit 1
+    [[ "$guide_foreground" =~ ^[0-9]+$ ]] || exit 1
+    printf 'guide_center_changed_pixels=%s\nguide_center_after_cancel=%s\nguide_foreground_pixels=%s\n' \
+      "$guide_center" "$cancel_center" "$guide_foreground" >> "$out/receipt.txt"
     if ((guide_callbacks==0 || guide_original==0 || guide_worker==0 ||
-         guide_center==0 || cancel_center>=guide_center)); then
+         guide_foreground==0 || guide_center==0 || cancel_center>=guide_center)); then
       echo "Guide capture did not show an original worker and a reversible central overlay." >&2
       guide_status=1
     fi

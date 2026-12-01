@@ -162,6 +162,28 @@ REX_TEST_CASE("metro_graphics_notification: system records follow GPU progress a
       c.Store32(*progress,c.Load32(token));
       CHECK(c.Kernel("VdQuerySystemCommandBuffer",{0})==1);
     }
+    const u32 texture = c.Alloc(0x34);
+    c.Store32(texture+0x20,0xa0100026);
+    c.Store32(texture+0x30,0x12345678);
+    c.Store32(descriptor+8,0xa0100000);
+    c.Store32(descriptor+12,0x26);
+    auto& ctx=c.GetContext();
+    const auto lr=ctx.lr;
+    const auto previous_r31=ctx.r31.u64;
+    ctx.lr=0x81842BFC;
+    ctx.r31.u64=texture;
+    c.Kernel("VdSetSystemCommandBuffer",{descriptor});
+    ctx.lr=lr;
+    ctx.r31.u64=previous_r31;
+    c.Kernel("VdGetSystemCommandBuffer",{output,token});
+    {
+      auto& buffers=state.metro_system_buffers;
+      std::lock_guard lock(buffers.mutex);
+      const auto& scanout=buffers.scanouts[buffers.read];
+      REQUIRE(scanout);
+      CHECK((*scanout)[1]==0xa0100026);
+      CHECK((*scanout)[5]==0x12345678);
+    }
     CHECK(c.Kernel("VdQuerySystemCommandBuffer",{0xfffffff0})==0);
     c.Kernel("VdSetSystemCommandBufferGpuIdentifierAddress",{0});
     CHECK(c.Kernel("VdQuerySystemCommandBuffer",{0})==0);

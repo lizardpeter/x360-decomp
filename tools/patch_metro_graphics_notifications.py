@@ -106,16 +106,34 @@ void VdGetSystemCommandBuffer_entry(MappedVoid record, MappedVoid identifier) {
   std::memcpy(token->data(), &value, sizeof(value));
 }
 
-void VdSetSystemCommandBuffer_entry(u32 record) {
+void VdSetSystemCommandBuffer_entry(u32 record, u32 texture) {
   auto& state = kernel::GetCurrentState();
   if (!UseMetroSystemBuffers(state) || !record) return;
-  const auto input = kernel::GetCurrent().GetGuestMemory().GetReadOnlySpan(record, 0x94);
+  auto& memory = kernel::GetCurrent().GetGuestMemory();
+  const auto input = memory.GetReadOnlySpan(record, 0x94);
   if (!input) return;
+  // XAM 81842BF8 passes a record derived from r31's texture. Retain
+  // the fetch words the original ABI leaves out of its scanout record.
+  std::optional<std::array<u32,6>> scanout;
+  if (texture && texture<=UINT32_MAX-0x34) {
+    const auto fetch = memory.GetReadOnlySpan(texture+0x1c,24);
+    if (fetch) {
+      std::array<be_u32,6> words{};
+      std::memcpy(words.data(),fetch->data(),fetch->size());
+      std::array<be_u32,2> output{};
+      std::memcpy(output.data(),input->data()+8,sizeof(output));
+      const u32 address_format = words[1];
+      if (output[0]!=0 && output[0]==(address_format&0xfffff000u) &&
+          output[1]==(address_format&0x3fu))
+        scanout = {words[0],words[1],words[2],words[3],words[4],words[5]};
+    }
+  }
   auto& buffers = state.metro_system_buffers;
   std::lock_guard lock(buffers.mutex);
   buffers.write = (buffers.write+1)%3;
   ++buffers.published;
   std::memcpy(buffers.records[buffers.write].data(), input->data(), input->size());
+  buffers.scanouts[buffers.write] = scanout;
   buffers.markers[buffers.write] = 0;
 }
 
@@ -161,13 +179,16 @@ SWAP_COMMANDS=r"""
   if (UseMetroSystemBuffers(state)) {
     auto& memory = kernel::GetCurrent().GetGuestMemory();
     const auto record = memory.GetReadOnlySpan(system_record.GetGuestAddress(),0x94);
+    const u32 identifier = system_identifier.GetGuestAddress();
     u32 progress_address = 0;
+    std::optional<std::array<u32,6>> scanout;
     {
       auto& buffers = state.metro_system_buffers;
       std::lock_guard lock(buffers.mutex);
       progress_address = buffers.gpu_address;
+      for (size_t i=0;i<buffers.markers.size();++i)
+        if (buffers.markers[i]==identifier) scanout=buffers.scanouts[i];
     }
-    const u32 identifier = system_identifier.GetGuestAddress();
     if (record && system_record.GetGuestAddress() && progress_address && identifier &&
         memory.GetWritableSpan(progress_address,4)) {
       const auto physical = state.GetAddressSpace()->GetPhysicalAddress(progress_address);
@@ -192,27 +213,38 @@ SWAP_COMMANDS=r"""
           dwords[offset++] = list;
           dwords[offset++] = words;
 
-          // The retail swap also publishes a replacement scanout surface
-          // when the record supplies its address at +8. Keep the verified
-          // title fetch layout for a replacement in the same video mode.
+          // Use the original XAM output fetch, including pitch and tiling,
+          // when the record selects a distinct scanout surface.
           const u32 output_address = command[2];
           if (output_address) {
             const u32 output_physical = output_address<0x20000000u ? output_address
                 : state.GetAddressSpace()->GetPhysicalAddress(output_address);
             const auto output_format = static_cast<xenos::TextureFormat>(static_cast<u32>(command[3]));
-            const bool same_layout = output_format==gpu_fetch.format &&
-                command[4]==*color_space_ptr && command[5]==*width && command[6]==*height;
-            if (same_layout && output_physical<0x20000000u && !(output_physical&0xfffu)) {
+            const u32 output_width=command[5], output_height=command[6];
+            if (scanout && (*scanout)[1]>>12==output_address>>12 &&
+                output_physical<0x20000000u && !(output_physical&0xfffu) &&
+                output_width && output_width<=8192 && output_height && output_height<=8192) {
+              gpu_fetch.dword_0=(*scanout)[0];
+              gpu_fetch.dword_1=(*scanout)[1];
+              gpu_fetch.dword_2=(*scanout)[2];
+              gpu_fetch.dword_3=(*scanout)[3];
+              gpu_fetch.dword_4=(*scanout)[4];
+              gpu_fetch.dword_5=(*scanout)[5];
               gpu_fetch.base_address = output_physical >> 12;
               frontbuffer_physical_address = output_physical;
               *frontbuffer_ptr = output_address;
+              *texture_format_ptr = static_cast<u32>(output_format);
+              *color_space_ptr = command[4];
+              *width = output_width;
+              *height = output_height;
               static std::atomic_bool first_surface{true};
               if (first_surface.exchange(false))
                 REXKRNL_INFO("METRO_SYSTEM_BUFFER compositor scanout selected");
             } else {
               static std::atomic_bool first_mismatch{true};
               if (first_mismatch.exchange(false))
-                REXKRNL_WARN("METRO_SYSTEM_BUFFER incompatible compositor scanout layout");
+                REXKRNL_WARN("METRO_SYSTEM_BUFFER compositor scanout unavailable fetch={} format={} width={} height={}",
+                             scanout.has_value(), static_cast<u32>(output_format),output_width,output_height);
             }
           }
         }
@@ -234,6 +266,7 @@ SWAP_COMMANDS=r"""
 BUFFER_STATE=r"""  struct MetroSystemBuffers {
     std::mutex mutex;
     std::array<std::array<std::byte,0x94>,3> records{};
+    std::array<std::optional<std::array<u32,6>>,3> scanouts{};
     std::array<u32,3> markers{1,1,1};
     u32 read = 0, write = 0, taken = 0, published = 0, sequence = 1, gpu_address = 0;
 
@@ -252,6 +285,7 @@ BUFFER_STATE=r"""  struct MetroSystemBuffers {
     void Reset() {
       std::lock_guard lock(mutex);
       records = {};
+      scanouts = {};
       markers = {1,1,1};
       read = write = taken = published = gpu_address = 0;
       sequence = 1;
@@ -273,9 +307,13 @@ def corrected_video(source):
 
 void VdSetSystemCommandBufferGpuIdentifierAddress_entry([[maybe_unused]] MappedVoid unk) {}""",SYSTEM_BUFFERS)
     for name in ("VdSetSystemCommandBuffer","VdQuerySystemCommandBuffer"):
-        export="REX_EXPORT(__imp__"+name+", rex::kernel::xboxkrnl::"+name+"_entry)"
         source=replace(source,"REX_EXPORT_STUB(__imp__"+name+");\n","")
-        source=replace(source,"REX_EXPORT(__imp__VdGetSystemCommandBuffer,",export+"\nREX_EXPORT(__imp__VdGetSystemCommandBuffer,")
+    source=replace(source,"REX_EXPORT(__imp__VdGetSystemCommandBuffer,",r"""REX_HOOK_RAW(__imp__VdSetSystemCommandBuffer) {
+  const rex::u32 texture = static_cast<rex::u32>(ctx.lr)==0x81842BFC ? ctx.r31.u32 : 0;
+  rex::kernel::xboxkrnl::VdSetSystemCommandBuffer_entry(ctx.r3.u32,texture);
+}
+REX_EXPORT(__imp__VdQuerySystemCommandBuffer, rex::kernel::xboxkrnl::VdQuerySystemCommandBuffer_entry)
+REX_EXPORT(__imp__VdGetSystemCommandBuffer,""")
     source=replace(source,"""[[maybe_unused]] MappedVoid unk2,
                   [[maybe_unused]] MappedVoid unk3, [[maybe_unused]] MappedVoid unk4,""",
                    """MappedVoid writeback,

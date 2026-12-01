@@ -479,6 +479,14 @@ def guide_readiness_points(image, base, pe, thunks):
     if any(struct.unpack_from(">I", image, pc-base)[0] != insn
            for pc, insn in scene_calls.items()):
         raise ValueError("original Guide scene calls differ")
+    scanout = {0x81842B18: 0x7CBF2B78, 0x81842B7C: 0x811F0020,
+               0x81842B98: 0x550806BE, 0x81842B9C: 0x90E10058,
+               0x81842BA8: 0x9101005C, 0x81842BF4: 0x38610050,
+               0x81842BF8: 0x48230B7D}
+    if (any(struct.unpack_from(">I", image, pc-base)[0] != insn
+            for pc, insn in scanout.items()) or
+        thunks.get(0x81A73774,{}).get("name")!="VdSetSystemCommandBuffer"):
+        raise ValueError("original Guide scanout source or kernel export differs")
     if struct.unpack_from(">I", image, 0x816F0708 - base)[0] != 0x816BC264:
         raise ValueError("original Guide readiness load differs")
     start = 0x816A096C
