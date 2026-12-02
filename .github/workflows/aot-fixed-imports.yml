@@ -370,6 +370,37 @@ jobs:
             cat build/receipts/dashboard-audio-runtime.log
           fi
           exit "$status"
+      - name: Select System on the original dashboard and capture the result
+        if: always() && steps.preflight.outcome == 'success'
+        env:
+          METRO_CAPTURE_VARIANT: system
+        run: |
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+          folder="$PWD/build/fixed-imports/dash_17559"
+          out="$folder/native/metro-capture-system"
+          status=0
+          timeout --kill-after=10s 180s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_metro_boot.sh "$folder/native" "$folder/inputs" || status=$?
+          printf '%s\n' "$status" > build/receipts/system-probe-exit-code.txt
+          if [ -f "$out/receipt.txt" ]; then
+            cp "$out/receipt.txt" build/receipts/system-probe-navigation.txt
+            cat "$out/receipt.txt"
+          fi
+          if [ -f "$out/boot.log" ]; then
+            cp "$out/boot.log" build/receipts/system-probe-runtime.log
+            python tools/symbolize_metro_crash.py "$out/boot.log" "$folder/native" "$SDK" > build/receipts/system-probe-symbolized.txt
+            cat build/receipts/system-probe-symbolized.txt
+          fi
+          exit "$status"
+      - name: Upload System navigation captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: metro-system-navigation
+          path: |
+            build/fixed-imports/dash_17559/native/metro-capture-system/system-*.png
+            build/fixed-imports/dash_17559/native/metro-capture-system/system-*.txt
+            build/fixed-imports/dash_17559/native/metro-capture-system/receipt.txt
+          if-no-files-found: ignore
       - name: Compare original 720p glyph rendering using native triangle-list conversion
         if: always() && steps.preflight.outcome == 'success'
         env:

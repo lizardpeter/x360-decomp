@@ -11,6 +11,7 @@ case "$variant" in
   baseline) out="$native/metro-capture"; quad=false;;
   quad) out="$native/metro-capture-quad"; quad=true;;
   audio) out="$native/metro-capture-audio"; quad=false;;
+  system) out="$native/metro-capture-system"; quad=false;;
   guide) out="$native/metro-capture-guide"; quad=false;;
   text-fit) out="$native/metro-capture-text-fit"; quad=false;;
   *) echo "Unknown capture variant: $variant" >&2; exit 2;;
@@ -23,8 +24,10 @@ rm -f "$out"/candidate-*.png "$out"/input-*.png "$out/next.png" "$out/receipt.tx
 export X360_METRO_BOOT=1
 export X360_METRO_LOCAL_PROFILES=1
 export X360_METRO_TEXT_CLIP_TRACE=1
-if [[ "$variant" == audio ]]; then
+if [[ "$variant" == audio || "$variant" == system ]]; then
   unset X360_METRO_INTRO
+fi
+if [[ "$variant" == audio ]]; then
   export SDL_AUDIO_DRIVER=pulseaudio
   export SDL_AUDIODRIVER=pulseaudio
 else
@@ -191,6 +194,71 @@ pulse_key() {
   printf 'pulse_key=%s mask=%s press=%s release=%s\n' "$key" "$expected" "$pressed" "$released" >> "$out/receipt.txt"
   ((pressed && released))
 }
+if [[ "$variant" == system ]]; then
+  capture_system_screen() {
+    local name="$1"
+    import -window "$win" "$out/$name.png" || return 1
+    convert "$out/$name.png" -crop 1280x520+0+160 +repage -colorspace gray -resize 200% png:- |
+      tesseract stdin stdout -l eng --psm 11 2>/dev/null > "$out/$name.txt"
+  }
+  settings_tiles_visible() {
+    local labels="$1"
+    grep -Eiq '^[[:space:]]*system[[:space:]]*$' "$labels" &&
+      grep -Eiq '^[[:space:]]*(profile|preferences|kinect)[[:space:]]*$' "$labels"
+  }
+  system_probe_failed() {
+    printf 'system_probe_result=%s\n' "$1" | tee -a "$out/receipt.txt" >&2
+    if ! kill -0 "$pid" 2>/dev/null; then
+      local status=0
+      wait "$pid" || status=$?
+      printf 'system_probe_host_exit=%s\n' "$status" >> "$out/receipt.txt"
+    fi
+    exit 1
+  }
+
+  settings_found=false
+  for tab in $(seq 0 8); do
+    capture_system_screen "system-tab-$tab" || system_probe_failed tab_capture_failed
+    if settings_tiles_visible "$out/system-tab-$tab.txt"; then
+      settings_found=true
+      break
+    fi
+    if ((tab == 8)); then break; fi
+    before="$(read_frame)"
+    pulse_key e 0200 || system_probe_failed shoulder_input_failed
+    wait_frames "$before" 20 >/dev/null || system_probe_failed tab_frames_stalled
+  done
+  if [[ "$settings_found" != true ]]; then system_probe_failed settings_tiles_unrecognized; fi
+
+  # System occupies the upper-left tile on the retail Settings hub.
+  # Move to that corner using guest-confirmed D-pad transitions.
+  for key in w w a a a; do
+    before="$(read_frame)"
+    if [[ "$key" == w ]]; then expected=0001; else expected=0004; fi
+    pulse_key "$key" "$expected" || system_probe_failed tile_focus_input_failed
+    wait_frames "$before" 5 >/dev/null || system_probe_failed tile_focus_frames_stalled
+  done
+  capture_system_screen system-before-select || system_probe_failed before_capture_failed
+  settings_tiles_visible "$out/system-before-select.txt" || system_probe_failed settings_tiles_lost
+  before="$(read_frame)"
+  printf 'system_probe_select_start_frame=%s\n' "$before" >> "$out/receipt.txt"
+  if ! pulse_key space 1000; then
+    system_probe_failed system_select_transition_incomplete
+  fi
+
+  for sample in $(seq 1 8); do
+    before="$(wait_frames "$before" 5)" || system_probe_failed system_frames_stalled_after_select
+    capture_system_screen "system-after-$sample" || system_probe_failed after_capture_failed
+    labels="$out/system-after-$sample.txt"
+    if grep -Eiq 'console[[:space:]]+settings' "$labels" &&
+       grep -Eiq '(network[[:space:]]+settings|storage|initial[[:space:]]+setup)' "$labels"; then
+      printf 'system_probe_result=system_menu_labels_observed\nsystem_probe_end_frame=%s\n' "$before" >> "$out/receipt.txt"
+      exit 0
+    fi
+  done
+  system_probe_failed system_menu_labels_unrecognized
+fi
+
 if [[ "$variant" == audio ]]; then
   for key in d a; do
     before="$(read_frame)"
