@@ -199,7 +199,8 @@ if [[ "$variant" == system ]]; then
     local name="$1"
     import -window "$win" "$out/$name.png" || return 1
     convert "$out/$name.png" -crop 1280x520+0+160 +repage -colorspace gray -resize 200% png:- |
-      tesseract stdin stdout -l eng --psm 11 2>/dev/null > "$out/$name.txt"
+      tesseract stdin stdout -l eng --psm 11 2>/dev/null > "$out/$name.txt" || return 1
+    printf 'system_probe_ocr frame=%s labels=%s\n' "$name" "$(paste -sd '|' "$out/$name.txt")"
   }
   settings_tiles_visible() {
     local labels="$1"
@@ -230,14 +231,10 @@ if [[ "$variant" == system ]]; then
   done
   if [[ "$settings_found" != true ]]; then system_probe_failed settings_tiles_unrecognized; fi
 
-  # System occupies the upper-left tile on the retail Settings hub.
-  # Move to that corner using guest-confirmed D-pad transitions.
-  for key in w w a a a; do
-    before="$(read_frame)"
-    if [[ "$key" == w ]]; then expected=0001; else expected=0004; fi
-    pulse_key "$key" "$expected" || system_probe_failed tile_focus_input_failed
-    wait_frames "$before" 5 >/dev/null || system_probe_failed tile_focus_frames_stalled
-  done
+  # Keep the Settings hub's initial focus. Up/Left can leave the
+  # Settings tiles, which would send Select to a different page.
+  before="$(read_frame)"
+  wait_frames "$before" 10 >/dev/null || system_probe_failed settings_frames_stalled
   capture_system_screen system-before-select || system_probe_failed before_capture_failed
   settings_tiles_visible "$out/system-before-select.txt" || system_probe_failed settings_tiles_lost
   before="$(read_frame)"
