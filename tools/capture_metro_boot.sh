@@ -248,12 +248,18 @@ if [[ "$variant" == system ]]; then
     system_probe_failed system_select_transition_incomplete
   fi
 
+  system_screens=0
   for sample in $(seq 1 8); do
     before="$(wait_frames "$before" 5)" || system_probe_failed system_frames_stalled_after_select
     capture_system_screen "system-after-$sample" || system_probe_failed after_capture_failed
     labels="$out/system-after-$sample.txt"
-    if grep -Eiq 'console[[:space:]]+settings' "$labels" &&
-       grep -Eiq '(network[[:space:]]+settings|storage|initial[[:space:]]+setup)' "$labels"; then
+    if grep -Eiq 'network[[:space:]]+settings' "$labels" &&
+       grep -Eiq 'initial[[:space:]]+setup' "$labels"; then
+      system_screens=$((system_screens+1))
+    else
+      system_screens=0
+    fi
+    if ((system_screens>=2)); then
       printf 'system_probe_result=system_menu_labels_observed\nsystem_probe_end_frame=%s\n' "$before" >> "$out/receipt.txt"
       exit 0
     fi
