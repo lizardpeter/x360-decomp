@@ -82,7 +82,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Apply upstream Vulkan presentation lifetime fix
-        run: git -C build/sdk-source apply --whitespace=error ../../tools/patches/rexglue-vulkan-present-retirement.patch
+        shell: bash
+        run: |
+          # Read the LF patch directly from Git regardless of Windows checkout settings.
+          git show HEAD:tools/patches/rexglue-vulkan-present-retirement.patch |
+            git -C build/sdk-source apply --whitespace=error -
       - name: Correct import record walker
         run: |
           python tools/patch_rexglue_imports.py build/sdk-source
