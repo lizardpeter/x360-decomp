@@ -48,6 +48,11 @@ rexglue_configure_target(metro_bootanim_probe)
 add_executable(metro_bootanim_live src/metro_bootanim_live.cpp)
 target_link_libraries(metro_bootanim_live PRIVATE rex::sdk metro_bootanim_module)
 rexglue_configure_target(metro_bootanim_live)
+# Both executables stage the same SDK libraries into the same output directory.
+# Serialize their link and post-build copy steps while keeping compilation parallel.
+set_property(GLOBAL APPEND PROPERTY JOB_POOLS bootanim_runtime_copy=1)
+set_property(TARGET metro_bootanim_probe metro_bootanim_live
+  PROPERTY JOB_POOL_LINK bootanim_runtime_copy)
 '''
 
 def verified_roots(raw,image,meta):
