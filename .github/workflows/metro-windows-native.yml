@@ -14,6 +14,7 @@ on:
       - 'tools/verify_retail_firmware.py'
       - 'tools/patch_*.py'
       - 'tools/patches/rexglue-vulkan-present-retirement.patch'
+      - 'tools/patches/rexglue-intel-530-vulkan-trace.patch'
       - 'tools/stage_*.py'
       - 'tools/native/**'
       - 'tools/instrument_*.py'
@@ -87,6 +88,11 @@ jobs:
           # Read the LF patch directly from Git regardless of Windows checkout settings.
           git show HEAD:tools/patches/rexglue-vulkan-present-retirement.patch |
             git -C build/sdk-source apply --whitespace=error -
+      - name: Instrument Intel HD 530 Vulkan startup calls
+        shell: bash
+        run: |
+          git show HEAD:tools/patches/rexglue-intel-530-vulkan-trace.patch |
+            git -C build/sdk-source apply --whitespace=error -
       - name: Correct import record walker
         run: |
           python tools/patch_rexglue_imports.py build/sdk-source
@@ -150,7 +156,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/sdk-source/out/install/win-amd64
-          key: rexglue-metro-win64-vs2022-release-crtwarn-a3e1d826-${{ hashFiles('tools/patch_*.py', 'tools/patches/rexglue-vulkan-present-retirement.patch', 'tools/verify_retail_firmware.py', 'tools/stage_metro_xam_aot.py', 'tools/stage_metro_profile_modules.py', 'tests/sdk/*.cpp') }}
+          key: rexglue-metro-win64-vs2022-release-crtwarn-a3e1d826-${{ hashFiles('tools/patch_*.py', 'tools/patches/rexglue-vulkan-present-retirement.patch', 'tools/patches/rexglue-intel-530-vulkan-trace.patch', 'tools/verify_retail_firmware.py', 'tools/stage_metro_xam_aot.py', 'tools/stage_metro_profile_modules.py', 'tests/sdk/*.cpp') }}
       # MSVC marks read-only getenv calls in the portable runtime/probes as
       # deprecated. Keep the warnings visible, without promoting that category
       # to an error; all other compiler error policies remain unchanged.
