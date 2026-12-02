@@ -1,0 +1,155 @@
+From 18e458195c4cc4658e943080d9f76c06e5b9e0e9 Mon Sep 17 00:00:00 2001
+From: Tom <1568512+tomcl7@users.noreply.github.com>
+Date: Fri, 27 Nov 2026 16:21:10 -0500
+Subject: [PATCH] fix(gpu): wait for Vulkan presents before reusing a present
+ semaphore or retiring a swapchain
+
+Closes #612
+
+Co-authored-by: Tzeentchnet <58480142+Tzeentchnet@users.noreply.github.com>
+---
+ .../host/vulkan/functions/device_1_0.inc      |  1 +
+ .../xenos/host/vulkan/vulkan_presenter.cpp    | 37 ++++++++++++++-----
+ src/gpu/xenos/host/vulkan/vulkan_presenter.h  | 10 ++---
+ 3 files changed, 33 insertions(+), 15 deletions(-)
+
+diff --git a/src/gpu/xenos/host/vulkan/functions/device_1_0.inc b/src/gpu/xenos/host/vulkan/functions/device_1_0.inc
+index 1478daf..969e7e0 100644
+--- a/src/gpu/xenos/host/vulkan/functions/device_1_0.inc
++++ b/src/gpu/xenos/host/vulkan/functions/device_1_0.inc
+@@ -88,6 +88,7 @@ REX_VK_FUNCTION(vkResetDescriptorPool)
+ REX_VK_FUNCTION(vkResetFences)
+ REX_VK_FUNCTION(vkQueueBindSparse)
+ REX_VK_FUNCTION(vkQueueSubmit)
++REX_VK_FUNCTION(vkQueueWaitIdle)
+ REX_VK_FUNCTION(vkUnmapMemory)
+ REX_VK_FUNCTION(vkUpdateDescriptorSets)
+ REX_VK_FUNCTION(vkWaitForFences)
+diff --git a/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp b/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp
+index 5645de1..eab5887 100644
+--- a/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp
++++ b/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp
+@@ -54,9 +54,6 @@ VulkanPresenter::PaintContext::Submission::~Submission() {
+     dfn.vkDestroyCommandPool(device, draw_command_pool_, nullptr);
+   }
+ 
+-  if (present_semaphore_ != VK_NULL_HANDLE) {
+-    dfn.vkDestroySemaphore(device, present_semaphore_, nullptr);
+-  }
+   if (acquire_semaphore_ != VK_NULL_HANDLE) {
+     dfn.vkDestroySemaphore(device, acquire_semaphore_, nullptr);
+   }
+@@ -76,12 +73,6 @@ bool VulkanPresenter::PaintContext::Submission::Initialize() {
+                "VulkanPresenter: Failed to create a swapchain image acquisition "
+                "semaphore");
+   }
+-  if (dfn.vkCreateSemaphore(device, &semaphore_create_info, nullptr, &present_semaphore_) !=
+-      VK_SUCCESS) {
+-    REXUI_FAIL(false,
+-               "VulkanPresenter: Failed to create a swapchain image presentation "
+-               "semaphore");
+-  }
+ 
+   VkCommandPoolCreateInfo command_pool_create_info;
+   command_pool_create_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+@@ -465,6 +456,22 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(
+     return SurfacePaintConnectResult::kFailure;
+   }
+ 
++  VkSemaphoreCreateInfo present_semaphore_create_info;
++  present_semaphore_create_info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
++  present_semaphore_create_info.pNext = nullptr;
++  present_semaphore_create_info.flags = 0;
++  paint_context_.swapchain_present_semaphores.reserve(paint_context_.swapchain_images.size());
++  for (size_t i = 0; i < paint_context_.swapchain_images.size(); ++i) {
++    VkSemaphore present_semaphore;
++    if (dfn.vkCreateSemaphore(device, &present_semaphore_create_info, nullptr,
++                              &present_semaphore) != VK_SUCCESS) {
++      REXUI_ERROR("VulkanPresenter: Failed to create a swapchain image presentation semaphore");
++      paint_context_.DestroySwapchainAndVulkanSurface();
++      return SurfacePaintConnectResult::kFailure;
++    }
++    paint_context_.swapchain_present_semaphores.push_back(present_semaphore);
++  }
++
+   REX_ASSERT(paint_context_.swapchain_framebuffers.empty());
+   paint_context_.swapchain_framebuffers.reserve(paint_context_.swapchain_images.size());
+   VkImageViewCreateInfo image_view_create_info;
+@@ -845,6 +852,15 @@ VkSwapchainKHR VulkanPresenter::PaintContext::PrepareForSwapchainRetirement() {
+   }
+   const VulkanDevice::Functions& dfn = vulkan_device->GetFunctions();
+   const VkDevice device = vulkan_device->GetDevice();
++  if (swapchain != VK_NULL_HANDLE) {
++    const VulkanDevice::Queue::Acquisition queue_acquisition =
++        vulkan_device->AcquireQueue(present_queue_family, 0);
++    dfn.vkQueueWaitIdle(queue_acquisition.GetQueue());
++  }
++  for (VkSemaphore present_semaphore : swapchain_present_semaphores) {
++    dfn.vkDestroySemaphore(device, present_semaphore, nullptr);
++  }
++  swapchain_present_semaphores.clear();
+   for (const SwapchainFramebuffer& framebuffer : swapchain_framebuffers) {
+     dfn.vkDestroyFramebuffer(device, framebuffer.framebuffer, nullptr);
+     dfn.vkDestroyImageView(device, framebuffer.image_view, nullptr);
+@@ -1312,7 +1328,8 @@ Presenter::PaintResult VulkanPresenter::DriverPaintAndPresent(bool execute_ui_dr
+     paint_context_.ui_setup_command_buffer_current_index = SIZE_MAX;
+   }
+   command_buffers[command_buffer_count++] = draw_command_buffer;
+-  VkSemaphore present_semaphore = paint_submission.GetPresentSemaphore();
++  VkSemaphore present_semaphore =
++      paint_context_.swapchain_present_semaphores[swapchain_image_index];
+   VkSubmitInfo submit_info;
+   submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+   submit_info.pNext = nullptr;
+diff --git a/src/gpu/xenos/host/vulkan/vulkan_presenter.h b/src/gpu/xenos/host/vulkan/vulkan_presenter.h
+index 1b438d5..b12a645 100644
+--- a/src/gpu/xenos/host/vulkan/vulkan_presenter.h
++++ b/src/gpu/xenos/host/vulkan/vulkan_presenter.h
+@@ -132,8 +132,8 @@ class VulkanPresenter final : public Presenter {
+   }
+ 
+   /**
+-   * Awaits all paint submissions, then destroys the swapchain before the semaphore that
+-   * vkQueuePresentKHR waits on.
++   * Awaits all paint submissions and the present queue, then destroys the swapchain and its
++   * presentation semaphores.
+    */
+   ~VulkanPresenter();
+ 
+@@ -280,7 +280,6 @@ class VulkanPresenter final : public Presenter {
+       ~Submission();
+ 
+       VkSemaphore GetAcquireSemaphore() const { return acquire_semaphore_; }
+-      VkSemaphore GetPresentSemaphore() const { return present_semaphore_; }
+       VkCommandPool GetDrawCommandPool() const { return draw_command_pool_; }
+       VkCommandBuffer GetDrawCommandBuffer() const { return draw_command_buffer_; }
+ 
+@@ -289,7 +288,6 @@ class VulkanPresenter final : public Presenter {
+ 
+       const VulkanDevice* vulkan_device_;
+       VkSemaphore acquire_semaphore_ = VK_NULL_HANDLE;
+-      VkSemaphore present_semaphore_ = VK_NULL_HANDLE;
+       VkCommandPool draw_command_pool_ = VK_NULL_HANDLE;
+       VkCommandBuffer draw_command_buffer_ = VK_NULL_HANDLE;
+     };
+@@ -363,7 +361,8 @@ class VulkanPresenter final : public Presenter {
+         bool& is_fifo_out, bool& ui_surface_unusable_out);
+ 
+     /**
+-     * Destroys the swapchain derivatives and nulls swapchain.
++     * Awaits all paint submissions and the present queue, destroys the swapchain derivatives and
++     * the presentation semaphores, and nulls swapchain.
+      *
+      * @return The original swapchain, if any, for use as oldSwapchain and for destruction.
+      */
+@@ -405,6 +404,7 @@ class VulkanPresenter final : public Presenter {
+     VkExtent2D swapchain_extent = {};
+     bool swapchain_is_fifo = false;
+     std::vector<VkImage> swapchain_images;
++    std::vector<VkSemaphore> swapchain_present_semaphores;
+     std::vector<SwapchainFramebuffer> swapchain_framebuffers;
+   };
+ 
+-- 
+2.56.1
+

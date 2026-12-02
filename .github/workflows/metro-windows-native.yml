@@ -13,6 +13,7 @@ on:
       - 'tools/verify_metro_profile_storage.py'
       - 'tools/verify_retail_firmware.py'
       - 'tools/patch_*.py'
+      - 'tools/patches/rexglue-vulkan-present-retirement.patch'
       - 'tools/stage_*.py'
       - 'tools/native/**'
       - 'tools/instrument_*.py'
@@ -80,6 +81,8 @@ jobs:
           submodules: recursive
           fetch-depth: 0
           persist-credentials: false
+      - name: Apply upstream Vulkan presentation lifetime fix
+        run: git -C build/sdk-source apply --whitespace=error ../../tools/patches/rexglue-vulkan-present-retirement.patch
       - name: Correct import record walker
         run: |
           python tools/patch_rexglue_imports.py build/sdk-source
@@ -143,7 +146,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/sdk-source/out/install/win-amd64
-          key: rexglue-metro-win64-vs2022-release-crtwarn-a3e1d826-${{ hashFiles('tools/patch_*.py', 'tools/verify_retail_firmware.py', 'tools/stage_metro_xam_aot.py', 'tools/stage_metro_profile_modules.py', 'tests/sdk/*.cpp') }}
+          key: rexglue-metro-win64-vs2022-release-crtwarn-a3e1d826-${{ hashFiles('tools/patch_*.py', 'tools/patches/rexglue-vulkan-present-retirement.patch', 'tools/verify_retail_firmware.py', 'tools/stage_metro_xam_aot.py', 'tools/stage_metro_profile_modules.py', 'tests/sdk/*.cpp') }}
       # MSVC marks read-only getenv calls in the portable runtime/probes as
       # deprecated. Keep the warnings visible, without promoting that category
       # to an error; all other compiler error policies remain unchanged.
