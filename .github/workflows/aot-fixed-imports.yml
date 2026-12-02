@@ -401,6 +401,38 @@ jobs:
             build/fixed-imports/dash_17559/native/metro-capture-system/system-*.txt
             build/fixed-imports/dash_17559/native/metro-capture-system/receipt.txt
           if-no-files-found: ignore
+      - name: Compare dashboard draw state with a 1080p guest mode
+        if: always() && steps.preflight.outcome == 'success'
+        env:
+          METRO_CAPTURE_VARIANT: 1080p
+        run: |
+          folder="$PWD/build/fixed-imports/dash_17559"
+          status=0
+          timeout --kill-after=10s 100s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_metro_boot.sh "$folder/native" "$folder/inputs" || status=$?
+          printf '%s\n' "$status" > build/receipts/metro-1080p-exit-code.txt
+          for mode in metro-capture metro-capture-1080p; do
+            out="$folder/native/$mode"
+            if [ -f "$out/receipt.txt" ]; then
+              cp "$out/receipt.txt" "build/receipts/$mode-display.txt"
+            fi
+            if [ -f "$out/boot.log" ]; then
+              grep -F 'METRO_TEXT_DRAW ' "$out/boot.log" > "build/receipts/$mode-guest-draws.log" || true
+              if [ -s "build/receipts/$mode-guest-draws.log" ]; then
+                printf 'Observed viewport dimensions for %s (frequency, width, height)\n' "$mode"
+                sed -En 's/.* viewport_w=([^ ]+) viewport_h=([^ ]+).*/\1 \2/p' "build/receipts/$mode-guest-draws.log" | sort | uniq -c
+              fi
+            fi
+          done
+          exit "$status"
+      - name: Upload 1080p guest-mode candidate frames
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: metro-1080p-guest-mode-candidates
+          path: |
+            build/fixed-imports/dash_17559/native/metro-capture-1080p/candidate-*.png
+            build/fixed-imports/dash_17559/native/metro-capture-1080p/receipt.txt
+          if-no-files-found: ignore
       - name: Compare original 720p glyph rendering using native triangle-list conversion
         if: always() && steps.preflight.outcome == 'success'
         env:
