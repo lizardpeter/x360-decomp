@@ -105,3 +105,34 @@ Integrated run 46553236382 booted and navigated the original dashboard with a sy
 Run 46558935981 recorded Win32 error `8` from enumerator allocation at `816DB8A8`. XAM returned that error without initializing the enumerator. The shared allocator calls the original kernel `ObCreateObject` and `ObInsertObject` before converting the NTSTATUS to a Win32 error. The profile-only probes at `816F0FBC` and `816F1008` report those status values for original application `FE` and message `23001`. This isolates the first observed failure before any profile scan. It does not identify the failing kernel operation yet.
 
 With the original executable-start handshake enabled, run 46563815173 returned zero from both object calls and from enumerator initialization. The original `XamProfileEnumerate` then returned `12` hexadecimal (no more files) with the synthetic package staged. The result now reaches the enumeration boundary, and the fixture still yields no selectable profile.
+
+
+### Hosted local profile service
+
+The loopback service maintains profiles and presence for the hosted runtime.
+A service profile has a generated local ID, a display name and a private key.
+These records live in SQLite and are separate from the guest's CON packages
+and Microsoft account identities. This first version runs independently
+while the original dashboard profile creation and sign-in paths are investigated.
+
+From the repository root, create the ignored `.local` directory if needed and
+run these commands.
+
+```text
+python -m runtime.local_services.metro_profiles --database .local/metro-local.sqlite create "Player One"
+python -m runtime.local_services.metro_profiles --database .local/metro-local.sqlite serve
+```
+
+The create command prints the profile and its private key once. Keep the key
+private. The database stores its digest. The server binds to 127.0.0.1:8765
+by default. Requests use an Authorization bearer header with the local key.
+
+- GET /v1/profile returns the profile associated with the key.
+- GET /v1/presence lists local profiles with a current heartbeat.
+- PUT /v1/presence accepts JSON with one status field. Use online or away
+  to refresh the 90-second heartbeat and offline to clear it immediately.
+
+The dashboard's existing sign-in and offline device endpoint retain their
+current behavior. A future XAM adapter will need to associate a successfully
+selected guest profile with an explicitly configured local service profile.
+The tests create their own service identities and database.
