@@ -486,6 +486,47 @@ jobs:
             build/receipts/metro-guide-launch.log
             build/receipts/metro-guide-launch-symbolized.txt
           if-no-files-found: ignore
+      - name: Create a profile through the original dashboard with empty storage
+        if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true
+        env:
+          METRO_CAPTURE_VARIANT: create-profile
+        run: |
+          if ! command -v tesseract >/dev/null; then
+            sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+          fi
+          folder="$PWD/build/fixed-imports/dash_17559"
+          out="$folder/native/metro-capture-create-profile"
+          status=0
+          timeout --kill-after=10s 180s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_metro_boot.sh "$folder/native" "$folder/inputs" || status=$?
+          if [ -f "$out/receipt.txt" ]; then
+            cp "$out/receipt.txt" build/receipts/profile-create-navigation.txt
+            cat "$out/receipt.txt"
+          fi
+          if [ -f "$out/boot.log" ]; then
+            grep -E 'METRO_PROFILE_TRACE|METRO_STFS|METRO_UI_OPEN|METRO_GUEST_PAD|exception:' "$out/boot.log" > build/receipts/profile-create-runtime.log || true
+            grep -E 'generated_createprofile|generated_vk|generated_deviceselector|XamShowCreateProfileUI|METRO_STFS|exception:' build/receipts/profile-create-runtime.log | tail -n 50 || true
+            python tools/symbolize_metro_crash.py "$out/boot.log" "$folder/native" "$SDK" > build/receipts/profile-create-symbolized.txt
+            cat build/receipts/profile-create-symbolized.txt
+          fi
+          if [ "$status" -eq 0 ]; then
+            user_root="$(cat "$out/profile-user-root.txt")"
+            X360_METRO_PROFILE_STORAGE_PREFLIGHT=2 "$folder/native/dash_17559" \
+              --title.game_root="$folder/inputs" --title.entry=dash.xex --app.user_root="$user_root" \
+              > build/receipts/profile-create-storage.log 2>&1 || status=$?
+            grep -E '^METRO_PROFILE_STORAGE |^METRO_PREFLIGHT (pass|fail) local_profile_storage' build/receipts/profile-create-storage.log || true
+          fi
+          exit "$status"
+      - name: Upload profile creation screen evidence
+        if: always() && inputs.profile_modules == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: metro-native-profile-create
+          path: |
+            build/fixed-imports/dash_17559/native/metro-capture-create-profile/profile-*.png
+            build/fixed-imports/dash_17559/native/metro-capture-create-profile/profile-*.txt
+            !build/fixed-imports/dash_17559/native/metro-capture-create-profile/profile-user-root.txt
+            build/fixed-imports/dash_17559/native/metro-capture-create-profile/receipt.txt
+          if-no-files-found: ignore
       - name: Compare opt-in Metro terminal glyph fit
         if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true
         env:

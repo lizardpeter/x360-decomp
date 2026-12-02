@@ -19,6 +19,7 @@ case "$variant" in
     mode_args=(--ui.video_mode_width=1920 --ui.video_mode_height=1080)
     ;;
   guide) out="$native/metro-capture-guide"; quad=false;;
+  create-profile) out="$native/metro-capture-create-profile"; quad=false;;
   text-fit) out="$native/metro-capture-text-fit"; quad=false;;
   *) echo "Unknown capture variant: $variant" >&2; exit 2;;
 esac
@@ -30,7 +31,7 @@ rm -f "$out"/candidate-*.png "$out"/input-*.png "$out/next.png" "$out/receipt.tx
 export X360_METRO_BOOT=1
 export X360_METRO_LOCAL_PROFILES=1
 export X360_METRO_TEXT_CLIP_TRACE=1
-if [[ "$variant" == audio || "$variant" == system ]]; then
+if [[ "$variant" == audio || "$variant" == system || "$variant" == create-profile ]]; then
   unset X360_METRO_INTRO
 fi
 if [[ "$variant" == audio ]]; then
@@ -46,6 +47,14 @@ chmod 700 "$XDG_RUNTIME_DIR"
 cd "$native"
 profile_args=()
 profile_fixture=empty
+mnk_passthrough=false
+if [[ "$variant" == create-profile ]]; then
+  export X360_METRO_PROFILE_PROBE=1
+  export X360_METRO_GUIDE_LAUNCH=1
+  unset X360_METRO_PROFILE_FIXTURE
+  mnk_passthrough=true
+  printf '%s\n' "$user_root" > "$out/profile-user-root.txt"
+fi
 if [ "${X360_METRO_PROFILE_PROBE:-0}" = 1 ]; then
   if [ -n "${X360_METRO_PROFILE_FIXTURE:-}" ]; then
     python "$script_dir/verify_metro_profile_storage.py" stage-live-fixture \
@@ -62,7 +71,7 @@ fi
   --ui.title="Metro 17559 Native Boot" --ui.fullscreen=false \
   --ui.window_width=1280 --ui.window_height=720 "${mode_args[@]}" \
   --gpu.resolution_scale_x=1 --gpu.resolution_scale_y=1 --gpu.xenos.async_shader_compilation=false \
-  --gpu.driver=vulkan --gpu.vulkan.sparse_shared_memory=false --hid.mnk_mode=true --hid.mnk_mouse=false --hid.mnk_passthrough=false --hid.guide_button=true --hid.keybind_guide=F9 --hid.keybind_dpad_up=W,Up,Shift+Up --hid.keybind_dpad_down=S,Down,Shift+Down --hid.keybind_dpad_left=A,Left,Shift+Left --hid.keybind_dpad_right=D,Right,Shift+Right --hid.keybind_a=Space,Return --hid.keybind_b=Escape,Backspace --hid.keybind_x=X --hid.keybind_y=Y --hid.keybind_left_shoulder=Q --hid.keybind_right_shoulder=E --hid.keybind_left_trigger=1 --hid.keybind_right_trigger=3 --hid.keybind_back=Tab --hid.keybind_start=F10 --hid.keybind_lstick_up=Shift+W --hid.keybind_lstick_down=Shift+S --hid.keybind_lstick_left=Shift+A --hid.keybind_lstick_right=Shift+D --hid.keybind_rstick_up=Ctrl+Up --hid.keybind_rstick_down=Ctrl+Down --hid.keybind_rstick_left=Ctrl+Left --hid.keybind_rstick_right=Ctrl+Right \
+  --gpu.driver=vulkan --gpu.vulkan.sparse_shared_memory=false --hid.mnk_mode=true --hid.mnk_mouse=false --hid.mnk_passthrough="$mnk_passthrough" --hid.guide_button=true --hid.keybind_guide=F9 --hid.keybind_dpad_up=W,Up,Shift+Up --hid.keybind_dpad_down=S,Down,Shift+Down --hid.keybind_dpad_left=A,Left,Shift+Left --hid.keybind_dpad_right=D,Right,Shift+Right --hid.keybind_a=Space,Return --hid.keybind_b=Escape,Backspace --hid.keybind_x=X --hid.keybind_y=Y --hid.keybind_left_shoulder=Q --hid.keybind_right_shoulder=E --hid.keybind_left_trigger=1 --hid.keybind_right_trigger=3 --hid.keybind_back=Tab --hid.keybind_start=F10 --hid.keybind_lstick_up=Shift+W --hid.keybind_lstick_down=Shift+S --hid.keybind_lstick_left=Shift+A --hid.keybind_lstick_right=Shift+D --hid.keybind_rstick_up=Ctrl+Up --hid.keybind_rstick_down=Ctrl+Down --hid.keybind_rstick_left=Ctrl+Left --hid.keybind_rstick_right=Ctrl+Right \
   "${profile_args[@]}" --log.level=info --log.flush_level=info > "$out/boot.log" 2>&1 &
 pid=$!
 held_key=""
@@ -199,6 +208,98 @@ pulse_key() {
   printf 'pulse_key=%s mask=%s press=%s release=%s\n' "$key" "$expected" "$pressed" "$released" >> "$out/receipt.txt"
   ((pressed && released))
 }
+if [[ "$variant" == create-profile ]]; then
+  profile_failed() {
+    printf 'profile_creation_result=%s\n' "$1" | tee -a "$out/receipt.txt" >&2
+    exit 1
+  }
+  profile_screen() {
+    local name="$1"
+    import -window "$win" "$out/$name.png" || return 1
+    convert "$out/$name.png" -crop 900x560+190+80 +repage -colorspace gray -resize 180% png:- |
+      tesseract stdin stdout -l eng --psm 11 2>/dev/null > "$out/$name.txt" || return 1
+    printf 'profile_creation_ocr frame=%s labels=%s\n' "$name" "$(paste -sd '|' "$out/$name.txt")"
+  }
+  wait_profile_trace() {
+    local trace="$1"
+    for _ in $(seq 1 30); do
+      if grep -Eq "$trace" "$out/boot.log"; then return 0; fi
+      kill -0 "$pid" 2>/dev/null || return 1
+      sleep 0.5
+    done
+    return 1
+  }
+
+  before="$(read_frame)"
+  pulse_key F9 0400 || profile_failed guide_input_failed
+  wait_frames "$before" 12 >/dev/null || profile_failed guide_frames_stalled
+  profile_screen profile-guide || profile_failed guide_capture_failed
+  guide_labels="$out/profile-guide.txt"
+  create_label='create[[:space:]]+((new|gamer)[[:space:]]+)?profile'
+  if ! grep -Eiq "$create_label" "$guide_labels"; then
+    grep -Eiq 'sign[[:space:]]+in' "$guide_labels" || profile_failed guide_profile_options_unrecognized
+    before="$(read_frame)"
+    pulse_key space 1000 || profile_failed profile_menu_input_failed
+    wait_frames "$before" 12 >/dev/null || profile_failed profile_menu_frames_stalled
+    profile_screen profile-selection || profile_failed profile_menu_capture_failed
+    guide_labels="$out/profile-selection.txt"
+    grep -Eiq "$create_label" "$guide_labels" || profile_failed create_profile_option_unrecognized
+  fi
+  # In the signed-out Guide, Create Profile follows Sign In.
+  if awk 'tolower($0) ~ /create[[:space:]]+((new|gamer)[[:space:]]+)?profile/ {exit}
+          tolower($0) ~ /^[[:space:]]*sign in/ {found=1} END {exit !found}' "$guide_labels"; then
+    before="$(read_frame)"
+    pulse_key s 0002 || profile_failed create_profile_focus_failed
+    wait_frames "$before" 5 >/dev/null || profile_failed create_profile_focus_frames_stalled
+  fi
+  before="$(read_frame)"
+  pulse_key space 1000 || profile_failed create_profile_input_failed
+  wait_frames "$before" 8 >/dev/null || profile_failed create_profile_frames_stalled
+  profile_screen profile-create || profile_failed create_profile_capture_failed
+  wait_profile_trace 'api=XamShowCreateProfileUI |module=generated_createprofile ' ||
+    profile_failed create_profile_entry_unobserved
+
+  if ! grep -q 'METRO_PROFILE_TRACE module=generated_vk ' "$out/boot.log"; then
+    if grep -Eiq 'hard[[:space:]]+(drive|disk)' "$out/profile-create.txt"; then
+      pulse_key space 1000 || profile_failed local_device_input_failed
+    fi
+    wait_profile_trace 'METRO_PROFILE_TRACE module=generated_vk ' ||
+      profile_failed keyboard_entry_unobserved
+  fi
+  before="$(read_frame)"
+  wait_frames "$before" 5 >/dev/null || profile_failed keyboard_frames_stalled
+  profile_screen profile-keyboard || profile_failed keyboard_capture_failed
+  grep -Eiq 'gamertag|profile name|done|backspace' "$out/profile-keyboard.txt" ||
+    profile_failed keyboard_unrecognized
+  xdotool type --clearmodifiers --delay 90 MetroProbe
+  before="$(read_frame)"
+  wait_frames "$before" 5 >/dev/null || profile_failed keyboard_text_frames_stalled
+  profile_screen profile-name || profile_failed keyboard_text_capture_failed
+  grep -Eiq 'metro[[:space:]]*probe' "$out/profile-name.txt" ||
+    profile_failed keyboard_text_unobserved
+  pulse_key F10 0010 || profile_failed keyboard_submit_input_failed
+  printf 'profile_creation_submit=true\n' >> "$out/receipt.txt"
+
+  before="$(read_frame)"
+  wait_frames "$before" 8 >/dev/null || profile_failed profile_submit_frames_stalled
+  profile_screen profile-submitted || profile_failed profile_submit_capture_failed
+  if grep -Eiq 'hard[[:space:]]+(drive|disk)' "$out/profile-submitted.txt"; then
+    pulse_key space 1000 || profile_failed local_device_input_failed
+  fi
+  for _ in $(seq 1 30); do
+    for package in "$user_root"/metro-17559/profile-storage/Content/*/FFFE07D1/00010000/*; do
+      if [[ -f "$package" && -s "$package" ]]; then
+        printf 'profile_creation_result=guest_package_written\n' >> "$out/receipt.txt"
+        exit 0
+      fi
+    done
+    kill -0 "$pid" 2>/dev/null || profile_failed host_exited_after_submit
+    sleep 0.5
+  done
+  profile_screen profile-no-package || true
+  profile_failed no_package_written
+fi
+
 if [[ "$variant" == system ]]; then
   capture_system_screen() {
     local name="$1"
