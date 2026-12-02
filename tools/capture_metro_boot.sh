@@ -7,14 +7,17 @@ script_dir="$(cd "$(dirname "$0")" && pwd)"
 native="$(realpath "$1")"
 root="$(realpath "$2")"
 variant="${METRO_CAPTURE_VARIANT:-baseline}"
-mode_width=1280
-mode_height=720
+mode_args=(--ui.video_mode_width=1280 --ui.video_mode_height=720)
 case "$variant" in
   baseline) out="$native/metro-capture"; quad=false;;
   quad) out="$native/metro-capture-quad"; quad=true;;
   audio) out="$native/metro-capture-audio"; quad=false;;
   system) out="$native/metro-capture-system"; quad=false;;
-  1080p) out="$native/metro-capture-1080p"; quad=false; mode_width=1920; mode_height=1080;;
+  1080p)
+    out="$native/metro-capture-1080p"
+    quad=false
+    mode_args=(--ui.video_mode_width=1920 --ui.video_mode_height=1080)
+    ;;
   guide) out="$native/metro-capture-guide"; quad=false;;
   text-fit) out="$native/metro-capture-text-fit"; quad=false;;
   *) echo "Unknown capture variant: $variant" >&2; exit 2;;
@@ -57,7 +60,7 @@ fi
 ./dash_17559 --title.game_root="$root" --title.entry=dash.xex --app.user_root="$user_root" \
   --gpu.vulkan.force_convert_quad_lists_to_triangle_lists="$quad" \
   --ui.title="Metro 17559 Native Boot" --ui.fullscreen=false \
-  --ui.window_width=1280 --ui.window_height=720 --ui.video_mode_width="$mode_width" --ui.video_mode_height="$mode_height" \
+  --ui.window_width=1280 --ui.window_height=720 "${mode_args[@]}" \
   --gpu.resolution_scale_x=1 --gpu.resolution_scale_y=1 --gpu.xenos.async_shader_compilation=false \
   --gpu.driver=vulkan --gpu.vulkan.sparse_shared_memory=false --hid.mnk_mode=true --hid.mnk_mouse=false --hid.mnk_passthrough=false --hid.guide_button=true --hid.keybind_guide=F9 --hid.keybind_dpad_up=W,Up,Shift+Up --hid.keybind_dpad_down=S,Down,Shift+Down --hid.keybind_dpad_left=A,Left,Shift+Left --hid.keybind_dpad_right=D,Right,Shift+Right --hid.keybind_a=Space,Return --hid.keybind_b=Escape,Backspace --hid.keybind_x=X --hid.keybind_y=Y --hid.keybind_left_shoulder=Q --hid.keybind_right_shoulder=E --hid.keybind_left_trigger=1 --hid.keybind_right_trigger=3 --hid.keybind_back=Tab --hid.keybind_start=F10 --hid.keybind_lstick_up=Shift+W --hid.keybind_lstick_down=Shift+S --hid.keybind_lstick_left=Shift+A --hid.keybind_lstick_right=Shift+D --hid.keybind_rstick_up=Ctrl+Up --hid.keybind_rstick_down=Ctrl+Down --hid.keybind_rstick_left=Ctrl+Left --hid.keybind_rstick_right=Ctrl+Right \
   "${profile_args[@]}" --log.level=info --log.flush_level=info > "$out/boot.log" 2>&1 &
@@ -112,7 +115,7 @@ done
 printf 'captured_samples=%s\n' "$samples" >> "$out/receipt.txt"
 # Fail the baseline if the known incomplete-pipeline draw path was observed.
 placeholder_frames="$(grep -c 'Skipping Vulkan frame presentation due to async placeholder draw' "$out/boot.log" || true)"
-printf 'guest_mode=%sx%s\nrender_scale=1x1\nasync_shader_compilation=false\nplaceholder_draw_frames=%s\n' "$mode_width" "$mode_height" "$placeholder_frames" >> "$out/receipt.txt"
+printf 'guest_mode=%sx%s\nrender_scale=1x1\nasync_shader_compilation=false\nplaceholder_draw_frames=%s\n' "${mode_args[0]#*=}" "${mode_args[1]#*=}" "$placeholder_frames" >> "$out/receipt.txt"
 if [ "$placeholder_frames" -ne 0 ]; then
   echo "The capture encountered asynchronous placeholder draws." >&2
   exit 1
