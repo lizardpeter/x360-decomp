@@ -2,6 +2,12 @@
 # Measure the actual native host audio output on a private PulseAudio sink.
 # Original audio samples stay in ignored build/ and are never uploaded.
 set -euo pipefail
+if [[ "$#" -lt 3 || "$#" -gt 4 ]]; then
+    echo "usage: $0 HOST_BUILD_DIR RUNTIME_ROOT OUTPUT_DIR [bootanim|dashboard]" >&2
+    exit 2
+fi
+mode="${4:-bootanim}"
+case "$mode" in bootanim|dashboard) ;; *) exit 2 ;; esac
 native="$(realpath "$1")"
 inputs="$(realpath "$2")"
 out="$(realpath -m "$3")"
@@ -24,6 +30,7 @@ cleanup() {
     fi
     kill "$pulse_pid" 2>/dev/null || true
     wait "$pulse_pid" 2>/dev/null || true
+    if [[ "$mode" == dashboard ]]; then rm -f "$out/output.f32le"; fi
 }
 trap cleanup EXIT
 for _ in $(seq 1 30); do
@@ -76,8 +83,14 @@ test ! -s "$out/before-inputs.txt"
 kill -0 "$recorder"
 export X360_BOOTANIM_AUDIO_DRIVER=pulseaudio
 set +e
-bash "$root/tools/capture_bootanim_live.sh" "$native" "$inputs" "$out/visual"
-boot_status=$?
+if [[ "$mode" == dashboard ]]; then
+    METRO_CAPTURE_VARIANT=audio X360_METRO_PROFILE_PROBE=0 \
+        timeout --kill-after=3s 70s bash "$root/tools/capture_metro_boot.sh" "$native" "$inputs"
+    boot_status=$?
+else
+    bash "$root/tools/capture_bootanim_live.sh" "$native" "$inputs" "$out/visual"
+    boot_status=$?
+fi
 set -e
 sleep 0.5
 kill -INT "$recorder" 2>/dev/null || true

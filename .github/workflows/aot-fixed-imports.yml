@@ -70,6 +70,8 @@ on:
       - 'tools/compare_metro_text_paths.py'
       - 'tests/test_compare_metro_text_paths.py'
       - 'tools/capture_metro_boot.sh'
+      - 'tools/capture_bootanim_audio.sh'
+      - 'tools/bootanim_pcm_evidence.py'
       - 'tools/symbolize_metro_crash.py'
       - 'tools/patch_metro_guest_pc.py'
       - 'tools/patch_metro_startup_status.py'
@@ -347,6 +349,25 @@ jobs:
           python tools/metro_720p_text_probe.py "$folder/native/metro-capture" --output build/receipts/metro-text-720p.json
           if [ -f "$log" ]; then
             grep -E 'METRO_TEXT_(CLIP|DRAW|PLANE) ' "$log" > build/receipts/metro-text-clip.log || true
+          fi
+          exit "$status"
+      - name: Measure original dashboard audio on a private host sink
+        if: always() && steps.preflight.outcome == 'success'
+        run: |
+          sudo apt-get install -y pulseaudio pulseaudio-utils
+          folder="$PWD/build/fixed-imports/dash_17559"
+          out="$PWD/build/metro-dashboard-audio"
+          status=0
+          timeout --kill-after=10s 95s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_bootanim_audio.sh "$folder/native" "$folder/inputs" "$out" dashboard || status=$?
+          for file in pcm-evidence.json pulse.log parec.log; do
+            if [ -f "$out/$file" ]; then cp "$out/$file" "build/receipts/dashboard-audio-$file"; fi
+          done
+          if [ -f "$folder/native/metro-capture-audio/receipt.txt" ]; then
+            cp "$folder/native/metro-capture-audio/receipt.txt" build/receipts/dashboard-audio-navigation.txt
+          fi
+          if [ -f "$folder/native/metro-capture-audio/boot.log" ]; then
+            grep -Ei 'METRO_AUDIO|XAudio|WASAPI|audio device|audio system|SDL.*audio' "$folder/native/metro-capture-audio/boot.log" > build/receipts/dashboard-audio-runtime.log || true
+            cat build/receipts/dashboard-audio-runtime.log
           fi
           exit "$status"
       - name: Compare original 720p glyph rendering using native triangle-list conversion

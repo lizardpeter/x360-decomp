@@ -10,6 +10,7 @@ variant="${METRO_CAPTURE_VARIANT:-baseline}"
 case "$variant" in
   baseline) out="$native/metro-capture"; quad=false;;
   quad) out="$native/metro-capture-quad"; quad=true;;
+  audio) out="$native/metro-capture-audio"; quad=false;;
   guide) out="$native/metro-capture-guide"; quad=false;;
   text-fit) out="$native/metro-capture-text-fit"; quad=false;;
   *) echo "Unknown capture variant: $variant" >&2; exit 2;;
@@ -22,7 +23,13 @@ rm -f "$out"/candidate-*.png "$out"/input-*.png "$out/next.png" "$out/receipt.tx
 export X360_METRO_BOOT=1
 export X360_METRO_LOCAL_PROFILES=1
 export X360_METRO_TEXT_CLIP_TRACE=1
-export SDL_AUDIODRIVER=dummy
+if [[ "$variant" == audio ]]; then
+  unset X360_METRO_INTRO
+  export SDL_AUDIO_DRIVER=pulseaudio
+  export SDL_AUDIODRIVER=pulseaudio
+else
+  export SDL_AUDIODRIVER=dummy
+fi
 export SDL_VIDEODRIVER=x11
 export XDG_RUNTIME_DIR="$out/xdg"
 mkdir -p "$XDG_RUNTIME_DIR"
@@ -184,6 +191,17 @@ pulse_key() {
   printf 'pulse_key=%s mask=%s press=%s release=%s\n' "$key" "$expected" "$pressed" "$released" >> "$out/receipt.txt"
   ((pressed && released))
 }
+if [[ "$variant" == audio ]]; then
+  for key in d a; do
+    before="$(read_frame)"
+    if [[ "$key" == d ]]; then expected=0008; else expected=0004; fi
+    pulse_key "$key" "$expected"
+    wait_frames "$before" 5 >/dev/null
+  done
+  printf 'dashboard_audio_navigation_completed=true\n' >> "$out/receipt.txt"
+  exit 0
+fi
+
 difference() {
   local count status=0
   local -a options=()
