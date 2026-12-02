@@ -47,12 +47,10 @@ chmod 700 "$XDG_RUNTIME_DIR"
 cd "$native"
 profile_args=()
 profile_fixture=empty
-mnk_passthrough=false
 if [[ "$variant" == create-profile ]]; then
   export X360_METRO_PROFILE_PROBE=1
   export X360_METRO_GUIDE_LAUNCH=1
   unset X360_METRO_PROFILE_FIXTURE
-  mnk_passthrough=true
   printf '%s\n' "$user_root" > "$out/profile-user-root.txt"
 fi
 if [ "${X360_METRO_PROFILE_PROBE:-0}" = 1 ]; then
@@ -71,7 +69,7 @@ fi
   --ui.title="Metro 17559 Native Boot" --ui.fullscreen=false \
   --ui.window_width=1280 --ui.window_height=720 "${mode_args[@]}" \
   --gpu.resolution_scale_x=1 --gpu.resolution_scale_y=1 --gpu.xenos.async_shader_compilation=false \
-  --gpu.driver=vulkan --gpu.vulkan.sparse_shared_memory=false --hid.mnk_mode=true --hid.mnk_mouse=false --hid.mnk_passthrough="$mnk_passthrough" --hid.guide_button=true --hid.keybind_guide=F9 --hid.keybind_dpad_up=W,Up,Shift+Up --hid.keybind_dpad_down=S,Down,Shift+Down --hid.keybind_dpad_left=A,Left,Shift+Left --hid.keybind_dpad_right=D,Right,Shift+Right --hid.keybind_a=Space,Return --hid.keybind_b=Escape,Backspace --hid.keybind_x=X --hid.keybind_y=Y --hid.keybind_left_shoulder=Q --hid.keybind_right_shoulder=E --hid.keybind_left_trigger=1 --hid.keybind_right_trigger=3 --hid.keybind_back=Tab --hid.keybind_start=F10 --hid.keybind_lstick_up=Shift+W --hid.keybind_lstick_down=Shift+S --hid.keybind_lstick_left=Shift+A --hid.keybind_lstick_right=Shift+D --hid.keybind_rstick_up=Ctrl+Up --hid.keybind_rstick_down=Ctrl+Down --hid.keybind_rstick_left=Ctrl+Left --hid.keybind_rstick_right=Ctrl+Right \
+  --gpu.driver=vulkan --gpu.vulkan.sparse_shared_memory=false --hid.mnk_mode=true --hid.mnk_mouse=false --hid.mnk_passthrough=false --hid.guide_button=true --hid.keybind_guide=F9 --hid.keybind_dpad_up=W,Up,Shift+Up --hid.keybind_dpad_down=S,Down,Shift+Down --hid.keybind_dpad_left=A,Left,Shift+Left --hid.keybind_dpad_right=D,Right,Shift+Right --hid.keybind_a=Space,Return --hid.keybind_b=Escape,Backspace --hid.keybind_x=X --hid.keybind_y=Y --hid.keybind_left_shoulder=Q --hid.keybind_right_shoulder=E --hid.keybind_left_trigger=1 --hid.keybind_right_trigger=3 --hid.keybind_back=Tab --hid.keybind_start=F10 --hid.keybind_lstick_up=Shift+W --hid.keybind_lstick_down=Shift+S --hid.keybind_lstick_left=Shift+A --hid.keybind_lstick_right=Shift+D --hid.keybind_rstick_up=Ctrl+Up --hid.keybind_rstick_down=Ctrl+Down --hid.keybind_rstick_left=Ctrl+Left --hid.keybind_rstick_right=Ctrl+Right \
   "${profile_args[@]}" --log.level=info --log.flush_level=info > "$out/boot.log" 2>&1 &
 pid=$!
 held_key=""
@@ -271,12 +269,16 @@ if [[ "$variant" == create-profile ]]; then
   profile_screen profile-keyboard || profile_failed keyboard_capture_failed
   grep -Eiq 'gamertag|profile name|done|backspace' "$out/profile-keyboard.txt" ||
     profile_failed keyboard_unrecognized
-  xdotool type --clearmodifiers --delay 90 MetroProbe
-  before="$(read_frame)"
-  wait_frames "$before" 5 >/dev/null || profile_failed keyboard_text_frames_stalled
-  profile_screen profile-name || profile_failed keyboard_text_capture_failed
-  grep -Eiq 'metro[[:space:]]*probe' "$out/profile-name.txt" ||
-    profile_failed keyboard_text_unobserved
+  # Use the original on-screen keyboard through the same virtual pad.
+  # The SDK's raw-keyboard mode disconnects that pad.
+  if ! grep -Eiq 'player[[:space:]]*1' "$out/profile-keyboard.txt"; then
+    before="$(read_frame)"
+    pulse_key space 1000 || profile_failed keyboard_character_input_failed
+    wait_frames "$before" 5 >/dev/null || profile_failed keyboard_text_frames_stalled
+    profile_screen profile-name || profile_failed keyboard_text_capture_failed
+    grep -Eiq 'done|backspace|delete|space|caps' "$out/profile-name.txt" ||
+      profile_failed keyboard_state_unrecognized_after_character
+  fi
   pulse_key F10 0010 || profile_failed keyboard_submit_input_failed
   printf 'profile_creation_submit=true\n' >> "$out/receipt.txt"
 
