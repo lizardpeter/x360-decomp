@@ -246,9 +246,16 @@ if [[ "$variant" == create-profile ]]; then
   # In the signed-out Guide, Create Profile follows Sign In.
   if awk 'tolower($0) ~ /create[[:space:]]+((new|gamer)[[:space:]]+)?profile/ {exit}
           tolower($0) ~ /^[[:space:]]*sign in/ {found=1} END {exit !found}' "$guide_labels"; then
-    before="$(read_frame)"
-    pulse_key s 0002 || profile_failed create_profile_focus_failed
-    wait_frames "$before" 5 >/dev/null || profile_failed create_profile_focus_frames_stalled
+    down_presses=1
+    # The signed-out Guide can start on Xbox Home before Sign In.
+    if grep -Eiq '^[[:space:]]*xbox[[:space:]]+home[[:space:]]*$' "$guide_labels"; then
+      down_presses=2
+    fi
+    for ((move=0; move<down_presses; move++)); do
+      before="$(read_frame)"
+      pulse_key s 0002 || profile_failed create_profile_focus_failed
+      wait_frames "$before" 5 >/dev/null || profile_failed create_profile_focus_frames_stalled
+    done
   fi
   before="$(read_frame)"
   pulse_key space 1000 || profile_failed create_profile_input_failed

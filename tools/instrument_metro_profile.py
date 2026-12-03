@@ -149,6 +149,28 @@ def insert(source,module,plan):
             p+'}\n'])
     return (STAMP+"\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"+"".join(out),hits) if hits else (source,hits)
 
+
+SERVICE_HELPER = '\n#include <charconv>\n#include <cstdio>\n#include <cstdlib>\n#include <cstring>\n#include <rex/kernel/guest_memory.h>\n#include <rex/kernel/object/kernel_thread.h>\n#include <rex/kernel/title_runtime.h>\n\nnamespace {\nvoid metro_report_local_service_profile(rex::u32 user, rex::u32 flags, rex::u32 output,\n                                        rex::u32 status) {\n    const char* configured=std::getenv("X360_METRO_SERVICE_GUEST_XUID");\n    // Only observe the unfiltered original port-zero sign-in request.\n    if (!configured || user!=0 || flags!=0 || std::strlen(configured)!=16) return;\n    rex::u64 expected=0;\n    const auto conversion=std::from_chars(configured,configured+16,expected,16);\n    if (conversion.ec!=std::errc{} || conversion.ptr!=configured+16 || !expected) return;\n\n    bool matched=false;\n    auto* thread=rex::kernel::KernelThread::GetCallingThread();\n    if (status==0 && thread && output && output<=0xfffffff0u) {\n        auto& memory=thread->GetRuntime().GetGuestMemory();\n        // Verified 17559 XamUserGetSigninInfo writes XUID at +0 and state at +12.\n        const auto xuid=memory.Load<rex::be_u64>(output);\n        const auto state=memory.Load<rex::be_u32>(output+12);\n        matched=xuid && state && static_cast<rex::u64>(*xuid)==expected &&\n                static_cast<rex::u32>(*state)==1;\n    }\n    std::fprintf(stderr,"METRO_LOCAL_SERVICE_PRESENCE=%s\\n",matched?"local":"offline");\n}\n} // namespace\n'
+
+def insert_service_observer(source):
+    if "DEFINE_REX_FUNC(sub_816DDB20)" not in source:
+        return source
+    if "METRO_LOCAL_SERVICE_PRESENCE=" in source:
+        raise ValueError("duplicate local presence observer")
+    entry = "// METRO_GUEST_PC 816DDB20\n"
+    finish = "// METRO_GUEST_PC 816DDD20\n"
+    if source.count(entry)!=1 or source.count(finish)!=1:
+        raise ValueError("original sign-in info observer markers differ")
+    source=source.replace(entry,entry+
+        "\tconst auto metro_service_user=ctx.r3.u32;\n"
+        "\tconst auto metro_service_flags=ctx.r4.u32;\n"
+        "\tconst auto metro_service_output=ctx.r5.u32;\n",1)
+    source=source.replace(finish,finish+
+        "\tmetro_report_local_service_profile(metro_service_user,metro_service_flags,\n"
+        "\t                                   metro_service_output,ctx.r27.u32);\n",1)
+    return SERVICE_HELPER+"\n"+source
+
+
 def instrument(folder):
     report={};pending={}
     for module,plan in points().items():
@@ -157,8 +179,13 @@ def instrument(folder):
         if not directory.is_dir():raise ValueError("missing native profile directory "+module)
         for path in sorted(directory.rglob("*.cpp")):
             if path.is_symlink():raise ValueError("generated symlink")
-            source,hits=insert(path.read_text(),module,plan)
-            if hits:pending[path]=source;total.update(hits)
+            original=path.read_text()
+            source,hits=insert(original,module,plan)
+            if module=="generated_xam":
+                source=insert_service_observer(source)
+            if source!=original:
+                pending[path]=source
+            total.update(hits)
         report[module]={"expected":len(plan),"covered":len(total),
                         "points":[{"pc":f"{a:08X}","api":n,"phase":p,"occurrences":total[a]}
                                   for a,(n,p) in sorted(plan.items())]}

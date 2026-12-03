@@ -1044,6 +1044,64 @@ def patch_symbolic_link_and_flush(source):
     std::lock_guard lock(file->file_lock);
     auto flushed = file->file->Flush();""")
 
+
+def patch_ob_translate(io, ob):
+    checked_lookup = r"""static X_STATUS LookupSymbolicLinkTarget(u32 attributes, std::string& path,
+                                         std::string& resolved) {
+  if (!attributes) return X_STATUS_INVALID_PARAMETER;
+  auto& guest=kernel::GetCurrent().GetGuestMemory();
+  const auto attrs=guest.Load<X_OBJECT_ATTRIBUTES>(attributes);
+  if (!attrs) return X_STATUS_ACCESS_VIOLATION;
+  if (const auto status=CheckedAnsiPath(attrs->name_ptr,path);
+      status!=X_STATUS_SUCCESS) return status;
+  if (!IsValidPath(path,PathUse::kExisting)) return X_STATUS_OBJECT_NAME_INVALID;
+  auto link=kernel::GetCurrentState().GetFileSystem()->FindLink(path);
+  if (!link) return X_STATUS_OBJECT_NAME_NOT_FOUND;
+  resolved=std::move(*link);
+  return X_STATUS_SUCCESS;
+}
+
+"""
+    start=io.index("u32 NtOpenSymbolicLinkObject_entry(")
+    lookup=io.index("  const auto attrs=guest.Load<X_OBJECT_ATTRIBUTES>(attributes);",start)
+    handle=io.index("  X_HANDLE handle = kXInvalidHandleValue;",lookup)
+    io=io[:start]+checked_lookup+io[start:lookup]+r"""  std::string target_path,link_path;
+  if (const auto status=LookupSymbolicLinkTarget(attributes,target_path,link_path);
+      status!=X_STATUS_SUCCESS) return status;
+
+"""+io[handle:]
+    io=replace(io,"static_cast<u32>(link_path->size())","static_cast<u32>(link_path.size())")
+    io=replace(io,"block}, target_path, *link_path)","block}, target_path, link_path)")
+
+    start=io.index("u32 NtQuerySymbolicLinkObject_entry(")
+    copy=io.index("  auto& guest=kernel::GetCurrent().GetGuestMemory();",start)
+    finish=io.index("u32 FscGetCacheElementCount_entry(",copy)
+    writer=io[copy:finish]
+    writer=replace(writer,"  const u32 address=target.GetGuestAddress();\n","")
+    writer=replace(writer,"symlink->target.size()","target.size()")
+    writer=replace(writer,"symlink->target.data()","target.data()")
+    io=io[:start]+"""static u32 CopySymbolicLinkTarget(u32 address, std::string_view target) {
+"""+writer+io[start:copy]+r"""  return CopySymbolicLinkTarget(target.GetGuestAddress(),symlink->target);
+}
+
+u32 ObTranslateSymbolicLink_entry(u32 attributes, u32 output) {
+  // The original XAM caller at 8167FD34 passes object attributes and a
+  // caller-owned ANSI_STRING, with no symbolic-link handle to close.
+  std::string path,target;
+  if (const auto status=LookupSymbolicLinkTarget(attributes,path,target);
+      status!=X_STATUS_SUCCESS) return status;
+  return CopySymbolicLinkTarget(output,target);
+}
+
+"""+io[finish:]
+    io=replace(io,
+        "REX_EXPORT(__imp__NtQuerySymbolicLinkObject, rex::kernel::xboxkrnl::NtQuerySymbolicLinkObject_entry)",
+        "REX_EXPORT(__imp__NtQuerySymbolicLinkObject, rex::kernel::xboxkrnl::NtQuerySymbolicLinkObject_entry)\n"
+        "REX_EXPORT(__imp__ObTranslateSymbolicLink, rex::kernel::xboxkrnl::ObTranslateSymbolicLink_entry)")
+    ob=replace(ob,"REX_EXPORT_STUB(__imp__ObTranslateSymbolicLink);\n","")
+    return io,ob
+
+
 def patch_storage_queries(source):
     for old,new in ((ATTR_QUERY_OLD,ATTR_QUERY_NEW),
                     (DIRECTORY_QUERY_OLD,DIRECTORY_QUERY_NEW),
@@ -1535,6 +1593,8 @@ def main():
     completion_impl=a.sdk/"src/kernel/object/io_completion_object.cpp"
     outputs[completion_header],outputs[completion_impl],outputs[io],outputs[file]=patch_completion_queue(
         completion_header.read_text(),completion_impl.read_text(),outputs[io],outputs[file])
+    ob=a.sdk/"src/kernel/xboxkrnl/xboxkrnl_ob.cpp"
+    outputs[io],outputs[ob]=patch_ob_translate(outputs[io],ob.read_text())
     patch_offline_endpoint_sources(a.sdk,outputs)
     for path,content in outputs.items():path.write_text(content)
     subprocess.run(["git","-C",str(a.sdk),"diff","--check"],check=True)

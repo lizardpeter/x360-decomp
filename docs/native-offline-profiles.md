@@ -136,3 +136,29 @@ The dashboard's existing sign-in and offline device endpoint retain their
 current behavior. A future XAM adapter will need to associate a successfully
 selected guest profile with an explicitly configured local service profile.
 The tests create their own service identities and database.
+
+
+### Original XAM presence bridge
+
+The local profile service can consume sign-in observations from the original
+17559 XAM. The observer checks the successful, unfiltered port-zero sign-in
+info result at its recovered offsets. It emits local presence only when
+the guest reports a local sign-in with the explicitly paired XUID. It
+does not log the XUID or the name, change the guest's return value, or grant
+a guest account Xbox Live capabilities.
+
+On an instance with a selectable local guest profile, run the service and
+use the bridge to start the package. Give the bridge the local service
+profile ID. It prompts privately for that profile's access key and the XUID
+reported by the original guest sign-in API.
+
+```text
+python -m runtime.local_services.metro_profile_bridge path/to/dash_17559.exe --profile LOCAL_SERVICE_PROFILE_ID
+```
+
+The bridge verifies the key's service profile before launching and clears
+presence on a reported sign-out or dashboard exit. A missing guest heartbeat
+expires at the service. The XUID used for pairing comes from the selected
+guest account, since a CON filename or header is insufficient to establish
+a guest sign-in. Native profile creation and interactive pairing remain
+separate test gates.

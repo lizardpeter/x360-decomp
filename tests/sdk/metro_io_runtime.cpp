@@ -666,6 +666,23 @@ REX_TEST_CASE("metro_io_runtime: mount alias queries validate counted destinatio
     REQUIRE(query()==0);
     CHECK(c.Load32(desc)==0x000f0040); // "\\Device\\Scratch" is 15 bytes.
     REQUIRE(c.Kernel("NtClose",{handle})==0);
+
+    auto translate=[&](u32 name,u32 target) {
+      return c.Kernel("ObTranslateSymbolicLink",{name,target});
+    };
+    c.Store32(desc,64);
+    REQUIRE(translate(attrs,desc)==X_STATUS_SUCCESS);
+    CHECK(c.Load32(desc)==0x000f0040);
+    CHECK(c.Load32(buffer)==0x5c446576);
+    c.Store32(desc,0x000f0040);
+    const u32 missing=c.AllocAttributes("missing:");
+    CHECK(translate(missing,desc)==X_STATUS_OBJECT_NAME_NOT_FOUND);
+    CHECK(c.Load32(desc)==0x000f0040);
+    CHECK(translate(0xfffffffc,desc)==X_STATUS_ACCESS_VIOLATION);
+    CHECK(translate(attrs,0xfffffffc)==X_STATUS_ACCESS_VIOLATION);
+    c.Store32(desc+4,desc);
+    CHECK(translate(attrs,desc)==X_STATUS_INVALID_PARAMETER);
+    CHECK(c.Load32(desc+4)==desc);
   });
 }
 
