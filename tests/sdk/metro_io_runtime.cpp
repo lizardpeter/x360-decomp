@@ -395,8 +395,16 @@ REX_TEST_CASE("metro_io_runtime: original STFS 88-byte ABI never fabricates succ
     CHECK(c.Kernel("StfsCreateDevice",{request,87})==X_STATUS_INVALID_PARAMETER);
     CHECK(c.Kernel("StfsCreateDevice",{request,89})==X_STATUS_INVALID_PARAMETER);
     CHECK(c.Kernel("StfsCreateDevice",{0xFFFFFFFCu,88})==X_STATUS_ACCESS_VIOLATION);
-    CHECK(c.Kernel("StfsCreateDevice",{request,88})==X_STATUS_NOT_SUPPORTED);
-    for (u32 off=0;off<88;off+=4) CHECK(c.Load32(request+off)==0xA5A50000u+off);
+    for (u32 selector : {0u, 4u, 5u, 255u}) {
+      const u32 original_word=(selector<<24)|0x00a50050u;
+      c.Store32(request+80,original_word);
+      CHECK(c.Kernel("StfsCreateDevice",{request,88})==
+            (selector<5 ? X_STATUS_INVALID_PARAMETER : X_STATUS_NOT_SUPPORTED));
+      CHECK(c.Load32(request+80)==original_word);
+      for (u32 off=0;off<88;off+=4)
+        if (off!=80) CHECK(c.Load32(request+off)==0xA5A50000u+off);
+    }
+    c.Store32(request+80,0xA5A50050u);
     for (u32 command=0;command<=5;++command) {
       CHECK(c.Kernel("StfsControlDevice",{0,command})==X_STATUS_INVALID_PARAMETER);
       CHECK(c.Kernel("StfsControlDevice",{request,command})==X_STATUS_NOT_SUPPORTED);

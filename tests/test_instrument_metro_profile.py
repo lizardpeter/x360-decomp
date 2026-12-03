@@ -14,8 +14,9 @@ class ProfileTrace(unittest.TestCase):
         self.assertEqual(sum(hits.values()),3)
         self.assertIn("api=XamProfileCreateEnumerator phase=entry",out)
         self.assertIn("api=StfsCreateDevice phase=return",out)
-        self.assertIn('ctx.r3.u32==0?"zero"',out)
-        for token in ("ctx.r4","GetGuestMemory","%08X","base +"):
+        self.assertIn("api=StfsCreateDevice phase=return count=%u result=0x%08X",out)
+        self.assertIn("static_cast<unsigned>(ctx.r3.u32)",out)
+        for token in ("ctx.r4","GetGuestMemory","base +"):
             self.assertNotIn(token,out)
         with self.assertRaises(ValueError):insert(out,"generated_xam",p)
 

@@ -721,8 +721,13 @@ STFS_NEW = r"""u32 StfsCreateDevice_entry(u32 request, u32 request_bytes) {
   // return success with untouched outputs or invent a host device pointer.
   if (!request || request_bytes != 88) return X_STATUS_INVALID_PARAMETER;
   auto& memory = kernel::GetCurrent().GetGuestMemory();
-  if (!memory.GetReadOnlySpan(request, request_bytes) ||
-      !memory.GetWritableSpan(request, request_bytes)) return X_STATUS_ACCESS_VIOLATION;
+  const auto input = memory.GetReadOnlySpan(request, request_bytes);
+  if (!input || !memory.GetWritableSpan(request, request_bytes))
+    return X_STATUS_ACCESS_VIOLATION;
+  // Retail 17559 (800B04EC) checks this selector before querying the
+  // volume for the backing file handle at +24.
+  if (static_cast<unsigned>((*input)[80]) < 5u)
+    return X_STATUS_INVALID_PARAMETER;
   return X_STATUS_NOT_SUPPORTED;
 }
 

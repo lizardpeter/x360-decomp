@@ -84,6 +84,7 @@ STORAGE_CALLS={
     0x8167EE34:"DrvSetContentStorageCallback",
 }
 STATUS={"StfsCreateDevice","StfsControlDevice","IoCreateDevice","DrvGetContentStorageNotification"}
+STFS_RESULTS={pc+4 for pc,name in STORAGE_CALLS.items() if name in ("StfsCreateDevice","StfsControlDevice")}
 SIGNIN_RETURN=0x816DD1E0
 ENUMERATION_RESULTS={
     0x816DB8A8:("XamProfileCreateEnumerator","allocate"),
@@ -127,7 +128,7 @@ def insert(source,module,plan):
         if a not in plan:continue
         name,phase=plan[a];hits[a]+=1
         p=m[1]
-        exact_status=module=="generated_xam" and a in ENUMERATION_RESULTS
+        exact_status=module=="generated_xam" and (a in ENUMERATION_RESULTS or a in STFS_RESULTS)
         # For return markers only classify the already-produced r3 status.
         # This does not access guest addresses, buffers or argument values.
         result='(ctx.r3.u32==0?"zero":(ctx.r3.u32&0x80000000u?"negative":"positive"))' if phase=="return" else '"observed"'
