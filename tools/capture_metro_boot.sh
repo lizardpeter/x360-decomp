@@ -276,21 +276,8 @@ if [[ "$variant" == create-profile ]]; then
   profile_screen profile-keyboard || profile_failed keyboard_capture_failed
   grep -Eiq 'gamertag|profile name|done|backspace' "$out/profile-keyboard.txt" ||
     profile_failed keyboard_unrecognized
-  # The keyboard starts on 1 with the default name selected. Move to the
-  # alphabet row before selecting q, w, e, and r with the virtual pad.
-  before="$(read_frame)"
-  pulse_key s 0002 || profile_failed keyboard_alphabet_row_input_failed
-  wait_frames "$before" 5 >/dev/null || profile_failed keyboard_alphabet_row_frames_stalled
-  for letter in q w e r; do
-    if [[ "$letter" != q ]]; then
-      before="$(read_frame)"
-      pulse_key d 0008 || profile_failed keyboard_next_key_input_failed
-      wait_frames "$before" 5 >/dev/null || profile_failed keyboard_next_key_frames_stalled
-    fi
-    before="$(read_frame)"
-    pulse_key space 1000 || profile_failed keyboard_character_input_failed
-    wait_frames "$before" 5 >/dev/null || profile_failed keyboard_text_frames_stalled
-  done
+  # Empty test storage opens the keyboard with the valid default Player1
+  # selected. Accept it as-is so cursor movement cannot overwrite the name.
   profile_screen profile-name || profile_failed keyboard_text_capture_failed
   pulse_key F10 0010 || profile_failed keyboard_submit_input_failed
   printf 'profile_creation_submit=true\n' >> "$out/receipt.txt"
