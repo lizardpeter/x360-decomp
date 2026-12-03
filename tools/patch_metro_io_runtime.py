@@ -1045,9 +1045,45 @@ def patch_symbolic_link_and_flush(source):
     auto flushed = file->file->Flush();""")
 
 
+def patch_link_translation(source):
+    anchor = """  return it->second;
+}
+
+Result<void> FileSystem::ConfigureStandardMounts("""
+    return replace(source, anchor, """  return it->second;
+}
+
+std::optional<std::string> FileSystem::TranslateLink(std::string_view path) const {
+  const auto canonical = string::utf8_canonicalize_guest_path(path);
+  std::lock_guard lock(mutex_);
+  const auto it = std::ranges::find_if(
+      links_, [&](const auto& entry) { return StartsWithComponents(canonical, entry.first); });
+  if (it == links_.end()) {
+    return std::nullopt;
+  }
+  return it->second + canonical.substr(it->first.size());
+}
+
+Result<void> FileSystem::ConfigureStandardMounts(""")
+
+
+def patch_link_translation_interface(source):
+    anchor = "  [[nodiscard]] virtual Result<VolumeStat> GetVolume(std::string_view path) = 0;"
+    return replace(source, anchor, anchor + """
+
+  /** Translates a matching link prefix while preserving the remaining guest path. */
+  [[nodiscard]] virtual std::optional<std::string> TranslateLink(std::string_view path) const = 0;""")
+
+
+def patch_link_translation_header(source):
+    anchor = "  [[nodiscard]] Result<VolumeStat> GetVolume(std::string_view path) override;"
+    return replace(source, anchor, anchor + """
+  [[nodiscard]] std::optional<std::string> TranslateLink(std::string_view path) const override;""")
+
+
 def patch_ob_translate(io, ob):
     checked_lookup = r"""static X_STATUS LookupSymbolicLinkTarget(u32 attributes, std::string& path,
-                                         std::string& resolved) {
+                                         std::string& resolved, bool translate_path = false) {
   if (!attributes) return X_STATUS_INVALID_PARAMETER;
   auto& guest=kernel::GetCurrent().GetGuestMemory();
   const auto attrs=guest.Load<X_OBJECT_ATTRIBUTES>(attributes);
@@ -1055,7 +1091,8 @@ def patch_ob_translate(io, ob):
   if (const auto status=CheckedAnsiPath(attrs->name_ptr,path);
       status!=X_STATUS_SUCCESS) return status;
   if (!IsValidPath(path,PathUse::kExisting)) return X_STATUS_OBJECT_NAME_INVALID;
-  auto link=kernel::GetCurrentState().GetFileSystem()->FindLink(path);
+  auto& fs=*kernel::GetCurrentState().GetFileSystem();
+  auto link=translate_path ? fs.TranslateLink(path) : fs.FindLink(path);
   if (!link) return X_STATUS_OBJECT_NAME_NOT_FOUND;
   resolved=std::move(*link);
   return X_STATUS_SUCCESS;
@@ -1090,7 +1127,7 @@ u32 ObTranslateSymbolicLink_entry(u32 attributes, u32 output) {
   // The original XAM caller at 8167FD34 passes object attributes and a
   // caller-owned ANSI_STRING, with no symbolic-link handle to close.
   std::string path,target;
-  if (const auto status=LookupSymbolicLinkTarget(attributes,path,target);
+  if (const auto status=LookupSymbolicLinkTarget(attributes,path,target,true);
       status!=X_STATUS_SUCCESS) return status;
   return CopySymbolicLinkTarget(output,target);
 }
@@ -1597,6 +1634,10 @@ def main():
         completion_header.read_text(),completion_impl.read_text(),outputs[io],outputs[file])
     ob=a.sdk/"src/kernel/xboxkrnl/xboxkrnl_ob.cpp"
     outputs[io],outputs[ob]=patch_ob_translate(outputs[io],ob.read_text())
+    outputs[filesystem]=patch_link_translation(outputs[filesystem])
+    outputs[filesystem_header]=patch_link_translation_header(outputs[filesystem_header])
+    filesystem_interface=a.sdk/"include/rex/filesystem/file_system.h"
+    outputs[filesystem_interface]=patch_link_translation_interface(filesystem_interface.read_text())
     patch_offline_endpoint_sources(a.sdk,outputs)
     for path,content in outputs.items():path.write_text(content)
     subprocess.run(["git","-C",str(a.sdk),"diff","--check"],check=True)

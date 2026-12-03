@@ -674,6 +674,22 @@ REX_TEST_CASE("metro_io_runtime: mount alias queries validate counted destinatio
     REQUIRE(translate(attrs,desc)==X_STATUS_SUCCESS);
     CHECK(c.Load32(desc)==0x000f0040);
     CHECK(c.Load32(buffer)==0x5c446576);
+
+    // Original XAM translates the whole package path, then creates that file.
+    c.Store32(desc,64);
+    const u32 package=c.AllocAttributes("scratch:\\profile.bin");
+    REQUIRE(translate(package,desc)==X_STATUS_SUCCESS);
+    CHECK(c.Load32(desc)==0x001b0040);
+    const u32 translated=c.AllocAttributes("unused:");
+    c.Store32(translated+4,desc);
+    const u32 status=c.Alloc(8);
+    REQUIRE(c.Kernel("NtCreateFile",{out,kReadWriteAccess,translated,
+                                     status,0,0x80,1,2,0x60})==X_STATUS_SUCCESS);
+    REQUIRE(c.Kernel("NtClose",{c.Load32(out)})==X_STATUS_SUCCESS);
+    REQUIRE(c.Kernel("NtOpenFile",{out,kReadWriteAccess,package,status,1,0x60})==
+            X_STATUS_SUCCESS);
+    REQUIRE(c.Kernel("NtClose",{c.Load32(out)})==X_STATUS_SUCCESS);
+
     c.Store32(desc,0x000f0040);
     const u32 missing=c.AllocAttributes("missing:");
     CHECK(translate(missing,desc)==X_STATUS_OBJECT_NAME_NOT_FOUND);
