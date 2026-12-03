@@ -14,7 +14,7 @@ from patch_metro_device_control import NEW as ATA_BRANCH, OLD as UNKNOWN_BRANCH
 from patch_metro_public_verification import corrected as patch_public_verification, native_test as public_verification_test, corrected_signature_verifier, signature_native_tests
 
 def replace(source, old, new):
-    if source.count(old)!=1 or new in source:
+    if source.count(old)!=1 or (new and new in source):
         raise ValueError("unexpected I/O patch anchor: "+old[:80])
     return source.replace(old,new,1)
 
@@ -1078,8 +1078,10 @@ def patch_ob_translate(io, ob):
     finish=io.index("u32 FscGetCacheElementCount_entry(",copy)
     writer=io[copy:finish]
     writer=replace(writer,"  const u32 address=target.GetGuestAddress();\n","")
-    writer=replace(writer,"symlink->target.size()","target.size()")
-    writer=replace(writer,"symlink->target.data()","target.data()")
+    writer=replace(writer,"                               symlink->target.size());",
+                   "                               target.size());")
+    writer=replace(writer,"std::memcpy(bytes->data(),symlink->target.data(),length);",
+                   "std::memcpy(bytes->data(),target.data(),length);")
     io=io[:start]+"""static u32 CopySymbolicLinkTarget(u32 address, std::string_view target) {
 """+writer+io[start:copy]+r"""  return CopySymbolicLinkTarget(target.GetGuestAddress(),symlink->target);
 }
