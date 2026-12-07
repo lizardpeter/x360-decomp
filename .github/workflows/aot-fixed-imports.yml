@@ -93,7 +93,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lizardpeter/rexglue-sdk
-          ref: 1d00893f8d9d1d4a27c5a626cdcdcab2c9e8ed21
+          ref: e39e412022ca4e2a8a801d729b4d867b6fcb1c66
           path: build/sdk-source
           submodules: recursive
           fetch-depth: 0
@@ -144,7 +144,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/sdk-source/out/install/linux-amd64
-          key: rexglue-linux-amd64-debug-release-1d00893f8d9d
+          key: rexglue-linux-amd64-debug-release-e39e412022ca
       - name: Build corrected SDK
         if: steps.sdk_cache.outputs.cache-hit != 'true'
         working-directory: build/sdk-source
@@ -437,7 +437,7 @@ jobs:
             cat "$out/receipt.txt"
           fi
           if [ -f "$out/boot.log" ]; then
-            grep -E 'METRO_PROFILE_TRACE|METRO_STFS|METRO_UI_OPEN|METRO_GUEST_PAD|exception:' "$out/boot.log" > build/receipts/profile-create-runtime.log || true
+            grep -E 'METRO_PROFILE_TRACE|METRO_STFS|METRO_UI_OPEN|METRO_GUEST_PAD|NtCreateFile failed|exception:' "$out/boot.log" > build/receipts/profile-create-runtime.log || true
             grep -E 'generated_createprofile|generated_vk|generated_deviceselector|XamShowCreateProfileUI|XuiSetMessageFilter|XMsgCompleteIORequest|XamAppUnloadSelf|XamProfileCreate|XamShowKeyboardUI|METRO_STFS|exception:' build/receipts/profile-create-runtime.log | grep -v '_ControlNavigateFilter phase=entry' | grep -v 'api=XMsgCompleteIORequest' | tail -n 120 || true
             python tools/symbolize_metro_crash.py "$out/boot.log" "$folder/native" "$SDK" > build/receipts/profile-create-symbolized.txt
             cat build/receipts/profile-create-symbolized.txt
