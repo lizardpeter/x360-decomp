@@ -1,0 +1,178 @@
+va	size	name
+98004000	152	??0CIme@@QAA@XZ
+98004098	312	?Init@CIme@@QAAJKKKH@Z
+980041D0	228	?GetKeyboardPage@CIme@@QAAHXZ
+980042B8	72	?SetTextLimit@CIme@@QAAJK@Z
+98004308	124	?GetDicType@CIme@@QAAKXZ
+98004388	128	?SendKeydown@CIme@@QAAJ_WKK@Z
+98004408	96	?GetStringCount@CIme@@IAAJXZ
+98004468	508	?UpdateStrings@CIme@@IAAJH@Z
+98004668	84	?SelectCandidate@CIme@@QAAXI@Z
+980046C0	60	??1CIme@@QAA@XZ
+98004700	432	?GetString@CIme@@QAAHPA_WIPAI11PAHH@Z
+980048B0	56	
+980048E8	68	
+98004930	88	?NavigateBack@CXuiScene@@QAAJE@Z
+98004998	104	?SetLegend@CHUDSceneImpl@@AAAJPB_W0@Z
+98004A00	80	?_ObjectProc@CXuiElementImplBase@@KAJPAU_XUIOBJ@@PAUXUIMessage@@PAX@Z
+98004A50	136	?ObjectProc@CHUDSceneImpl@@MAAJPAUXUIMessage@@@Z
+98004BB8	296	?OnInit@CKeyboardScene@@IAAJPAUXUIMessageInit@@AAH@Z
+98005368	108	?_StopMultiClick@CKeyboardControlScene@@IAAXXZ
+98005400	56	
+98005438	92	
+98005498	72	
+980054E0	56	
+98005518	80	
+98005568	56	
+980055A0	80	
+980055F0	56	
+98005628	80	
+98005678	80	
+980056C8	72	
+98005710	80	
+98005760	64	
+980057A0	84	
+980057F8	80	
+98005848	80	
+98005898	56	
+980058D0	80	
+98005920	64	
+98005960	64	
+980059A0	108	
+98005A10	68	
+98005A58	68	
+98005AA0	68	
+98005AE8	100	
+98005B50	80	
+98005BA0	68	
+98005BE8	84	
+98005C40	84	
+98005C98	68	
+98005CE0	68	
+98005D28	100	
+98005D98	72	
+98005DE0	72	
+98005E28	68	
+98005E70	80	
+98005EC0	72	
+98005F08	96	
+98005F68	80	
+98005FB8	88	?Load@CXuiStringTable@@QAAJPB_W@Z
+98006070	112	?StringVPrintfWorkerW@@YAJPA_WIPB_WPAD@Z
+980060E0	104	?_SetJpnPhoneTypeUsageText@CKeyboardControlScene@@IAAXH@Z
+98006148	96	?_SetJpnPhoneTypeHiraganaKatakanaKeyProperty@CKeyboardControlScene@@IAAXH@Z
+980061A8	124	?_MapCaret@CKeyboardControlScene@@IAAJXZ
+98006330	156	?_StoreUserFocus@CKeyboardControlScene@@IAAXXZ
+980063D0	104	??_GCLargeButtonNavHelper@@QAAPAXI@Z
+98006458	292	?_SetFormattedText@CKeyboardControlScene@@IAAXPB_W@Z
+98006580	272	?SetCurrentText@CKeyboardControlScene@@QAAJPB_WH@Z
+98006690	252	?OnDestroy@CKeyboardControlScene@@IAAJXZ
+98006790	364	?_SlowFlickHandler@CKeyboardControlScene@@QAAHPAUXUIMessageControlNavigate@@@Z
+98006900	152	?_UpdateHighlightedText@CKeyboardControlScene@@IAAXH@Z
+98006998	192	?GetChildById@CKeyboardControlScene@@IAAJPB_WPAPAU_XUIOBJ@@@Z
+98006A58	180	?_CaptureBranding@CKeyboardControlScene@@IAAXXZ
+98006B10	100	?OnTimelineEnd@CKeyboardControlScene@@IAAJPAU_XUIOBJ@@AAH@Z
+98006B78	108	?_SendKeydown@CKeyboardControlScene@@IAAXKK@Z
+98006BE8	280	?_SendKeyup@CKeyboardControlScene@@IAAXKK@Z
+98006D00	296	?_UpdateLrcText@CKeyboardControlScene@@IAAXXZ
+98006E28	304	?_UniToUpper@CKeyboardControlScene@@IAAXPB_WPA_W@Z
+98006F58	164	?_ChangeCaretVisual@CKeyboardControlScene@@IAAXH@Z
+980070D8	264	?_GetKeyDisplayValue@CKeyboardControlScene@@IAAPB_WIPA_W@Z
+980071E0	240	?_AdjustBSAndSpaceKeys@CKeyboardControlScene@@IAAXH@Z
+980072D0	564	?KeyboardControlGetNavigation@CKeyboardControlScene@@QAAPAU_XUIOBJ@@PAU2@W4XUI_CONTROL_NAVIGATE@@HH@Z
+98007508	76	?_CloseFlickKeys@CKeyboardControlScene@@IAAXXZ
+98007558	328	?_SetFlickeys@CKeyboardControlScene@@IAAHHHPAU_XUIOBJ@@@Z
+980076A0	184	?_StartFlickAnimation@CKeyboardControlScene@@IAAXW4eFLICK_TIMELINE@1@@Z
+98007788	408	?OnGetSourceText@CCandidateList@@IAAJPAUXUIMessageSourceText@@AAH@Z
+98007920	488	?OnKeydown@CCandidateList@@IAAJPAUXUIMessageInput@@AAH@Z
+98007B08	176	?OnControlNavigate@CCandidateList@@IAAJPAUXUIMessageControlNavigate@@AAH@Z
+98007BB8	240	?OnNotify@CCandidateList@@IAAJPAUXUINotify@@AAH@Z
+98007CA8	188	?_IsLargeButton@CLargeButtonNavHelper@@AAAHPAU_XUIOBJ@@PAW4XUI_CONTROL_NAVIGATE@@@Z
+98007D68	216	?_ControlNavigateFilter@CLargeButtonNavHelper@@AAAJPAU_XUIOBJ@@PAUXUIMessage@@@Z
+98007E58	96	
+98007EB8	100	?StringCchPrintfW@@YAJPA_WIPB_WZZ
+98007F70	448	?MapChildControls@CKeyboardControlScene@@IAAJXZ
+98008130	196	?MapImeControls@CKeyboardControlScene@@IAAJXZ
+980081F8	340	?MapPhoneKeyControls@CKeyboardControlScene@@IAAJXZ
+98008350	376	??0CKeyboardControlScene@@QAA@XZ
+980084D0	536	??1CKeyboardControlScene@@QAA@XZ
+980086E8	192	?_MapKeys@CKeyboardControlScene@@IAAJXZ
+980087A8	536	?_InitKeys@CKeyboardControlScene@@IAAXXZ
+980089C0	272	?OnKeyup@CKeyboardControlScene@@IAAJPAUXUIMessageInput@@AAH@Z
+98008B98	92	?OnParentChanged@CKeyboardControlScene@@IAAJPAUXUIMessageParentChanged@@AAH@Z
+98008BF8	436	?_InitLrcChars@CKeyboardControlScene@@IAAJXZ
+98008DB0	272	?_ValidateChar@CKeyboardControlScene@@IAAH_W@Z
+98008ED0	248	?_ApplyTextChange@CKeyboardControlScene@@IAAXXZ
+98008FC8	256	?_HandleTextChanged@CKeyboardControlScene@@IAAX_WHK@Z
+980090C8	252	?_SetJpnPhoneTypeEmoticonKeyProperty@CKeyboardControlScene@@IAAXH@Z
+980091C8	92	?_ChangeKoreanKeyboardPage@CKeyboardControlScene@@IAAXK@Z
+98009228	320	?_ChangeTChineseKeyboardPage@CKeyboardControlScene@@IAAXK@Z
+98009368	112	?_IsFocusOnList@CKeyboardControlScene@@IAAHPAH@Z
+980093D8	172	?Init@CLargeButtonNavHelper@@QAAXPAU_XUIOBJ@@000PB_WK@Z
+98009488	372	?SetObjDest@CLargeButtonNavHelper@@QAAXPAUXUIMessageControlNavigate@@PAVCKeyboardControlScene@@@Z
+98009600	4220	?OnInit@CKeyboardControlScene@@IAAJPAUXUIMessageInit@@AAH@Z
+9800A680	792	?OnControlNavigate@CKeyboardControlScene@@IAAJPAUXUIMessageControlNavigate@@AAH@Z
+9800A998	200	?_SendChar@CKeyboardControlScene@@IAAX_W@Z
+9800AA60	740	?_ChangeJapaneseKeyboardPage@CKeyboardControlScene@@IAAXK@Z
+9800AD48	2732	?_UpdateImeUI@CKeyboardControlScene@@IAAXXZ
+9800B7F8	164	?_ChangeKeyboardPage@CKeyboardControlScene@@IAAXK@Z
+9800B8A0	1536	?_DispatchInput@CKeyboardControlScene@@IAAXI_WK@Z
+9800BEA0	1944	?_SyncImeKeyboard@CKeyboardControlScene@@IAAXXZ
+9800C638	576	?_MultiClickHandler@CKeyboardControlScene@@IAAHPAU_XUIOBJ@@@Z
+9800C878	408	?_FlickKeyHandler@CKeyboardControlScene@@IAAHPAU_XUIOBJ@@H@Z
+9800CA10	384	?OnNotifyPress@CKeyboardControlScene@@IAAJPAU_XUIOBJ@@AAH@Z
+9800CB90	1612	?OnNotifyPressing@CKeyboardControlScene@@IAAJPAU_XUIOBJ@@PAUXUINotifyPressing@@AAH@Z
+9800D1E0	3320	?OnKeydown@CKeyboardControlScene@@IAAJPAUXUIMessageInput@@AAH@Z
+9800DED8	480	?OnTimer@CKeyboardControlScene@@IAAJPAUXUIMessageTimer@@AAH@Z
+9800E0C0	476	?DispatchMessageMap@CKeyboardControlScene@@MAAJPAUXUIMessage@@@Z
+9800E2B0	100	?EtxLog_VK_JpnSession@@YAJPAU_ETX_PRODUCER@@IPB_W@Z
+9800E370	88	?VK_GetUserCancelled@@YAHPAU_XUIOBJ@@@Z
+9800E3C8	320	?MessageProc@@YAJKII@Z
+9800E508	88	DllMain
+9800E560	84	?CreateKeyboardScene@@YAJKPAU_XVIRTUALKBDUI_PARAMS@@PAPAU_XUIOBJ@@@Z
+9800E5D0	76	?VK_UnInit@@YAXXZ
+9800E620	64	?DestroyInstance@CKeyboardControlScene@@SAJPAX@Z
+9800E6D8	252	?DispatchMessageMap@CVKXuiButton@@MAAJPAUXUIMessage@@@Z
+9800E7D8	64	?DestroyInstance@CKeyboardScene@@SAJPAX@Z
+9800E818	124	?CreateInstance@CKeyboardControlScene@@SAJPAU_XUIOBJ@@PAPAX@Z
+9800E898	64	?DestroyInstance@CVKXuiButton@@SAJPAX@Z
+9800E970	124	?CreateInstance@CKeyboardScene@@SAJPAU_XUIOBJ@@PAPAX@Z
+9800E9F0	148	?_RegisterInternal@CKeyboardControlScene@@SAJH@Z
+9800EA88	112	?CreateInstance@CVKXuiButton@@SAJPAU_XUIOBJ@@PAPAX@Z
+9800EAF8	52	?DestroyInstance@CCandidateList@@SAJPAX@Z
+9800EB30	148	?_RegisterInternal@CKeyboardScene@@SAJH@Z
+9800EBC8	148	?_RegisterInternal@CVKXuiButton@@SAJH@Z
+9800EC60	140	?CreateInstance@CCandidateList@@SAJPAU_XUIOBJ@@PAPAX@Z
+9800ECF0	148	?_RegisterInternal@CCandidateList@@SAJH@Z
+9800ED88	96	?GetBasePath@CVKApp@@SAPB_WXZ
+9800EE00	116	?OnSysLoad@CVKApp@@EAAJKPAXPAK@Z
+9800EE78	144	?OnSysUnload@CVKApp@@EAAJXZ
+9800EF08	52	?OnSysPersist@CVKApp@@EAAJPAX@Z
+9800EF40	120	?OnSysUpdateFrame@CVKApp@@EAAJXZ
+9800EFB8	68	?SignOutAll@CVKApp@@AAAXXZ
+9800F000	76	
+9800F050	88	
+9800F0B8	244	?InitCommon@CXuiModule@@IAAJPAUXUIInitParams@@@Z
+9800F1B0	148	?Uninit@CXuiModule@@UAAXXZ
+9800F248	120	?RunFrame@CXuiModule@@UAAXXZ
+9800F2C0	64	?RunFrame@CXuiModule@@UAAXM@Z
+9800F300	68	?ProcessInput@CXuiModule@@UAAJXZ
+9800F348	184	?Render@CXuiModule@@UAAJXZ
+9800F400	180	?CreateMainCanvas@CXuiModule@@MAAJXZ
+9800F4D0	68	??_GCSystemApp@@UAAPAXI@Z
+9800F518	104	??1CVKApp@@EAA@XZ
+9800F588	184	?OnSysUIInit@CVKApp@@EAAJPAU_XUIDC@@PAUSYSUIINIT@@@Z
+9800F640	80	?UnregisterXuiClasses@CVKApp@@EAAJXZ
+9800F690	108	??0CXuiModule@@QAA@XZ
+9800F700	68	??_GCXuiMultiApp@@UAAPAXI@Z
+9800F748	136	??0CVKApp@@AAA@K@Z
+9800F7D0	76	??_GCVKApp@@EAAPAXI@Z
+9800F820	64	?VK_Init@@YAJXZ
+9800F960	252	xaminit
+9800FA60	204	xamexit
+9800FB30	116	_CRT_INIT
+9800FBA8	220	_DllMainCRTStartup
+9800FC90	80	__savegprlr_14
+9800FCE0	84	__restgprlr
+9800FDC8	56	_purecall
+9800FEA8	64	??2@YAPAXI@Z

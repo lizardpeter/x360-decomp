@@ -75,6 +75,229 @@ key = "x360/Xbox360-Metro-V2-17559/J-Runner-with-Extras/xeBuild/common/ce_1888.b
 bytes = 352362
 sha256 = "d3afd03378f4ce503690a8f228c1f02614a080eaadaae33ddf515ffdda8620db"
 
+# Xbox 360 SDK reference builds: module + stripped PDB (public names only), 7z.
+# Used only to name retail functions by matching; never executed or redistributed.
+[[source]]
+id = "ref_connectx_20130906"
+key = "x360/x360_kern/[X360] connectx.dll [2013-09-06] (PDB).7z"
+bytes = 99882
+sha256 = "f1e6373c491ddeb5f6d2e596ef74f6a004fdc49cd1c0260eb9b7c458ca033714"
+
+[[source]]
+id = "ref_connectx_20150422"
+key = "x360/x360_kern/[X360] connectx.dll [2015-04-22] (PDB).7z"
+bytes = 99413
+sha256 = "69e2d936f9618e236e88993b7fae08e6aca0d64f46a8e2d21e619bd39674487d"
+
+[[source]]
+id = "ref_hud_20150422"
+key = "x360/x360_kern/[X360] hud.dll [2015-04-22] (PDB).7z"
+bytes = 91371
+sha256 = "046c74a19064d2609f01eae5230984a39cd73903ca844ec0335852605cc94540"
+
+[[source]]
+id = "ref_signin_20130906"
+key = "x360/x360_kern/[X360] signin.dll [2013-09-06] (PDB).7z"
+bytes = 95542
+sha256 = "7a568047dcd4b3904a7a016e32c95a5c78db1430b7d4a5ee2e45bd4f73670c3b"
+
+[[source]]
+id = "ref_signin_20150422"
+key = "x360/x360_kern/[X360] signin.dll [2015-04-22] (PDB).7z"
+bytes = 99737
+sha256 = "c34f1666fa57b9fef51e9c7d0117398c1d11c1ad2b2754c5b5ad2899c1d8fd00"
+
+[[source]]
+id = "ref_vk_20130906"
+key = "x360/x360_kern/[X360] vk.dll [2013-09-06] (PDB).7z"
+bytes = 47477
+sha256 = "31cd6154e99576533630adaf0b2fdf18368df941f491c37f8d664929be1e5faf"
+
+[[source]]
+id = "ref_xamd_20130906"
+key = "x360/x360_kern/[X360] xamd.dll [2013-09-06] (PDB).7z"
+bytes = 3527808
+sha256 = "ac89af043fbbcbe406aa1848538b9e44de49e38b37a830e88fc5e8283c097c48"
+
+[[source]]
+id = "ref_xamd_20150422"
+key = "x360/x360_kern/[X360] xamd.dll [2015-04-22] (PDB).7z"
+bytes = 3543389
+sha256 = "f0fcc769b519cd7045cc4d07b2ea3af61ef5eccf8bd0e0a34386fc59e1096001"
+
+[[source]]
+id = "ref_xbdm_20130906"
+key = "x360/x360_kern/[X360] xbdm.dll [2013-09-06] (PDB).7z"
+bytes = 355202
+sha256 = "6216f3aef2ec7b0f248aa6656a057256656d7fe715978032235ab92389669002"
+
+[[source]]
+id = "ref_xbdm_20150422"
+key = "x360/x360_kern/[X360] xbdm.dll [2015-04-22] (PDB).7z"
+bytes = 351564
+sha256 = "239f676e54743c43b212a0d15c6012100c8edf9900c4bdc3699431695f121252"
+
+[[source]]
+id = "ref_xboxkrnlc_20130906"
+key = "x360/x360_kern/[X360] xboxkrnlc.exe [2013-09-06] (PDB).7z"
+bytes = 797756
+sha256 = "98b384717692dfbb3d41edc5e2538c003eca547e69c76a8404e4f48a66c8dc15"
+
+[[source]]
+id = "ref_xboxkrnlc_20150422"
+key = "x360/x360_kern/[X360] xboxkrnlc.exe [2015-04-22] (PDB).7z"
+bytes = 796203
+sha256 = "e508dec26aea8870563965c69702d9cd1cf1522407c50e0965736819533aaeec"
+
+[[source]]
+id = "ref_xboxkrnlct_20130906"
+key = "x360/x360_kern/[X360] xboxkrnlct.exe [2013-09-06] (PDB).7z"
+bytes = 775444
+sha256 = "27792a37ba3ae548ba8c2999a03fec6ed8c9fac1b1810f6b4d35f6e1d21565aa"
+
+[[source]]
+id = "ref_xboxkrnlct_20150422"
+key = "x360/x360_kern/[X360] xboxkrnlct.exe [2015-04-22] (PDB).7z"
+bytes = 774520
+sha256 = "cdc8e65a45cb88e4105a52ee6850661e60baf869c43da8063a0373135e94645e"
+
+[[source]]
+id = "ref_xboxkrnld_20130906"
+key = "x360/x360_kern/[X360] xboxkrnld.exe [2013-09-06] (PDB).7z"
+bytes = 828297
+sha256 = "3761cd821383273dc267e8f051affe2622eb409125dfd32454791b2e17785a1a"
+
+[[source]]
+id = "ref_xboxkrnld_20150422"
+key = "x360/x360_kern/[X360] xboxkrnld.exe [2015-04-22] (PDB).7z"
+bytes = 825987
+sha256 = "d64ce723a75f46ab895de8a82759de8a5d519111d529075ad3110eb9c5106760"
+
+[[source]]
+id = "ref_xboxkrnldt_20130906"
+key = "x360/x360_kern/[X360] xboxkrnldt.exe [2013-09-06] (PDB).7z"
+bytes = 800311
+sha256 = "7e3a2fa31f06b44c42d9577ddb267662974cc5baa07c6f50fc795a502ce8d3c3"
+
+[[reference]]
+id = "ref_connectx_20130906"
+source = "ref_connectx_20130906"
+module = "connectx.dll"
+pdb = "connectx.pdb"
+date = "2013-09-06"
+
+[[reference]]
+id = "ref_connectx_20150422"
+source = "ref_connectx_20150422"
+module = "connectx.dll"
+pdb = "connectx.pdb"
+date = "2015-04-22"
+
+[[reference]]
+id = "ref_hud_20150422"
+source = "ref_hud_20150422"
+module = "hud.dll"
+pdb = "hud.pdb"
+date = "2015-04-22"
+
+[[reference]]
+id = "ref_signin_20130906"
+source = "ref_signin_20130906"
+module = "signin.dll"
+pdb = "signin.pdb"
+date = "2013-09-06"
+
+[[reference]]
+id = "ref_signin_20150422"
+source = "ref_signin_20150422"
+module = "signin.dll"
+pdb = "signin.pdb"
+date = "2015-04-22"
+
+[[reference]]
+id = "ref_vk_20130906"
+source = "ref_vk_20130906"
+module = "vk.dll"
+pdb = "vk.pdb"
+date = "2013-09-06"
+
+[[reference]]
+id = "ref_xamd_20130906"
+source = "ref_xamd_20130906"
+module = "xamd.dll"
+pdb = "xamd.pdb"
+date = "2013-09-06"
+
+[[reference]]
+id = "ref_xamd_20150422"
+source = "ref_xamd_20150422"
+module = "xamd.dll"
+pdb = "xamd.pdb"
+date = "2015-04-22"
+
+[[reference]]
+id = "ref_xbdm_20130906"
+source = "ref_xbdm_20130906"
+module = "xbdm.dll"
+pdb = "xbdm.pdb"
+date = "2013-09-06"
+
+[[reference]]
+id = "ref_xbdm_20150422"
+source = "ref_xbdm_20150422"
+module = "xbdm.dll"
+pdb = "xbdm.pdb"
+date = "2015-04-22"
+
+[[reference]]
+id = "ref_xboxkrnlc_20130906"
+source = "ref_xboxkrnlc_20130906"
+module = "xboxkrnlc.exe"
+pdb = "xboxkrnlc.pdb"
+date = "2013-09-06"
+
+[[reference]]
+id = "ref_xboxkrnlc_20150422"
+source = "ref_xboxkrnlc_20150422"
+module = "xboxkrnlc.exe"
+pdb = "xboxkrnlc.pdb"
+date = "2015-04-22"
+
+[[reference]]
+id = "ref_xboxkrnlct_20130906"
+source = "ref_xboxkrnlct_20130906"
+module = "xboxkrnlct.exe"
+pdb = "xboxkrnlct.pdb"
+date = "2013-09-06"
+
+[[reference]]
+id = "ref_xboxkrnlct_20150422"
+source = "ref_xboxkrnlct_20150422"
+module = "xboxkrnlct.exe"
+pdb = "xboxkrnlct.pdb"
+date = "2015-04-22"
+
+[[reference]]
+id = "ref_xboxkrnld_20130906"
+source = "ref_xboxkrnld_20130906"
+module = "xboxkrnld.exe"
+pdb = "xboxkrnld.pdb"
+date = "2013-09-06"
+
+[[reference]]
+id = "ref_xboxkrnld_20150422"
+source = "ref_xboxkrnld_20150422"
+module = "xboxkrnld.exe"
+pdb = "xboxkrnld.pdb"
+date = "2015-04-22"
+
+[[reference]]
+id = "ref_xboxkrnldt_20130906"
+source = "ref_xboxkrnldt_20130906"
+module = "xboxkrnldt.exe"
+pdb = "xboxkrnldt.pdb"
+date = "2013-09-06"
+
 # User-provided exact font complements are intentionally not redistributed.
 [[local_resource]]
 name = "XenonCLatin.xtt"

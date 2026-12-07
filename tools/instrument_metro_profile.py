@@ -98,29 +98,26 @@ PROFILE_OBJECT_RESULTS={0x816F0FBC,0x816F1008}
 MARKER=re.compile(r"^(\s*)// METRO_GUEST_PC ([0-9A-Fa-f]{8})\s*$")
 STAMP="/* METRO_PROFILE_TRACE_INSERTED */"
 
-# Keyboard (vk.xex) message-filter lifecycle. The original installs a filter
-# per navigation object (917D93D8, call at 917D9474, previous filter returned
-# into r3 at 917D9478), restores it when the object is destroyed (917D63D0)
-# and chains to the previous filter from its handler (917D7D68). Original XAM
-# XuiSetMessageFilter (817ACA80) swaps one global. Only code addresses and
+# Keyboard (vk.xex) message-filter lifecycle, named from the vk.dll 2013-09-06
+# reference build (analysis/vk_17559/reference_names.tsv). CLargeButtonNavHelper::
+# Init (917D93D8) installs an XUI message filter (previous filter returned into r3
+# at 917D9478); its deleting destructor (917D63D0) restores it; the filter
+# _ControlNavigateFilter (917D7D68) chains to the previous one (917D7E2C).
+# CKeyboardControlScene::OnInit (917D9600) creates the helper. CVKApp::OnSysUnload
+# (917DEE78) completes the caller's request (917DEECC). Only code addresses and
 # object identities are logged, never message contents or account data.
 FILTER_TRACE={
-    "generated_vk":{0x917D93D8:("vk_filter_install","entry",("r3","r13")),
-                    0x917D9478:("vk_filter_install","previous",("r3","r31")),
-                    0x917D63D0:("vk_filter_restore","entry",("r3","r13")),
-                    # Keyboard XUI class: init message 0x13 (917D9600 via 917DE13C)
-                    # and teardown (917DE620). r13 identifies the guest thread.
-                    0x917D9600:("vk_scene_init","entry",("r3","r13","lr")),
-                    0x917DE620:("vk_scene_destroy","entry",("r3","r13","lr")),
-                    0x917D7D68:("vk_filter_handler","entry",("r3","r4","r5")),
-                    0x917D7E2C:("vk_filter_handler","chain",("r11","r3","r4")),
-                    # Done/cancel: completion 917DEE78 picks status 0, 065B or
-                    # 04C7 and calls XMsgCompleteIORequest at 917DEECC; the
-                    # app then unloads itself through 917DEF40.
-                    0x917DEE78:("vk_complete","entry",("r3",)),
-                    0x917DEECC:("vk_complete","call",("r3","r4","r5")),
-                    0x917DEF40:("vk_unload","entry",("r3",)),
-                    0x917DDED8:("vk_lrc_get_input","entry",("r3",))},
+    "generated_vk":{0x917D93D8:("CLargeButtonNavHelper::Init","entry",("r3","r13")),
+                    0x917D9478:("CLargeButtonNavHelper::Init","previous",("r3","r31")),
+                    0x917D63D0:("CLargeButtonNavHelper::~","entry",("r3","r13")),
+                    0x917D9600:("CKeyboardControlScene::OnInit","entry",("r3","r13","lr")),
+                    0x917DE620:("vk_917DE620","entry",("r3","r13","lr")),
+                    0x917D7D68:("CLargeButtonNavHelper::_ControlNavigateFilter","entry",("r3","r4","r5")),
+                    0x917D7E2C:("CLargeButtonNavHelper::_ControlNavigateFilter","chain",("r11","r3","r4")),
+                    0x917DEE78:("CVKApp::OnSysUnload","entry",("r3",)),
+                    0x917DEECC:("CVKApp::OnSysUnload","complete",("r3","r4","r5")),
+                    0x917DEF40:("CVKApp::OnSysUpdateFrame","entry",("r3",)),
+                    0x917DDED8:("CKeyboardControlScene::OnTimer","entry",("r3",))},
     "generated_xam":{0x817ACA80:("XuiSetMessageFilter","entry",("r3","lr")),
                      0x816A2588:("XMsgCompleteIORequest","entry",("r3","r4","r5","lr")),
                      0x816C8890:("XamAppUnloadSelf","entry",("lr",)),

@@ -52,4 +52,4 @@ class ProfileTrace(unittest.TestCase):
             report=m.instrument(d)
         for module,plan in m.points().items():
             self.assertEqual(report[module]["covered"],len(plan))
-        self.assertIn("vk_filter_handler",[x["api"] for x in report["generated_vk"]["points"]])
+        self.assertIn("CLargeButtonNavHelper::_ControlNavigateFilter",[x["api"] for x in report["generated_vk"]["points"]])

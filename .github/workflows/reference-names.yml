@@ -1,0 +1,52 @@
+name: Reference build names
+on:
+  push:
+    branches: [main]
+    paths: ['tools/reference_builds.py', 'tests/test_reference_builds.py', 'target.toml', 'analysis/references/**',
+            'analysis/*/reference_names.tsv', '.github/workflows/reference-names.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  names:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          repository: InvoxiPlayGames/xenon-bltool
+          ref: e780331d0a561405f756f75be81c66f1b6a12fa5
+          path: build/reference/xenon-bltool
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: kyz/libmspack
+          ref: 305907723a4e7ab2018e58040059ffb5e77db837
+          path: build/mspack
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q p7zip-full llvm
+          src=build/mspack/libmspack/mspack
+          cc -shared -fPIC -O2 -I"$src" tools/lzx_adapter.c "$src/lzxd.c" -o build/lzx_adapter.so
+      - name: Verified originals and the recovered kernel
+        run: |
+          make -C build/reference/xenon-bltool
+          python tools/fetch_originals.py --only kernel_base_ce1888 --only pirs \
+            $(python -c "import tomllib;print(' '.join('--only '+r['id'] for r in tomllib.load(open('target.toml','rb'))['reference']))")
+          python tools/recover_kernel_image.py --reference build/reference/xenon-bltool --output build/kernel-recovery
+      - name: Regenerate and compare
+        run: |
+          python -m unittest discover -s tests -p test_reference_builds.py
+          python tools/reference_builds.py extract
+          python tools/reference_builds.py match
+          python tools/reference_builds.py validate
+          git diff --exit-code -- analysis/references analysis/*/reference_names.tsv
+          python -m unittest discover -s tests -p test_reference_builds.py

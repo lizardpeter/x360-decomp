@@ -438,7 +438,7 @@ jobs:
           fi
           if [ -f "$out/boot.log" ]; then
             grep -E 'METRO_PROFILE_TRACE|METRO_STFS|METRO_UI_OPEN|METRO_GUEST_PAD|exception:' "$out/boot.log" > build/receipts/profile-create-runtime.log || true
-            grep -E 'generated_createprofile|generated_vk|generated_deviceselector|XamShowCreateProfileUI|XuiSetMessageFilter|XMsgCompleteIORequest|XamAppUnloadSelf|XamProfileCreate|XamShowKeyboardUI|METRO_STFS|exception:' build/receipts/profile-create-runtime.log | grep -v 'vk_filter_handler phase=entry' | grep -v 'api=XMsgCompleteIORequest' | tail -n 120 || true
+            grep -E 'generated_createprofile|generated_vk|generated_deviceselector|XamShowCreateProfileUI|XuiSetMessageFilter|XMsgCompleteIORequest|XamAppUnloadSelf|XamProfileCreate|XamShowKeyboardUI|METRO_STFS|exception:' build/receipts/profile-create-runtime.log | grep -v '_ControlNavigateFilter phase=entry' | grep -v 'api=XMsgCompleteIORequest' | tail -n 120 || true
             python tools/symbolize_metro_crash.py "$out/boot.log" "$folder/native" "$SDK" > build/receipts/profile-create-symbolized.txt
             cat build/receipts/profile-create-symbolized.txt
           fi

@@ -1,0 +1,11 @@
+target	reference	method	right	wrong	unscored	precision
+ref_xboxkrnld_20150422	ref_xboxkrnld_20130906	exact	3360	0	40	1.0000
+ref_xboxkrnld_20150422	ref_xboxkrnld_20130906	callee	101	0	0	1.0000
+ref_xamd_20150422	ref_xamd_20130906	exact	15342	9	625	0.9994
+ref_xamd_20150422	ref_xamd_20130906	callee	1052	0	48	1.0000
+ref_signin_20150422	ref_signin_20130906	exact	272	0	25	1.0000
+ref_signin_20150422	ref_signin_20130906	callee	33	0	6	1.0000
+ref_xbdm_20150422	ref_xbdm_20130906	exact	1342	0	66	1.0000
+ref_xbdm_20150422	ref_xbdm_20130906	callee	45	0	0	1.0000
+ref_connectx_20150422	ref_connectx_20130906	exact	345	0	37	1.0000
+ref_connectx_20150422	ref_connectx_20130906	callee	17	0	0	1.0000
