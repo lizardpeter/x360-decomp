@@ -11,7 +11,7 @@ One 88-byte in/out request. XAM's general content mount (816808C8, six callers i
 | +0x00 | 8 | ANSI_STRING device name, passed to IoCreateDevice |
 | +0x08 | 8 | Data start: package header size (header +0x340) rounded up to 4 KB (XAM 81680958) |
 | +0x10 | 8 | Capacity in bytes, rounded to 1 MB; >>12 gives the block limit |
-| +0x18 | 4 | Backing file object (the package file) |
+| +0x18 | 4 | Backing file handle (the package file), kept at extension +0x28 |
 | +0x1C | 0x24 | Volume descriptor copied from the header (+0x379); all zero for a new package |
 | +0x40 | 4 | Stored at extension +0x34 |
 | +0x44 | 4 | Size of XAM's private area in the device extension |
