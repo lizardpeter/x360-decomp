@@ -80,3 +80,14 @@ verification or sign-in result is claimed by the input test itself.
 ## Windows native integration
 
 Windows main-branch CI now stages the same five original profile UI modules as Linux, checks all required original XAM target and module thunk mappings before linking, and requires the complete set of eight guest DLLs alongside the host EXE. A manual Windows workflow can still select the original four-module baseline. The integrated package adds Verify Profile Modules.cmd (ten load-only cycles) and Launch Guide Diagnostic.cmd (isolated hardware-flag experiment plus original trace probes). Neither enables local profile mounts or changes account state. The package's native PE32+ architecture, complete DLL census, load/unload preflight and actual interactive Guide remain separate gates. Native Windows validation is pending until the new workflow completes.
+
+## Profile creation reaches the original keyboard (December 2026)
+
+On the SDK fork build, integrated runs 47740400234 and 47745424006 (rerun) open the original Guide, select Create Profile and reach the original vk.xex keyboard showing "Player1". Pressing Start (Done) is consumed by the guest, but the two runs differ:
+
+- 47740400234: vk.xex faulted in its XUI message-filter handler 917D7D68 at `lwz r11,4(r5)`, reached from its own chained call at 917D7E2C.
+- 47745424006: no fault. The keyboard stayed on screen and no profile package was written (`no_package_written`).
+
+The filter trace (tools/instrument_metro_profile.py, FILTER_TRACE) shows one install (917D93D8, object 404E24E0), original XAM XuiSetMessageFilter (817ACA80) returning a null previous filter, and about 262,000 handler calls with valid message pointers. So a double install is ruled out for the non-crashing run. The crash is nondeterministic and the Done action is not completing. Next: trace the keyboard's Start/Done handling and its completion back to createprofile, and repeat the crashing case with the filter trace on.
+
+The harness previously captured the Guide on a fixed frame count and could OCR an empty blade (47745424006 first attempt). It now re-reads the screen, bounded, until a profile option is visible.

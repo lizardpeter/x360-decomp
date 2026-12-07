@@ -228,18 +228,32 @@ if [[ "$variant" == create-profile ]]; then
     return 1
   }
 
+  # The Guide frame appears before its menu entries are populated, so a
+  # fixed frame count can capture an empty blade. Re-read the screen until
+  # the original menu shows a profile option, with a bounded wait.
+  guide_ready() {
+    local name="$1" labels="$out/$1.txt"
+    for _ in $(seq 1 10); do
+      profile_screen "$name" || return 1
+      grep -Eiq "$create_label|sign[[:space:]]+in" "$labels" && return 0
+      kill -0 "$pid" 2>/dev/null || return 1
+      local now; now="$(read_frame)"
+      wait_frames "$now" 6 >/dev/null || return 1
+    done
+    return 0
+  }
+  create_label='create[[:space:]]+((new|gamer)[[:space:]]+)?profile'
   before="$(read_frame)"
   pulse_key F9 0400 || profile_failed guide_input_failed
   wait_frames "$before" 12 >/dev/null || profile_failed guide_frames_stalled
-  profile_screen profile-guide || profile_failed guide_capture_failed
+  guide_ready profile-guide || profile_failed guide_capture_failed
   guide_labels="$out/profile-guide.txt"
-  create_label='create[[:space:]]+((new|gamer)[[:space:]]+)?profile'
   if ! grep -Eiq "$create_label" "$guide_labels"; then
     grep -Eiq 'sign[[:space:]]+in' "$guide_labels" || profile_failed guide_profile_options_unrecognized
     before="$(read_frame)"
     pulse_key space 1000 || profile_failed profile_menu_input_failed
     wait_frames "$before" 12 >/dev/null || profile_failed profile_menu_frames_stalled
-    profile_screen profile-selection || profile_failed profile_menu_capture_failed
+    guide_ready profile-selection || profile_failed profile_menu_capture_failed
     guide_labels="$out/profile-selection.txt"
     grep -Eiq "$create_label" "$guide_labels" || profile_failed create_profile_option_unrecognized
   fi
