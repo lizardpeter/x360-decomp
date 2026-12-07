@@ -105,9 +105,13 @@ STAMP="/* METRO_PROFILE_TRACE_INSERTED */"
 # XuiSetMessageFilter (817ACA80) swaps one global. Only code addresses and
 # object identities are logged, never message contents or account data.
 FILTER_TRACE={
-    "generated_vk":{0x917D93D8:("vk_filter_install","entry",("r3",)),
+    "generated_vk":{0x917D93D8:("vk_filter_install","entry",("r3","r13")),
                     0x917D9478:("vk_filter_install","previous",("r3","r31")),
-                    0x917D63D0:("vk_filter_restore","entry",("r3",)),
+                    0x917D63D0:("vk_filter_restore","entry",("r3","r13")),
+                    # Keyboard XUI class: init message 0x13 (917D9600 via 917DE13C)
+                    # and teardown (917DE620). r13 identifies the guest thread.
+                    0x917D9600:("vk_scene_init","entry",("r3","r13","lr")),
+                    0x917DE620:("vk_scene_destroy","entry",("r3","r13","lr")),
                     0x917D7D68:("vk_filter_handler","entry",("r3","r4","r5")),
                     0x917D7E2C:("vk_filter_handler","chain",("r11","r3","r4")),
                     # Done/cancel: completion 917DEE78 picks status 0, 065B or
@@ -120,7 +124,7 @@ FILTER_TRACE={
     "generated_xam":{0x817ACA80:("XuiSetMessageFilter","entry",("r3","lr")),
                      0x816A2588:("XMsgCompleteIORequest","entry",("r3","r4","r5","lr")),
                      0x816C8890:("XamAppUnloadSelf","entry",("lr",)),
-                     0x816DC468:("XamProfileCreate","entry",("lr",))},
+                     0x816DC468:("XamProfileCreate","entry",("lr","r13"))},
 }
 
 def points():
