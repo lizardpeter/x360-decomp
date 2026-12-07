@@ -212,7 +212,7 @@ def instrument(folder):
             total.update(hits)
         report[module]={"expected":len(plan),"covered":len(total),
                         "points":[{"pc":f"{a:08X}","api":n,"phase":p,"occurrences":total[a]}
-                                  for a,(n,p) in sorted(plan.items())]}
+                                  for a,(n,p,*_) in sorted(plan.items())]}
         if not total:raise ValueError("no actual profile trace markers "+module)
         if module=="generated_xam" and (missing:=set(ENUMERATION_RESULTS).difference(total)):
             raise ValueError("missing original profile enumeration trace markers "+

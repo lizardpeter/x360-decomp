@@ -54,6 +54,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python tools/verify_sdk_fork.py build/sdk-source
+      - run: python tools/host_services.py build/sdk-source --check
   native:
     runs-on: ubuntu-latest
     steps:
