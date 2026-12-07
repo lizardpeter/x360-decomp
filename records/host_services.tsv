@@ -769,7 +769,7 @@ xboxkrnl	0035	IoCompleteRequest	host_stub	dash,xam
 xboxkrnl	0037	IoCreateDevice	host	dash,xam
 xboxkrnl	0039	IoDeleteDevice	host	dash,xam
 xboxkrnl	003A	IoDeviceObjectType	host	dash,xam
-xboxkrnl	003B	IoDismountVolume	host_stub	xam
+xboxkrnl	003B	IoDismountVolume	host	xam
 xboxkrnl	003C	IoDismountVolumeByFileHandle	host	xam
 xboxkrnl	003D	IoDismountVolumeByName	host	dash,xam
 xboxkrnl	003E	IoFileObjectType	host	xam
