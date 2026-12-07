@@ -13,29 +13,17 @@ on:
         default: false
   push:
     paths:
+      - 'tools/sdk_pin.py'
       - 'tools/stage_metro_profile_modules.py'
       - 'tools/native/metro_profile_mapping.hpp'
       - 'tools/verify_metro_profile_generated.py'
       - 'tools/verify_metro_profile_storage.py'
-      - 'tools/patch_metro_public_verification.py'
       - 'tools/verify_retail_firmware.py'
-      - 'tools/patch_rexglue_imports.py'
       - 'tools/verify_repeated_imports.py'
       - 'tools/stage_metro_xam_aot.py'
       - 'tests/test_metro_xam_aot.py'
       - 'tools/stage_metro_preflight.py'
       - 'tools/filter_zero_aot_mappings.py'
-      - 'tools/patch_rexglue_function_tables.py'
-      - 'tools/patch_metro_import_slots.py'
-      - 'tools/patch_metro_device_control.py'
-      - 'tools/patch_metro_retail_routing.py'
-      - 'tools/patch_metro_boot_contracts.py'
-      - 'tools/patch_metro_io_runtime.py'
-      - 'tools/patch_metro_stfs_mount.py'
-      - 'tests/sdk/metro_stfs_mount.cpp'
-      - 'tools/patch_metro_virtual_memory.py'
-      - 'tools/patch_metro_system_attach.py'
-      - 'tests/sdk/metro_system_attach.cpp'
       - 'tools/instrument_metro_heap.py'
       - 'tools/instrument_metro_ui.py'
       - 'enhanced/metro_header_fit.hpp'
@@ -48,23 +36,12 @@ on:
       - 'tests/test_metro_audio_probes.py'
       - 'tests/test_metro_ui_probes.py'
       - 'tests/test_metro_heap_probes.py'
-      - 'tests/sdk/metro_virtual_memory.cpp'
-      - 'tools/patch_metro_xex_views.py'
-      - 'tools/patch_metro_input_runtime.py'
-      - 'tools/patch_metro_module_identity.py'
-      - 'tests/sdk/metro_input_bridge.cpp'
-      - 'tests/sdk/metro_xex_isolation.cpp'
-      - 'tests/test_metro_io_runtime.py'
-      - 'tests/sdk/metro_io_runtime.cpp'
       - 'tools/verify_metro_entries.py'
       - 'tools/metro_kernel_variables.py'
-      - 'tests/test_metro_boot_contracts.py'
       - 'tests/test_metro_entries.py'
       - 'tests/test_metro_kernel_variables.py'
       - 'tools/analyze_metro_boot.py'
       - 'tests/test_metro_boot_evidence.py'
-      - 'tests/test_metro_retail_routing.py'
-      - 'tests/test_metro_device_control.py'
       - 'tools/native/metro_aot_boot.hpp'
       - 'tools/metro_720p_text_probe.py'
       - 'tools/compare_metro_text_paths.py'
@@ -73,28 +50,12 @@ on:
       - 'tools/capture_bootanim_audio.sh'
       - 'tools/bootanim_pcm_evidence.py'
       - 'tools/symbolize_metro_crash.py'
-      - 'tools/patch_metro_guest_pc.py'
-      - 'tools/patch_metro_startup_status.py'
-      - 'tools/patch_metro_audio_context.py'
-      - 'tools/patch_metro_gpu_ring.py'
-      - 'tools/patch_metro_scalar_codegen.py'
-      - 'tools/patch_metro_host_affinity.py'
-      - 'tests/sdk/metro_host_affinity.cpp'
-      - 'tests/sdk/metro_scalar_codegen.cpp'
-      - 'tools/patch_metro_graphics_notifications.py'
-      - 'tests/sdk/metro_graphics_notifications.cpp'
-      - 'tests/sdk/metro_gpu_ring.cpp'
-      - 'tests/sdk/metro_audio_context.cpp'
-      - 'tests/sdk/metro_startup_status.cpp'
-      - 'tools/patch_metro_console_config.py'
-      - 'tests/sdk/metro_xconfig.cpp'
       - 'tests/test_metro_fault_localization.py'
       - 'tools/stage_dashboard_runtime.py'
       - 'target.toml'
       - 'tests/test_dashboard_runtime.py'
       - 'tools/native/metro_aot_preflight.cpp'
       - 'tests/test_metro_preflight.py'
-      - 'tests/test_metro_sdk_patches.py'
       - '.github/workflows/aot-fixed-imports.yml'
 concurrency:
   group: metro-native-${{ github.ref }}-${{ inputs.profile_modules || false }}
@@ -111,14 +72,9 @@ jobs:
           persist-credentials: false
       - name: Verify original input and patch tests
         run: |
-          python -m unittest discover -s tests -p test_rexglue_import_patch.py
           python -m unittest discover -s tests -p test_metro_xam_aot.py
           python -m unittest discover -s tests -p test_metro_preflight.py
-          python -m unittest discover -s tests -p test_metro_sdk_patches.py
-          python -m unittest discover -s tests -p test_metro_device_control.py
-          python -m unittest discover -s tests -p test_metro_retail_routing.py
-          python -m unittest discover -s tests -p test_metro_boot_contracts.py
-          python -m unittest discover -s tests -p test_metro_io_runtime.py
+          python -m unittest discover -s tests -p test_metro_bindings.py
           python -m unittest discover -s tests -p test_metro_entries.py
           python -m unittest discover -s tests -p test_metro_ui_probes.py
           python -m unittest discover -s tests -p test_metro_audio_probes.py
@@ -136,36 +92,14 @@ jobs:
           python tools/stage_dashboard_runtime.py --output build/fixed-imports/dash_17559/inputs --receipt build/receipts/runtime-inputs.json --flash-tree --fetch-fonts --require-fonts
       - uses: actions/checkout@v4
         with:
-          repository: rexglue/rexglue-sdk
-          ref: a3e1d82678ca20d68d4837a8e9ee4652ff073745
+          repository: lizardpeter/rexglue-sdk
+          ref: 0d30144cd869a92dc7e239a9adea9ada4c3a9058
           path: build/sdk-source
           submodules: recursive
           fetch-depth: 0
           persist-credentials: false
-      - name: Correct import record walker
-        run: |
-          python tools/patch_rexglue_imports.py build/sdk-source
-          python tools/stage_metro_xam_aot.py patch build/sdk-source
-          python tools/patch_rexglue_function_tables.py build/sdk-source
-          python tools/patch_metro_import_slots.py build/sdk-source
-          python tools/patch_metro_device_control.py build/sdk-source
-          python tools/patch_metro_retail_routing.py build/sdk-source --receipt build/receipts/retail-routing.json
-          python tools/patch_metro_boot_contracts.py build/sdk-source
-          python tools/patch_metro_io_runtime.py build/sdk-source --tests tests/sdk/metro_io_runtime.cpp
-          python tools/patch_metro_stfs_mount.py build/sdk-source --tests tests/sdk/metro_stfs_mount.cpp
-          python tools/patch_metro_virtual_memory.py build/sdk-source --tests tests/sdk/metro_virtual_memory.cpp
-          python tools/patch_metro_xex_views.py build/sdk-source --tests tests/sdk/metro_xex_isolation.cpp
-          python tools/patch_metro_input_runtime.py build/sdk-source --tests tests/sdk/metro_input_bridge.cpp
-          python tools/patch_metro_system_attach.py build/sdk-source --tests tests/sdk/metro_system_attach.cpp
-          python tools/patch_metro_module_identity.py build/sdk-source
-          python tools/patch_metro_guest_pc.py build/sdk-source
-          python tools/patch_metro_console_config.py build/sdk-source --tests tests/sdk/metro_xconfig.cpp
-          python tools/patch_metro_startup_status.py build/sdk-source --tests tests/sdk/metro_startup_status.cpp
-          python tools/patch_metro_audio_context.py build/sdk-source --tests tests/sdk/metro_audio_context.cpp
-          python tools/patch_metro_gpu_ring.py build/sdk-source --tests tests/sdk/metro_gpu_ring.cpp
-          python tools/patch_metro_scalar_codegen.py build/sdk-source --tests tests/sdk/metro_scalar_codegen.cpp
-          python tools/patch_metro_host_affinity.py build/sdk-source --tests tests/sdk/metro_host_affinity.cpp
-          python tools/patch_metro_graphics_notifications.py build/sdk-source --tests tests/sdk/metro_graphics_notifications.cpp
+      - name: Verify the pinned SDK fork
+        run: python tools/verify_sdk_fork.py build/sdk-source
       - uses: actions/checkout@v4
         with:
           repository: fabegalo/x360-native
@@ -210,7 +144,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/sdk-source/out/install/linux-amd64
-          key: rexglue-linux-amd64-debug-release-a3e1d826-${{ hashFiles('tools/patch_rexglue_imports.py', 'tools/stage_metro_xam_aot.py', 'tools/patch_rexglue_function_tables.py', 'tools/patch_metro_import_slots.py', 'tools/patch_metro_device_control.py', 'tools/patch_metro_retail_routing.py', 'tools/stage_metro_profile_modules.py', 'tools/patch_metro_boot_contracts.py', 'tools/patch_metro_io_runtime.py', 'tools/patch_metro_stfs_mount.py', 'tests/sdk/metro_stfs_mount.cpp', 'tools/patch_metro_public_verification.py', 'tools/verify_retail_firmware.py', 'tests/sdk/metro_io_runtime.cpp', 'tools/patch_metro_virtual_memory.py', 'tests/sdk/metro_virtual_memory.cpp', 'tools/patch_metro_system_attach.py', 'tests/sdk/metro_system_attach.cpp', 'tools/patch_metro_xex_views.py', 'tests/sdk/metro_xex_isolation.cpp', 'tools/patch_metro_input_runtime.py', 'tests/sdk/metro_input_bridge.cpp', 'tools/patch_metro_module_identity.py', 'tools/patch_metro_guest_pc.py', 'tools/patch_metro_console_config.py', 'tests/sdk/metro_xconfig.cpp', 'tools/patch_metro_startup_status.py', 'tests/sdk/metro_startup_status.cpp', 'tools/patch_metro_audio_context.py', 'tests/sdk/metro_audio_context.cpp', 'tools/patch_metro_gpu_ring.py', 'tests/sdk/metro_gpu_ring.cpp', 'tools/patch_metro_scalar_codegen.py', 'tests/sdk/metro_scalar_codegen.cpp', 'tools/patch_metro_host_affinity.py', 'tests/sdk/metro_host_affinity.cpp', 'tools/patch_metro_graphics_notifications.py', 'tests/sdk/metro_graphics_notifications.cpp') }}
+          key: rexglue-linux-amd64-debug-release-0d30144cd869
       - name: Build corrected SDK
         if: steps.sdk_cache.outputs.cache-hit != 'true'
         working-directory: build/sdk-source

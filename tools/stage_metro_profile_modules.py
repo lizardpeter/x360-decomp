@@ -6,19 +6,15 @@ firmware. Shared guest addresses are deliberately not co-registered. This trial
 never executes guest code and does not create, sign in, or modify an account.
 """
 import argparse
-import collections
 import itertools
 import json
-import re
-import subprocess
 import tomllib
 from pathlib import Path
 from analyze_decoded import imports, pe_info, ordinal_exports
 from decode_image import decode
 from pirs import parse as parse_pirs
 from prepare_recompilation import ROOT, EXPECTED, original, sha
-from patch_rexglue_imports import REVISION
-from patch_metro_retail_routing import OLD, one_address, section
+from metro_bindings import one_address, section
 from stage_metro_xam_aot import rows
 from stage_aot_host import write_exact
 from xex import parse as parse_xex
@@ -133,133 +129,6 @@ def codegen_profile_guard(report):
         state.module_imports[sym.address]={lib_name,ordinal};
         module_import_count++;
       }''')
-
-def patch_codegen(source,report,integrated=False):
-    if "metro_profile_module_import" in source:
-        raise ValueError("unexpected SDK register phase")
-    selection,branch=codegen_profile_guard(report)
-    if integrated:
-        anchor="      // Explicit original dashboard-to-XAM forwarding."
-        branch_anchor="      if (metro_retail_function_import) {"
-        if source.count(anchor)!=1 or source.count(branch_anchor)!=1:
-            raise ValueError("missing integrated retail routing anchor")
-        return (source.replace(anchor,selection+anchor,1)
-                .replace(branch_anchor,branch+" else if (metro_retail_function_import) {",1))
-    if source.count(OLD)!=1:raise ValueError("unexpected SDK register phase")
-    return source.replace(OLD,selection+branch+" else if (exp) {\n        if (exp->type == kernel::ExportType::kFunction) {",1)
-
-def cpp_string(value):
-    # All names are pinned ASCII firmware members. Use JSON string escaping
-    # to express literal guest path separators in generated C++.
-    return json.dumps(value)
-
-def patch_profile_loader(source,report):
-    """Only original modules, only selected retail XAM, no hosted fallback."""
-    path_anchor="  std::string path(raw_name);\n  const bool retail_hud="
-    resolve_anchor="    if (rex::kernel::ModuleFromName(library.name) || IsKernelModule(library.name)) {"
-    recomp_anchor="  auto recomp = FindRecompiledModule(path);"
-    if any(source.count(a)!=1 for a in (path_anchor,resolve_anchor,recomp_anchor)):
-        raise ValueError("unexpected retail profile registry anchors")
-    if "metro_profile_name" in source:raise ValueError("already patched profile loader")
-    names=[]
-    identify=[]
-    path_checks=[]
-    for name,m in report["modules"].items():
-        leaf=name+".xex";flash="flash:\\"+leaf
-        aliases=[leaf,flash,"\\Device\\Flash\\"+leaf,"\\SystemRoot\\"+leaf]
-        tests=" || ".join("rex::string::utf8_equal_case(raw_name,"+cpp_string(a)+")" for a in aliases)
-        names.append(f"    if ({tests}) return {cpp_string(leaf)};")
-        path_checks.append(f"      if (rex::string::utf8_equal_case(path,{cpp_string(flash)})) return {cpp_string(leaf)};")
-        identity=f"xex->GetBaseAddress()==0x{m['base']:08X}u && xex->GetImageSize()=={m['size']}u && module.user.entry_point==0x{m['entry']:08X}u"
-        cases="\n".join(f"            case 0x{b['ordinal']:04X}u: return import.value_address==0x{b['slot']:08X}u && import.thunk_address==0x{b['thunk']:08X}u && target==0x{b['target']:08X}u;" for b in m["xam_bindings"])
-        identify.append(f'''        if (metro_profile_name=={cpp_string(leaf)}) {{
-          if (!({identity}) || library.imports.size()!={len(m['xam_bindings'])}u) return false;
-          switch (import.ordinal) {{
-{cases}
-            default: return false;
-          }}
-        }}''')
-    # Normalize aliases to the immutable flash tree before the registry's
-    # loading marker. The same requested file cannot acquire separate refs
-    # simply by spelling its guest path differently.
-    body='''  std::string path(raw_name);
-  const std::string_view metro_profile_name=[&]()->std::string_view {
-    if (!StateOf(runtime_).retail_xam_hmodule) return {};
-'''+ "\n".join(names)+'''
-    return {};
-  }();
-  if (!metro_profile_name.empty()) {
-    path="flash:\\\\"+std::string(metro_profile_name);
-    if (auto existing=GetModule(path,true)) {
-      AcquireReference(*table_.Get<ModuleObject>(*existing));
-      return *existing;
-    }
-    // Refuse raw XEX attach if the native DLL is absent. This also keeps
-    // existing dashboard builds without the opt-in module set safe.
-    if (!FindRecompiledModule(path))
-      return Err<X_HANDLE>(StatusError(X_STATUS_DLL_NOT_FOUND));
-  }
-  const bool retail_hud='''
-    source=source.replace(path_anchor,body,1)
-    # Existing HUD branch is followed by a basename redirect. Do not let that
-    # branch replace our previously normalized profile path.
-    anchor="  } else if (name == raw_name) {"
-    if source.count(anchor)!=1:raise ValueError("unexpected retail basename redirect")
-    source=source.replace(anchor,"  } else if (metro_profile_name.empty() && name == raw_name) {",1)
-    # Match path + actual loaded original metadata. Validate all imports
-    # before mutating any slot or acquiring the retail dependency reference.
-    resolve='''    const std::string_view metro_profile_name=[&]()->std::string_view {
-      if (!StateOf(runtime_).retail_xam_hmodule) return {};
-'''+ "\n".join(path_checks)+'''
-      return {};
-    }();
-    if (!metro_profile_name.empty() && library.name=="xam") {
-      const auto handle=runtime_.FindGuestModule("xam.xex");
-      auto dep=table_.Get<ModuleObject>(handle);
-      if (!dep || dep->hmodule_ptr!=StateOf(runtime_).retail_xam_hmodule || !dep->GetXEX())
-        return X_STATUS_DLL_NOT_FOUND;
-      if (library.imports.empty()) return X_STATUS_DRIVER_ORDINAL_NOT_FOUND;
-      std::size_t verified=0;
-      for (const auto& import:library.imports) {
-        const auto target=dep->GetXEX()->GetExportAddress(static_cast<u16>(import.ordinal));
-        const bool exact=[&]() {
-'''+ "\n".join(identify)+'''
-          return false;
-        }();
-        if (!exact || !runtime_.FindFunction(target)) return X_STATUS_DRIVER_ORDINAL_NOT_FOUND;
-        ++verified;
-      }
-      AcquireReference(*dep);
-      module.user.dependencies.push_back(handle);
-      for (const auto& import:library.imports)
-        PatchImportSlot(import.value_address,import.thunk_address);
-      REXSYS_INFO("METRO_PROFILE module={} retail_xam_bindings={}",metro_profile_name,verified);
-      continue;
-    }
-'''
-    source=source.replace(resolve_anchor,resolve+resolve_anchor,1)
-    checks=[]
-    for name,m in report["modules"].items():
-        checks.append(f'''      if (metro_profile_name=={cpp_string(name+".xex")}) {{
-        return module->GetXEX()->GetBaseAddress()==0x{m['base']:08X}u &&
-               module->GetXEX()->GetImageSize()=={m['size']}u &&
-               module->user.entry_point==0x{m['entry']:08X}u;
-      }}''')
-    registration='''
-  if (!metro_profile_name.empty()) {
-    const bool exact=recomp && module->GetXEX() && module->user.is_dll_module && [&]() {
-'''+ "\n".join(checks)+'''
-      return false;
-    }();
-    if (!exact) {
-      ReleaseDependencies(*module,call_entry);
-      CloseOwned(table_,created);
-      return Err<X_HANDLE>(StatusError(X_STATUS_DLL_NOT_FOUND));
-    }
-  }
-'''
-    source=source.replace(recomp_anchor,recomp_anchor+registration,1)
-    return source
 
 def preflight_header(report):
     parts=["#pragma once\n#include <cstdint>\n#include <cstddef>\n",
@@ -413,7 +282,6 @@ def main():
     p.add_argument("--folder",type=Path)
     p.add_argument("--integrated",type=Path)
     p.add_argument("--lzx",type=Path)
-    p.add_argument("--sdk",type=Path)
     p.add_argument("--receipt",type=Path,required=True)
     a=p.parse_args()
     if any(not x.resolve().is_relative_to(ROOT/"build") for x in (a.folder,a.integrated,a.receipt) if x):
@@ -424,12 +292,6 @@ def main():
         stage(a.folder,a.lzx.resolve(),report)
     if a.integrated:
         stage_integrated(a.integrated,report)
-    if a.sdk:
-        if subprocess.check_output(["git","-C",str(a.sdk),"rev-parse","HEAD"],text=True).strip()!=REVISION:
-            raise ValueError("unexpected SDK revision")
-        file=a.sdk/"src/codegen/phase_register.cpp"
-        file.write_text(patch_codegen(file.read_text(),report))
-        subprocess.run(["git","-C",str(a.sdk),"diff","--check"],check=True)
     a.receipt.parent.mkdir(parents=True,exist_ok=True)
     a.receipt.write_text(json.dumps(report,indent=2)+"\n")
     print("Profile module census:",report["pdata_functions"],"PDATA functions,",

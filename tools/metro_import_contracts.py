@@ -14,7 +14,7 @@ from pirs import parse as parse_pirs
 from prepare_recompilation import ROOT, EXPECTED, original, sha
 from xex import parse as parse_xex
 
-SDK_PIN = "a3e1d82678ca20d68d4837a8e9ee4652ff073745"
+from sdk_pin import REVISION as SDK_PIN
 DIGESTS = {
     "dash": "06a8446849184331dc1b513a894c08ad3f160dcec8473f70cdcae9f54b7c86f9",
     "xam": "f9e44cd6f4b04875ddc5a3b8fd519785ba2b0488b1c4622f818b740ba4064313",

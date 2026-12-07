@@ -9,7 +9,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 from prepare_recompilation import ROOT
-from patch_rexglue_imports import REVISION
+from sdk_pin import REVISION
 
 EXPORT = re.compile(r"REX_EXPORT\(\s*(\w+),\s*0x([0-9a-fA-F]+),\s*(\w+),\s*(kFunction|kVariable)\s*\)")
 STUB = re.compile(r"REX_EXPORT_STUB\(__imp__(\w+)\)")

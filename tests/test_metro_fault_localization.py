@@ -7,7 +7,6 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
 from symbolize_metro_crash import executable_segments,virtual_address,guest_pc,choose_file
-from patch_metro_guest_pc import OLD,NEW,corrected
 
 class FaultLocalization(unittest.TestCase):
     def test_file_offset_is_not_virtual_address(self):
@@ -49,9 +48,6 @@ class FaultLocalization(unittest.TestCase):
             self.assertEqual(choose_file("libtest.so",[a.parent,b.parent]),a)
             b.write_bytes(b"different")
             with self.assertRaises(ValueError):choose_file("libtest.so",[a.parent,b.parent])
-    def test_codegen_marker(self):
-        self.assertEqual(corrected(OLD),NEW)
-        with self.assertRaises(ValueError):corrected(NEW)
     def test_capture_syntax_and_unique_probe(self):
         path=ROOT/"tools/capture_metro_boot.sh"
         subprocess.run(["bash","-n",str(path)],check=True)

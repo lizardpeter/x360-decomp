@@ -37,7 +37,7 @@ jobs:
         with:
           name: kernel-source-receipt
           path: build/kernel-source-receipt.json
-  sdk-patch-stack:
+  sdk-fork:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -46,14 +46,14 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          repository: rexglue/rexglue-sdk
-          ref: a3e1d82678ca20d68d4837a8e9ee4652ff073745
+          repository: lizardpeter/rexglue-sdk
+          ref: 0d30144cd869a92dc7e239a9adea9ada4c3a9058
           path: build/sdk-source
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python tools/check_metro_sdk_patch_stack.py
+      - run: python tools/verify_sdk_fork.py build/sdk-source
   native:
     runs-on: ubuntu-latest
     steps:

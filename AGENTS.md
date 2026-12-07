@@ -14,6 +14,7 @@ Target: the Xbox 360 OS (Xenon PowerPC, big endian); Metro V2 17559 is the first
 | records/ | Function status, names, bugs, patches with evidence |
 | tests/ | Format validation and future differential tests |
 | tools/ | Reproducible fetching, analysis, status and Ghidra tooling |
+| tools/sdk_pin.py | The pinned ReXGlue SDK fork commit; SDK changes go to the fork, see docs/sdk-fork.md |
 
 Generated files are produced by tools, never manually promoted. Address format: uppercase hexadecimal without 0x, at least eight digits; always qualify by build/module. Function status: located → named → typed → decompiled → compiles → matches → integrated. Imports are not reconstructed functions. A differential match requires reproducible comparison with original code and explicit test evidence. Enhanced changes require a patches.tsv entry and must not modify faithful behavior.
 

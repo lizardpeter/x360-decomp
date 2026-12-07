@@ -9,12 +9,10 @@ on:
   push:
     branches: [main]
     paths:
+      - 'tools/sdk_pin.py'
       - 'tools/stage_metro_profile_modules.py'
       - 'tools/verify_metro_profile_storage.py'
       - 'tools/verify_retail_firmware.py'
-      - 'tools/patch_*.py'
-      - 'tools/patches/rexglue-vulkan-present-retirement.patch'
-      - 'tools/patches/rexglue-intel-530-vulkan-trace.patch'
       - 'tools/stage_*.py'
       - 'tools/native/**'
       - 'tools/instrument_*.py'
@@ -22,7 +20,6 @@ on:
       - 'tools/prepare_windows_inputs.py'
       - 'tools/lzx_adapter.c'
       - 'tools/fetch_originals.py'
-      - 'tests/sdk/**'
       - 'tests/test_metro_windows_package.py'
       - 'analysis/**'
       - 'target.toml'
@@ -52,14 +49,9 @@ jobs:
         run: python -m unittest discover -s tests -p test_metro_windows_package.py
       - name: Verify original input and patch tests
         run: |
-          python -m unittest discover -s tests -p test_rexglue_import_patch.py
           python -m unittest discover -s tests -p test_metro_xam_aot.py
           python -m unittest discover -s tests -p test_metro_preflight.py
-          python -m unittest discover -s tests -p test_metro_sdk_patches.py
-          python -m unittest discover -s tests -p test_metro_device_control.py
-          python -m unittest discover -s tests -p test_metro_retail_routing.py
-          python -m unittest discover -s tests -p test_metro_boot_contracts.py
-          python -m unittest discover -s tests -p test_metro_io_runtime.py
+          python -m unittest discover -s tests -p test_metro_bindings.py
           python -m unittest discover -s tests -p test_metro_entries.py
           python -m unittest discover -s tests -p test_metro_ui_probes.py
           python -m unittest discover -s tests -p test_metro_audio_probes.py
@@ -76,47 +68,14 @@ jobs:
           python tools/stage_dashboard_runtime.py --output build/fixed-imports/dash_17559/inputs --receipt build/receipts/runtime-inputs.json --flash-tree --fetch-fonts --require-fonts
       - uses: actions/checkout@v4
         with:
-          repository: rexglue/rexglue-sdk
-          ref: a3e1d82678ca20d68d4837a8e9ee4652ff073745
+          repository: lizardpeter/rexglue-sdk
+          ref: 0d30144cd869a92dc7e239a9adea9ada4c3a9058
           path: build/sdk-source
           submodules: recursive
           fetch-depth: 0
           persist-credentials: false
-      - name: Apply upstream Vulkan presentation lifetime fix
-        shell: bash
-        run: |
-          # Read the LF patch directly from Git regardless of Windows checkout settings.
-          git show HEAD:tools/patches/rexglue-vulkan-present-retirement.patch |
-            git -C build/sdk-source apply --whitespace=error -
-      - name: Instrument Intel HD 530 Vulkan startup calls
-        shell: bash
-        run: |
-          git show HEAD:tools/patches/rexglue-intel-530-vulkan-trace.patch |
-            git -C build/sdk-source apply --whitespace=error -
-      - name: Correct import record walker
-        run: |
-          python tools/patch_rexglue_imports.py build/sdk-source
-          python tools/stage_metro_xam_aot.py patch build/sdk-source
-          python tools/patch_rexglue_function_tables.py build/sdk-source
-          python tools/patch_metro_import_slots.py build/sdk-source
-          python tools/patch_metro_device_control.py build/sdk-source
-          python tools/patch_metro_retail_routing.py build/sdk-source --receipt build/receipts/retail-routing.json
-          python tools/patch_metro_boot_contracts.py build/sdk-source
-          python tools/patch_metro_io_runtime.py build/sdk-source --tests tests/sdk/metro_io_runtime.cpp
-          python tools/patch_metro_stfs_mount.py build/sdk-source --tests tests/sdk/metro_stfs_mount.cpp
-          python tools/patch_metro_virtual_memory.py build/sdk-source --tests tests/sdk/metro_virtual_memory.cpp
-          python tools/patch_metro_xex_views.py build/sdk-source --tests tests/sdk/metro_xex_isolation.cpp
-          python tools/patch_metro_input_runtime.py build/sdk-source --tests tests/sdk/metro_input_bridge.cpp
-          python tools/patch_metro_system_attach.py build/sdk-source --tests tests/sdk/metro_system_attach.cpp
-          python tools/patch_metro_module_identity.py build/sdk-source
-          python tools/patch_metro_guest_pc.py build/sdk-source
-          python tools/patch_metro_console_config.py build/sdk-source --tests tests/sdk/metro_xconfig.cpp
-          python tools/patch_metro_startup_status.py build/sdk-source --tests tests/sdk/metro_startup_status.cpp
-          python tools/patch_metro_audio_context.py build/sdk-source --tests tests/sdk/metro_audio_context.cpp
-          python tools/patch_metro_gpu_ring.py build/sdk-source --tests tests/sdk/metro_gpu_ring.cpp
-          python tools/patch_metro_scalar_codegen.py build/sdk-source --tests tests/sdk/metro_scalar_codegen.cpp
-          python tools/patch_metro_host_affinity.py build/sdk-source --tests tests/sdk/metro_host_affinity.cpp
-          python tools/patch_metro_graphics_notifications.py build/sdk-source --tests tests/sdk/metro_graphics_notifications.cpp
+      - name: Verify the pinned SDK fork
+        run: python tools/verify_sdk_fork.py build/sdk-source
       - uses: actions/checkout@v4
         with:
           repository: fabegalo/x360-native
@@ -149,14 +108,14 @@ jobs:
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           variant: sccache
-          key: metro-windows-amd64-vs2022-a3e1d826
+          key: metro-windows-amd64-vs2022-0d30144cd869
           max-size: 3G
       - name: Restore exact patched release SDK
         id: sdk_cache
         uses: actions/cache/restore@v4
         with:
           path: build/sdk-source/out/install/win-amd64
-          key: rexglue-metro-win64-vs2022-release-crtwarn-a3e1d826-${{ hashFiles('tools/patch_*.py', 'tools/patches/rexglue-vulkan-present-retirement.patch', 'tools/patches/rexglue-intel-530-vulkan-trace.patch', 'tools/verify_retail_firmware.py', 'tools/stage_metro_xam_aot.py', 'tools/stage_metro_profile_modules.py', 'tests/sdk/*.cpp') }}
+          key: rexglue-metro-win64-vs2022-release-crtwarn-0d30144cd869
       # MSVC marks read-only getenv calls in the portable runtime/probes as
       # deprecated. Keep the warnings visible, without promoting that category
       # to an error; all other compiler error policies remain unchanged.

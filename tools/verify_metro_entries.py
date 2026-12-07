@@ -13,7 +13,7 @@ from analyze_decoded import pe_info, ordinal_exports
 from decode_image import decode
 from pirs import parse as parse_pirs
 from prepare_recompilation import ROOT, EXPECTED, original, sha
-from patch_metro_retail_routing import original_inventory,hud_inventory
+from metro_bindings import original_inventory,hud_inventory
 from stage_metro_profile_modules import inventory as profile_inventory
 from stage_metro_xam_aot import manifest
 from verify_aot_hints import verified_manifest

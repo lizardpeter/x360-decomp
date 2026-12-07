@@ -14,7 +14,7 @@ from decode_image import decode
 from metro_import_contracts import DIGESTS, branch, hx
 from metro_xam_fault_evidence import bounded_entry, operand
 from analyze_decoded import pe_info
-from patch_metro_public_verification import modulus,reference_signature_result
+from pirs_public_key import modulus,reference_signature_result
 from prepare_recompilation import ROOT,original,EXPECTED,sha
 from pirs import parse
 from stage_dashboard_runtime import acquire_font_complements,verify_members

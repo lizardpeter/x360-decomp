@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
 from metro_font_signature_evidence import recover_block,scan_headers,candidate_ranges,rotsum_sha,inspect_signature
-from patch_metro_public_verification import PUBLIC_TEST_VECTORS,TEST_HASH,TEST_SALT,guest_number
+from pirs_public_key import PUBLIC_TEST_VECTORS,TEST_HASH,TEST_SALT,guest_number
 
 class FontSignatures(unittest.TestCase):
     def test_public_only_original_format_vectors(self):

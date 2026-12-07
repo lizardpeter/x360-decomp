@@ -6,10 +6,10 @@ from pathlib import Path
 from prepare_recompilation import ROOT, EXPECTED, sha
 from stage_aot_host import write_exact
 from stage_metro_xam_aot import BINDINGS, rows, manifest
-from patch_metro_retail_routing import original_inventory, header as retail_header
+from metro_bindings import original_inventory, header as retail_header
 from metro_kernel_variables import header as kernel_header
 from stage_metro_profile_modules import inventory as profile_inventory,preflight_header
-from patch_metro_import_slots import (VALUE_SLOTS, VARIABLE_ORDINAL, VARIABLE_SLOT,
+from metro_bindings import (VALUE_SLOTS, VARIABLE_ORDINAL, VARIABLE_SLOT,
                                       VARIABLE_THUNK_SLOT, VARIABLE_TARGET, verify_slots)
 
 OLD = "add_executable(dash_17559 src/main.cpp)"

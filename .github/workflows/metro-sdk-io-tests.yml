@@ -3,39 +3,9 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'tools/patch_metro_public_verification.py'
+      - 'tools/sdk_pin.py'
       - 'tools/verify_retail_firmware.py'
-      - 'tools/patch_metro_io_runtime.py'
-      - 'tools/patch_metro_stfs_mount.py'
-      - 'tests/sdk/metro_stfs_mount.cpp'
-      - 'tests/sdk/metro_stfs_profile_overlay.cpp'
-      - 'tools/patch_metro_virtual_memory.py'
-      - 'tools/patch_metro_system_attach.py'
-      - 'tests/sdk/metro_system_attach.cpp'
-      - 'tests/sdk/metro_virtual_memory.cpp'
-      - 'tests/sdk/metro_io_runtime.cpp'
-      - 'tests/sdk/metro_original_fonts.cpp'
-      - 'tools/patch_metro_xex_views.py'
-      - 'tools/patch_metro_input_runtime.py'
-      - 'tests/sdk/metro_input_bridge.cpp'
-      - 'tools/patch_metro_startup_status.py'
-      - 'tools/patch_metro_audio_context.py'
-      - 'tools/patch_metro_gpu_ring.py'
-      - 'tools/patch_metro_scalar_codegen.py'
-      - 'tools/patch_metro_host_affinity.py'
-      - 'tests/sdk/metro_host_affinity.cpp'
-      - 'tests/sdk/metro_scalar_codegen.cpp'
-      - 'tools/patch_metro_graphics_notifications.py'
-      - 'tests/sdk/metro_graphics_notifications.cpp'
       - 'tools/stage_metro_hud_skin_fixture.py'
-      - 'tools/patch_metro_import_slots.py'
-      - 'tools/patch_metro_module_identity.py'
-      - 'tests/sdk/metro_gpu_ring.cpp'
-      - 'tests/sdk/metro_audio_context.cpp'
-      - 'tests/sdk/metro_startup_status.cpp'
-      - 'tools/patch_metro_console_config.py'
-      - 'tests/sdk/metro_xconfig.cpp'
-      - 'tests/sdk/metro_xex_isolation.cpp'
       - '.github/workflows/metro-sdk-io-tests.yml'
 permissions:
   contents: read
@@ -49,8 +19,8 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          repository: rexglue/rexglue-sdk
-          ref: a3e1d82678ca20d68d4837a8e9ee4652ff073745
+          repository: lizardpeter/rexglue-sdk
+          ref: 0d30144cd869a92dc7e239a9adea9ada4c3a9058
           path: build/sdk-source
           submodules: recursive
           fetch-depth: 0
@@ -58,27 +28,8 @@ jobs:
       - uses: ./build/sdk-source/.github/actions/setup-toolchain
         with:
           platform: linux-amd64
-      - name: Patch original hosted I/O and add real guest-thread cases
-        run: |
-          python -m unittest discover -s tests -p test_metro_io_runtime.py
-          python tools/patch_metro_device_control.py build/sdk-source
-          python tools/patch_metro_io_runtime.py build/sdk-source --tests tests/sdk/metro_io_runtime.cpp
-          python tools/patch_metro_stfs_mount.py build/sdk-source --tests tests/sdk/metro_stfs_mount.cpp
-          cat tests/sdk/metro_stfs_profile_overlay.cpp >> build/sdk-source/tests/unit/filesystem/file_system_test.cpp
-          python tools/patch_metro_virtual_memory.py build/sdk-source --tests tests/sdk/metro_virtual_memory.cpp
-          python tools/patch_rexglue_function_tables.py build/sdk-source
-          python tools/patch_metro_xex_views.py build/sdk-source --tests tests/sdk/metro_xex_isolation.cpp
-          python tools/patch_metro_input_runtime.py build/sdk-source --tests tests/sdk/metro_input_bridge.cpp
-          python tools/patch_metro_system_attach.py build/sdk-source --tests tests/sdk/metro_system_attach.cpp
-          python tools/patch_metro_console_config.py build/sdk-source --tests tests/sdk/metro_xconfig.cpp
-          python tools/patch_metro_startup_status.py build/sdk-source --tests tests/sdk/metro_startup_status.cpp
-          python tools/patch_metro_audio_context.py build/sdk-source --tests tests/sdk/metro_audio_context.cpp
-          python tools/patch_metro_gpu_ring.py build/sdk-source --tests tests/sdk/metro_gpu_ring.cpp
-          python tools/patch_metro_scalar_codegen.py build/sdk-source --tests tests/sdk/metro_scalar_codegen.cpp
-          python tools/patch_metro_host_affinity.py build/sdk-source --tests tests/sdk/metro_host_affinity.cpp
-          python tools/patch_metro_module_identity.py build/sdk-source
-          python tools/patch_metro_import_slots.py build/sdk-source
-          python tools/patch_metro_graphics_notifications.py build/sdk-source --tests tests/sdk/metro_graphics_notifications.cpp
+      - name: Verify the pinned SDK fork
+        run: python tools/verify_sdk_fork.py build/sdk-source
       - uses: actions/checkout@v4
         with:
           repository: kyz/libmspack
@@ -92,7 +43,6 @@ jobs:
           cc -shared -fPIC -O2 -I"$source" tools/lzx_adapter.c "$source/lzxd.c" -o build/lzx_adapter.so
           python tools/metro_font_signature_evidence.py --lzx build/lzx_adapter.so --output build/font-native-evidence.json --native-fixtures build/font-native-fixtures
           python tools/stage_metro_hud_skin_fixture.py --lzx build/lzx_adapter.so --output build/hud-skin-native-fixtures
-          cat tests/sdk/metro_original_fonts.cpp >> build/sdk-source/tests/unit/kernel/files_test.cpp
       - name: Restore compiler cache
         uses: actions/cache/restore@v4
         with:
@@ -119,7 +69,7 @@ jobs:
           cd "$(dirname "$runner")"
           export METRO_ORIGINAL_FONT_FIXTURES="$GITHUB_WORKSPACE/build/font-native-fixtures"
           export METRO_ORIGINAL_HUD_SKIN_FIXTURES="$GITHUB_WORKSPACE/build/hud-skin-native-fixtures"
-          "$runner" '[metro_stfs_open_file],[metro_graphics_notification],[metro_original_fonts],[metro_profile_mount],[metro_io_runtime],[metro_xex_isolation],[metro_input_bridge],[metro_xconfig],[metro_startup_status],[metro_vm],[kernel][memory],[metro_system_attach],[metro_audio_context],[metro_gpu_ring],[metro_scalar_codegen],[metro_host_affinity]' --reporter compact
+          "$runner" '[metro_stfs_open_file],[metro_graphics_notification],[metro_original_fonts],[metro_profile_mount],[metro_io_runtime],[metro_xex_isolation],[metro_input_bridge],[metro_xconfig],[metro_startup_status],[metro_vm],[kernel][memory],[metro_system_attach],[metro_audio_context],[metro_gpu_ring],[metro_scalar_codegen],[metro_host_affinity],[base][container],[filesystem]' --reporter compact
       - name: Retain reusable compiler cache
         if: always()
         uses: actions/cache/save@v4

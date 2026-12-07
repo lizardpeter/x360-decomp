@@ -6,7 +6,7 @@ The repository follows Ghosts, Black Ops II and Black Ops III: generated analysi
 
 - [Working rules](AGENTS.md) · [Status](STATUS.md) · [Roadmap](docs/roadmap.md)
 - [Original input contract](docs/originals.md) · [Verification](docs/verification.md)
-- [Pinned sources](target.toml)
+- [Pinned sources](target.toml) · [SDK fork](docs/sdk-fork.md)
 
 ## First analysis
 

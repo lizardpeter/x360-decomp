@@ -32,8 +32,8 @@ jobs:
         run: python tools/fetch_originals.py --only dash_basic --only system_update --only jrunner --only xebuild
       - uses: actions/checkout@v4
         with:
-          repository: rexglue/rexglue-sdk
-          ref: a3e1d82678ca20d68d4837a8e9ee4652ff073745
+          repository: lizardpeter/rexglue-sdk
+          ref: 0d30144cd869a92dc7e239a9adea9ada4c3a9058
           path: build/sdk-source
           submodules: recursive
           persist-credentials: false

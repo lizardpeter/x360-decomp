@@ -9,6 +9,8 @@ Acceptance gates: instruction semantics (including VMX128), import/ordinal and r
 
 ## Initial AOT trial
 
+Historical: the untouched v0.11.0 release trials below have been removed. Builds now use the pinned SDK fork; see [sdk-fork.md](sdk-fork.md).
+
 Use ReXGlue v0.11.0 as a separate experimental translator; the Linux amd64 release archive is pinned by SHA-256 in the workflow. This differs from the earlier v0.10.0 source reference. Stage the exact compressed dashboard and PIRS-extracted XAM by original hashes, then generate separate minimal manifests. This trial supplies no copied hints, forced code generation, privilege bypasses, or host-service overrides. A failed codegen run is diagnostic, not a reconstructed function count.
 
 The jobs test strict code generation only. Original XEX inputs are never executed, and generated C++ remains in ignored build directories. Public CI publishes counts and hashes only, not generated source, firmware, assets or logs. The next gates are resolving missing control-flow targets, compiling/linking generated code with an appropriate host ABI, selecting authored function overrides, and integrating graphics, input and kernel services. The authored runtime and existing reference tests remain independent.
