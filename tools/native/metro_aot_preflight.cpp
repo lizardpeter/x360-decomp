@@ -1,6 +1,7 @@
 // Host-only mapping and dispatch preflight for the original Metro/XAM pair.
 // This never launches the dashboard or executes XAM's entry point.
 // It does execute one verified stackless heap-configuration leaf.
+#include <cstdio>
 #include <rex/app/app.h>
 #include <rex/apu/audio_system.h>
 #include <rex/gpu/graphics_system.h>
@@ -276,7 +277,7 @@ bool verify_local_profile_storage(TitleRuntime& title, bool require_profile) {
         if(++candidates>256)return false;
         const auto relative=item->name+"\\FFFE07D1\\00010000\\"+item->name;
         auto source=fs.OpenRelative(*content->file,relative,{.access=vfs::Access::kReadData,.require_file=true});
-        if(!source) {++failed;continue;}
+        if(!source) {std::cout<<"METRO_PROFILE_STORAGE reject=no_account_file"<<std::endl;++failed;continue;}
         // Match the stager's basic identity and content constraints. Do
         // not call this proof of a cryptographic signature or local sign-in.
         std::array<rex::u8,0x3ad> header{};
@@ -293,16 +294,34 @@ bool verify_local_profile_storage(TitleRuntime& title, bool require_profile) {
             const unsigned digit=c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:c-'A'+10;
             directory_id=(directory_id<<4)|digit;
         }
-        if(size<0x971Au || size>64ull*1024*1024 || header_size<0x971Au ||
-           header_size>size || ((rex::u64(header_size)+0xfffu)&~0xfffull)>size ||
-           (stored_id!=0 && stored_id!=directory_id) || !read || *read!=header.size() || header[0]!='C' || header[1]!='O' ||
-           header[2]!='N' || header[3]!=' ' || be32(0x344)!=0x10000 ||
-           (be32(0x348)!=1 && be32(0x348)!=2) || be32(0x360)!=0xfffe07d1u ||
-           header[0x379]!=0x24 || be32(0x3a9)!=0) {
+        // Report the first structural check that fails, with structural
+        // values only (sizes, magic, type fields), never identities.
+        const char* reason=nullptr;
+        if(!read || *read!=header.size())reason="short_read";
+        else if(size<0x971Au || size>64ull*1024*1024)reason="package_size";
+        else if(header_size<0x971Au || header_size>size ||
+                ((rex::u64(header_size)+0xfffu)&~0xfffull)>size)reason="header_size";
+        else if(header[0]!='C' || header[1]!='O' || header[2]!='N' || header[3]!=' ')reason="magic";
+        else if(be32(0x344)!=0x10000)reason="content_type_0344";
+        else if(be32(0x348)!=1 && be32(0x348)!=2)reason="metadata_version_0348";
+        else if(be32(0x360)!=0xfffe07d1u)reason="title_id_0360";
+        else if(stored_id!=0 && stored_id!=directory_id)reason="profile_id_mismatch";
+        else if(header[0x379]!=0x24)reason="volume_descriptor_size_0379";
+        else if(be32(0x3a9)!=0)reason="descriptor_0x3a9";
+        if(reason) {
+            std::printf("METRO_PROFILE_STORAGE reject=%s size=0x%llX header_size=0x%X magic=%02X%02X%02X%02X "
+                        "0344=%08X 0348=%08X 0360=%08X 0379=%02X 03A9=%08X\n",
+                        reason,static_cast<unsigned long long>(size),header_size,
+                        header[0],header[1],header[2],header[3],be32(0x344),be32(0x348),
+                        be32(0x360),header[0x379],be32(0x3a9));
+            std::fflush(stdout);
             ++failed;continue;
         }
         constexpr std::string_view mount="\\Device\\MetroProfileCheck";
-        if(!fs.MountStfsFile(mount,*source->file)) {++failed;continue;}
+        if(!fs.MountStfsFile(mount,*source->file)) {
+            std::cout<<"METRO_PROFILE_STORAGE reject=stfs_mount"<<std::endl;
+            ++failed;continue;
+        }
         source->file.reset();
         // Open the actual parsed package directory, then release its handle
         // before removing the transient mount. No private member names leak.
@@ -312,7 +331,8 @@ bool verify_local_profile_storage(TitleRuntime& title, bool require_profile) {
             if(root)root_ok=bool((*root)->Next());
         }
         if(!fs.Unmount(mount))return false;
-        if(root_ok)++parsed;else ++failed;
+        if(root_ok)++parsed;
+        else {std::cout<<"METRO_PROFILE_STORAGE reject=empty_root"<<std::endl;++failed;}
     }
     std::cout<<"METRO_PROFILE_STORAGE candidates="<<candidates<<" parsed="<<parsed
              <<" failed="<<failed<<" sign_in_verified=false"<<std::endl;
