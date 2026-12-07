@@ -108,8 +108,19 @@ FILTER_TRACE={
     "generated_vk":{0x917D93D8:("vk_filter_install","entry",("r3",)),
                     0x917D9478:("vk_filter_install","previous",("r3","r31")),
                     0x917D63D0:("vk_filter_restore","entry",("r3",)),
-                    0x917D7D68:("vk_filter_handler","entry",("r3","r4","r5"))},
-    "generated_xam":{0x817ACA80:("XuiSetMessageFilter","entry",("r3","lr"))},
+                    0x917D7D68:("vk_filter_handler","entry",("r3","r4","r5")),
+                    0x917D7E2C:("vk_filter_handler","chain",("r11","r3","r4")),
+                    # Done/cancel: completion 917DEE78 picks status 0, 065B or
+                    # 04C7 and calls XMsgCompleteIORequest at 917DEECC; the
+                    # app then unloads itself through 917DEF40.
+                    0x917DEE78:("vk_complete","entry",("r3",)),
+                    0x917DEECC:("vk_complete","call",("r3","r4","r5")),
+                    0x917DEF40:("vk_unload","entry",("r3",)),
+                    0x917DDED8:("vk_lrc_get_input","entry",("r3",))},
+    "generated_xam":{0x817ACA80:("XuiSetMessageFilter","entry",("r3","lr")),
+                     0x816A2588:("XMsgCompleteIORequest","entry",("r3","r4","r5","lr")),
+                     0x816C8890:("XamAppUnloadSelf","entry",("lr",)),
+                     0x816DC468:("XamProfileCreate","entry",("lr",))},
 }
 
 def points():
