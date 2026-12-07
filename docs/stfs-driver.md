@@ -38,7 +38,11 @@ The driver checks the backing volume's sector size (≤ 0x1000), creates the dev
 
 Command 3 sets length 0x24, version 0; flags bit 0 read-only format, bit 1 active root table, bit 2 directory over-allocated (used < allocated), bit 3 directory index bounds valid (read-only volumes only); file table block count and first block; top hash (extension +0xA4); total blocks (+0x94); free blocks (+0x98 + +0x9C).
 
-## Host implementation status
+## Host implementation (SDK fork)
 
-- `STFSVolume` (SDK fork, src/filesystem/stfs_volume.*): writable, transacted volume with copy-on-write data and alternating hash-table copies; descriptor built per command 3. Tested against the strict package parser and an independent hash-tree check.
-- Still to do: a VFS provider over `STFSVolume` mounted at the request's device name over the backing file, and the two kernel exports above (device object layout as the existing host IoCreateDevice: 0x28 bytes, extension at +0x18).
+- `STFSVolume` (src/filesystem/stfs_volume.*): writable, transacted volume with copy-on-write data and alternating hash-table copies; descriptor built per command 3. Growth stops at the request capacity (`+0x10` >> 12 blocks) with STATUS_DISK_FULL, keeping the blocks the next commit needs for the directory.
+- `STFSVolumeProvider` mounts a volume at the request's device name. Files reach the package only at a commit, as on retail; a discard rebuilds the tree, and files opened before it fail.
+- `StfsCreateDevice` resolves the handle at `+0x18`, creates the device through the host IoCreateDevice (0x28 bytes, extension at +0x18 sized as retail), fills extension `+0x28` (handle), `+0x34` and `+0x77`, and returns the device (`+0x48`) and XAM's private area (`+0x4C`).
+- `StfsControlDevice` implements commands 0 to 5 as above. Lock and unlock succeed without a host lock because each host volume operation is already atomic under the mount mutex.
+- XAM tears a package down (81680FC0) with commands 0, 2, 3, then `IoDismountVolume` (unmounts the volume) and, for some packages, `IoDeleteDevice`, then closes the package handle.
+- Not yet reproduced: the volume error state that makes commands 2 to 5 return the stored error after an I/O failure.
