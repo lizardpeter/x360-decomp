@@ -39,3 +39,17 @@ class ProfileTrace(unittest.TestCase):
         verify_storage_join({"boundary_sites":sites})
         sites["StfsCreateDevice"].pop()
         with self.assertRaises(ValueError):verify_storage_join({"boundary_sites":sites})
+
+    def test_instrument_covers_every_planned_point(self):
+        import tempfile
+        import instrument_metro_profile as m
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d)
+            for module,plan in m.points().items():
+                (d/module).mkdir()
+                extra="DEFINE_REX_FUNC(sub_816DDB20)\n// METRO_GUEST_PC 816DDD20\n" if module=="generated_xam" else ""
+                (d/module/"a.cpp").write_text(extra+"".join(f"\t// METRO_GUEST_PC {a:08X}\n\tx;\n" for a in plan))
+            report=m.instrument(d)
+        for module,plan in m.points().items():
+            self.assertEqual(report[module]["covered"],len(plan))
+        self.assertIn("vk_filter_handler",[x["api"] for x in report["generated_vk"]["points"]])
