@@ -98,6 +98,20 @@ PROFILE_OBJECT_RESULTS={0x816F0FBC,0x816F1008}
 MARKER=re.compile(r"^(\s*)// METRO_GUEST_PC ([0-9A-Fa-f]{8})\s*$")
 STAMP="/* METRO_PROFILE_TRACE_INSERTED */"
 
+# Keyboard (vk.xex) message-filter lifecycle. The original installs a filter
+# per navigation object (917D93D8, call at 917D9474, previous filter returned
+# into r3 at 917D9478), restores it when the object is destroyed (917D63D0)
+# and chains to the previous filter from its handler (917D7D68). Original XAM
+# XuiSetMessageFilter (817ACA80) swaps one global. Only code addresses and
+# object identities are logged, never message contents or account data.
+FILTER_TRACE={
+    "generated_vk":{0x917D93D8:("vk_filter_install","entry",("r3",)),
+                    0x917D9478:("vk_filter_install","previous",("r3","r31")),
+                    0x917D63D0:("vk_filter_restore","entry",("r3",)),
+                    0x917D7D68:("vk_filter_handler","entry",("r3","r4","r5"))},
+    "generated_xam":{0x817ACA80:("XuiSetMessageFilter","entry",("r3","lr"))},
+}
+
 def points():
     xam={a:(name,"entry") for name,a in EXPORTS.items()}
     xam[SIGNIN_RETURN]=("XamUserGetSigninState","return")
@@ -106,8 +120,12 @@ def points():
         if a in xam or a+4 in xam:raise ValueError("duplicate original trace")
         xam[a]=(name,"call")
         if name in STATUS:xam[a+4]=(name,"return")
-    return {"generated_xam":xam,"generated_hud":{0x913F8D00:("hud","entry")},
+    result={"generated_xam":xam,"generated_hud":{0x913F8D00:("hud","entry")},
             **{"generated_"+name:{s[4]:(name,"entry")} for name,s in SPECS.items()}}
+    for module,extra in FILTER_TRACE.items():
+        if set(extra)&set(result[module]):raise ValueError("duplicate filter trace")
+        result[module].update(extra)
+    return result
 
 def verify_export_join(original):
     if original!=EXPORTS:raise ValueError("original offline profile export join differs")
@@ -126,7 +144,7 @@ def insert(source,module,plan):
         if not m:continue
         a=int(m[2],16)
         if a not in plan:continue
-        name,phase=plan[a];hits[a]+=1
+        name,phase,*regs=plan[a];hits[a]+=1
         p=m[1]
         exact_status=module=="generated_xam" and (a in ENUMERATION_RESULTS or a in STFS_RESULTS)
         # For return markers only classify the already-produced r3 status.
@@ -135,6 +153,11 @@ def insert(source,module,plan):
         if module=="generated_xam" and a==SIGNIN_RETURN:
             result='(ctx.r29.u32==0?"signed_out":(ctx.r29.u32==1?"local":(ctx.r29.u32==2?"online":"unknown")))'
         fmt,arg=("0x%08X","static_cast<unsigned>(ctx.r3.u32)") if exact_status else ("%s",result)
+        if regs:
+            # Register identity trace: code addresses and object handles only.
+            fmt=" ".join(f"{r}=0x%08X" for r in regs[0])
+            arg=",".join(f"static_cast<unsigned>(ctx.{r}.u32)" if r!="lr" else "static_cast<unsigned>(ctx.lr)"
+                         for r in regs[0])
         # These sites are shared by all XAM enumerators. Match the original
         # profile application and allocation message so unrelated calls
         # cannot exhaust sampling before a profile is requested.
