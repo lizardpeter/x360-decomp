@@ -755,7 +755,7 @@ xboxkrnl	001A	ExTerminateTitleProcess	host_stub	xam
 xboxkrnl	001B	ExThreadObjectType	host	bootanim,dash,xam
 xboxkrnl	001D	MmDoubleMapMemory	host_stub	xam
 xboxkrnl	001E	MmUnmapMemory	host_stub	xam
-xboxkrnl	001F	XeKeysGetConsoleCertificate	host_stub	xam
+xboxkrnl	001F	XeKeysGetConsoleCertificate	host	xam
 xboxkrnl	0021	FscSetCacheElementCount	host	dash
 xboxkrnl	0022	HalGetCurrentAVPack	host	dash,xam
 xboxkrnl	0024	HalOpenCloseODDTray	host_stub	dash,hud
