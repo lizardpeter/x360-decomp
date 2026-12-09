@@ -121,7 +121,10 @@ FILTER_TRACE={
     "generated_xam":{0x817ACA80:("XuiSetMessageFilter","entry",("r3","lr")),
                      0x816A2588:("XMsgCompleteIORequest","entry",("r3","r4","r5","lr")),
                      0x816C8890:("XamAppUnloadSelf","entry",("lr",)),
-                     0x816DC468:("XamProfileCreate","entry",("lr","r13"))},
+                     0x816DC468:("XamProfileCreate","entry",("lr","r13")),
+                     # Sign-in after creation: XamUserLogon (export 0x20B) and XamUserLogonEx (0x224).
+                     0x8199C630:("XamUserLogon","entry",("r4","r5","lr")),
+                     0x8199E3E0:("XamUserLogonEx","entry",("r4","r5","r6","lr"))},
 }
 
 def points():
