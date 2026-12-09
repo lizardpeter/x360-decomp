@@ -1099,8 +1099,8 @@ xboxkrnl	0246	XeKeysGetConsoleID	host	dash,xam
 xboxkrnl	0248	XeKeysQwNeRsaPrvCrypt	host_stub	xam
 xboxkrnl	0249	XeKeysHmacSha	host	dash,xam
 xboxkrnl	024B	XeKeysAesCbc	host_stub	dash,xam
-xboxkrnl	0254	XeKeysObfuscate	host_stub	dash,xam
-xboxkrnl	0255	XeKeysUnObfuscate	host_stub	dash,xam
+xboxkrnl	0254	XeKeysObfuscate	host	dash,xam
+xboxkrnl	0255	XeKeysUnObfuscate	host	dash,xam
 xboxkrnl	0256	XeKeysConsolePrivateKeySign	host	dash,xam
 xboxkrnl	0257	XeKeysConsoleSignatureVerification	host	xam
 xboxkrnl	0258	XeKeysVerifyRSASignature	host_stub	dash,xam
