@@ -1095,7 +1095,7 @@ xboxkrnl	023F	XeKeysGetStatus	host_stub	xam
 xboxkrnl	0241	XeKeysGetKeyProperties	host_stub	xam
 xboxkrnl	0242	XeKeysSetKey	host_stub	xam
 xboxkrnl	0244	XeKeysGetKey	host	dash,hud,xam
-xboxkrnl	0246	XeKeysGetConsoleID	host_stub	dash,xam
+xboxkrnl	0246	XeKeysGetConsoleID	host	dash,xam
 xboxkrnl	0248	XeKeysQwNeRsaPrvCrypt	host_stub	xam
 xboxkrnl	0249	XeKeysHmacSha	host	dash,xam
 xboxkrnl	024B	XeKeysAesCbc	host_stub	dash,xam
