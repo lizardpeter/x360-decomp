@@ -486,10 +486,21 @@ if [[ "$variant" == live-signin ]]; then
   full_screen live-signin-ui || live_failed signin_capture_failed
   grep -Fiq "$gamertag" "$out/live-signin-ui.txt" || live_failed profile_not_listed
   pulse_key space 1000 || live_failed profile_select_input_failed
-  # Signing in starts the original Live logon against the project's service.
-  for wait in 1 2 3 4 5 6; do
+  # A first connection asks for consent ("Do you want to connect, then check for and apply
+  # updates?") with No focused: Up to Yes, then A. Then the original Live logon runs against
+  # the project's service.
+  consented=false
+  for wait in 1 2 3 4 5 6 7 8 9 10; do
     settle 20 signed_in_frames_stalled
     full_screen "live-signed-in-$wait" || live_failed signed_in_capture_failed
+    if [[ "$consented" == false ]] && grep -Eiq 'want[[:space:]]+to[[:space:]]+connect' "$out/live-signed-in-$wait.txt"; then
+      pulse_key w 0001 || live_failed consent_focus_input_failed
+      settle 4 consent_frames_stalled
+      full_screen live-consent || live_failed consent_capture_failed
+      pulse_key space 1000 || live_failed consent_input_failed
+      consented=true
+      printf 'live_connect_consent=yes\n' >> "$out/receipt.txt"
+    fi
   done
   pulse_key BackSpace 2000 || true
   settle 30 home_frames_stalled
