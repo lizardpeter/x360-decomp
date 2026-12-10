@@ -295,12 +295,11 @@ if [[ "$variant" == create-profile ]]; then
   # the D pad moves over the 10x4 character grid and A enters a character.
   profile_screen profile-default-name || profile_failed keyboard_text_capture_failed
   grid=(1234567890 qwertyuiop "asdfghjkl-" "zxcvbnm_@.")
-  letters=abcdefghijklmnopqrstuvwxyz
-  gamertag="${letters:RANDOM%26:1}"
-  for _ in $(seq 1 7); do
-    pool="abcdefghijklmnopqrstuvwxyz0123456789"
-    gamertag+="${pool:RANDOM%36:1}"
-  done
+  # Letters and digits OCR cannot confuse (no i, l, o, 0 or 1).
+  letters=abcdefghjkmnpqrstuvwxyz
+  pool=abcdefghjkmnpqrstuvwxyz23456789
+  gamertag="${letters:RANDOM%${#letters}:1}"
+  for _ in $(seq 1 7); do gamertag+="${pool:RANDOM%${#pool}:1}"; done
   printf 'profile_gamertag=%s\n' "$gamertag" >> "$out/receipt.txt"
   pulse_key x 4000 || profile_failed keyboard_clear_input_failed
   # Read the focused key from the screen: the keyboard spans 800x240
@@ -358,7 +357,11 @@ else: print(f"{int((cy-332)//40.5)} {int((cx-384)//50.8)}")'
   before="$(read_frame)"
   wait_frames "$before" 4 >/dev/null || profile_failed keyboard_frames_stalled
   profile_screen profile-name || profile_failed keyboard_text_capture_failed
-  grep -Fiq "$gamertag" "$out/profile-name.txt" || profile_failed keyboard_name_not_typed
+  # Read the text field alone (712x42 at 238,256) as one line.
+  convert "$out/profile-name.png" -crop 712x42+238+256 +repage -colorspace gray -resize 300% png:- |
+    tesseract stdin stdout -l eng --psm 7 2>/dev/null > "$out/profile-name-field.txt" || true
+  printf 'profile_name_field=%s\n' "$(tr -d '\n' < "$out/profile-name-field.txt")" >> "$out/receipt.txt"
+  grep -Fiq "$gamertag" "$out/profile-name-field.txt" || profile_failed keyboard_name_not_typed
   pulse_key F10 0010 || profile_failed keyboard_submit_input_failed
   printf 'profile_creation_submit=true\n' >> "$out/receipt.txt"
 
@@ -391,8 +394,10 @@ else: print(f"{int((cy-332)//40.5)} {int((cx-384)//50.8)}")'
   full_screen() {
     local name="$1"
     import -window "$win" "$out/$name.png" || return 1
-    convert "$out/$name.png" -colorspace gray -resize 200% png:- |
-      tesseract stdin stdout -l eng --psm 11 2>/dev/null > "$out/$name.txt" || return 1
+    { convert "$out/$name.png" -colorspace gray -resize 200% png:- |
+        tesseract stdin stdout -l eng --psm 11 2>/dev/null
+      convert "$out/$name.png" -colorspace gray -negate -resize 300% png:- |
+        tesseract stdin stdout -l eng --psm 11 2>/dev/null; } > "$out/$name.txt" || return 1
     printf 'profile_signin_ocr frame=%s labels=%s\n' "$name" "$(paste -sd '|' "$out/$name.txt")"
   }
   signed_in=false
