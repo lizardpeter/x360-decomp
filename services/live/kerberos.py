@@ -27,7 +27,9 @@ from der import app, ctx, generalized_time, general_string, integer, octets, seq
 LOG = logging.getLogger("live.kerberos")
 
 ETYPE_RC4_HMAC = 23
+PA_ENC_TIMESTAMP = 2
 PA_XBOX_ACCOUNT_CREATION = 203
+USAGE_PA_ENC_TIMESTAMP = 1
 USAGE_AS_REP_ENC_PART = 8
 USAGE_ACCOUNT_CREATION = 1203
 USAGE_NONCE_CHECKSUM = 1026  # bytes 02 04 00 00 in KerbComputeKdcRequestNonceHmacKey

@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import accounts  # noqa: E402
 import der  # noqa: E402
 import kerberos  # noqa: E402
 import xcrypto  # noqa: E402
@@ -103,8 +104,40 @@ def handle_kerberos(data: bytes) -> list[bytes]:
                    kerberos.account_creation_padata(client_key, request.nonce, account))]
         return [KDC.as_reply(request, client_key, request.realm or "MACS.XBOX.COM",
                              request.cname or [serial.decode()], padata)]
-    LOG.warning("kerberos: AS-REQ without an XMACS preauth has no handler yet")
-    return []
+    return answer_as(request)
+
+
+def principal_key(request: kerberos.AsRequest) -> tuple[str, bytes] | None:
+    """The account an AS-REQ names: a machine account by its name, or a member by gamertag."""
+    if not request.cname:
+        return None
+    name = request.cname[0]
+    for path in STATE.glob("machine-*.json"):
+        saved = json.loads(path.read_text())
+        if bytes.fromhex(saved["name"]).rstrip(b"\0").decode("latin-1") == name:
+            return f"machine {saved['xuid']}", bytes.fromhex(saved["key"])
+    for account in accounts.load().values():
+        if name.lower() in (account["gamertag"].lower(), account["xuid"].lower()):
+            return f"member {account['gamertag']}", bytes.fromhex(account["key"])
+    return None
+
+
+def answer_as(request: kerberos.AsRequest) -> list[bytes]:
+    found = principal_key(request)
+    if found is None:
+        LOG.warning("AS-REQ for unknown principal %s@%s has no reply", request.cname, request.realm)
+        return []
+    who, key = found
+    stamp = request.pa(kerberos.PA_ENC_TIMESTAMP)
+    if stamp is not None:
+        sealed = der.decode(stamp).child(2).value
+        plain = xcrypto.rc4_hmac_decrypt(key, kerberos.USAGE_PA_ENC_TIMESTAMP, sealed)
+        if plain is None:
+            LOG.warning("AS-REQ for %s: the timestamp does not decrypt with its key", who)
+            return []
+        LOG.info("AS-REQ for %s: timestamp %s", who, der.dump(der.decode(plain)))
+    LOG.info("AS-REP for %s", who)
+    return [KDC.as_reply(request, key, request.realm, request.cname)]
 
 
 def handle_gateway(data: bytes) -> list[bytes]:
