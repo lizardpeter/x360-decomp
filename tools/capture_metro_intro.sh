@@ -13,6 +13,8 @@ export X360_METRO_BOOT=1 X360_METRO_INTRO=1 X360_METRO_LOCAL_PROFILES=0
 user_root="$(mktemp -d "$out/user.XXXXXXXX")"
 mode_width="${METRO_CAPTURE_WIDTH:-1280}"
 mode_height="${METRO_CAPTURE_HEIGHT:-720}"
+perf_args=()
+[[ "${METRO_INTRO_PERF:-0}" == 1 ]] && perf_args=(--gpu.vulkan.frame_stats=true)
 cd "$native"
 ./dash_17559 --title.game_root="$root" --title.entry=dash.xex --app.user_root="$user_root" \
   --ui.title="Metro integrated original boot" --ui.fullscreen=false \
@@ -20,7 +22,7 @@ cd "$native"
   --ui.video_mode_width="$mode_width" --ui.video_mode_height="$mode_height" \
   --gpu.driver=vulkan --gpu.vulkan.sparse_shared_memory=false \
   --gpu.resolution_scale_x=1 --gpu.resolution_scale_y=1 --gpu.xenos.async_shader_compilation=false \
-  --hid.mnk_mode=true --log.level=info --log.flush_level=info > "$out/integrated.log" 2>&1 &
+  --hid.mnk_mode=true "${perf_args[@]}" --log.level=info --log.flush_level=info > "$out/integrated.log" 2>&1 &
 pid=$!
 trap 'kill -KILL "$pid" 2>/dev/null || true' EXIT
 intro=0;dash=0;last_intro=0;last_dash=0
