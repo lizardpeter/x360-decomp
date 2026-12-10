@@ -140,7 +140,15 @@ FILTER_TRACE={
                      # loads the 0x63825363 cookie besides the receive path 8175E738).
                      0x8175D8E8:("XNet::IpDhcpSetState","entry",("r4","r5","lr")),
                      0x8175C948:("XNet::IpXmitDhcp","entry",("r3","r4","lr")),
-                     0x8175E738:("XNet::IpRecvDhcp","entry",("r3","lr"))},
+                     0x8175E738:("XNet::IpRecvDhcp","entry",("r3","lr")),
+                     # The original logon task (retail 8199C838, XamUserLogonTaskProc in the 2015
+                     # reference) starts the Live logon through a vtable call (+0x40, target in
+                     # r11 at 8199D524), waits for it (+0x4C, result r3 at 8199D55C) and keeps
+                     # the logon result in r31 (8199D5D8) before mapping it to user errors.
+                     0x8199C838:("XamUserLogonTaskProc","entry",("r3","lr")),
+                     0x8199D524:("XamUserLogonTaskProc","logon_start",("r11","r6")),
+                     0x8199D55C:("XamUserLogonTaskProc","logon_wait",("r3",)),
+                     0x8199D5D8:("XamUserLogonTaskProc","logon_result",("r31",))},
 }
 
 def points():
