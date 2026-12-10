@@ -93,7 +93,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lizardpeter/rexglue-sdk
-          ref: fb5cd8d2264baf4175084ac058dce8bfa52cb183
+          ref: 4c9b5461ddde55732acdf64f58e8e5dbf76f4407
           path: build/sdk-source
           submodules: recursive
           fetch-depth: 0
@@ -144,7 +144,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/sdk-source/out/install/linux-amd64
-          key: rexglue-linux-amd64-debug-release-fb5cd8d2264b
+          key: rexglue-linux-amd64-debug-release-4c9b5461ddde
       - name: Build corrected SDK
         if: steps.sdk_cache.outputs.cache-hit != 'true'
         working-directory: build/sdk-source
@@ -438,6 +438,13 @@ jobs:
           fi
           if [ -f "$out/boot.log" ]; then
             grep -E 'METRO_PROFILE_TRACE|METRO_STFS|METRO_UI_OPEN|METRO_GUEST_PAD|NtCreateFile failed|exception:' "$out/boot.log" > build/receipts/profile-create-runtime.log || true
+            # The hosted Ethernet adapter, the router and the project's Live service.
+            grep -E ' (NIC|NET) |NicGetOpt|NicSetOpt|XConfig' "$out/boot.log" | head -n 400 > build/receipts/profile-create-network.log || true
+            head -n 60 build/receipts/profile-create-network.log || true
+            if [ -f "$out/live.log" ]; then
+              cp "$out/live.log" build/receipts/profile-create-live.log
+              head -c 20000 "$out/live.log" || true
+            fi
             # The whole log less per-frame counters, for diagnosing what follows profile creation.
             grep -vE '^METRO_(BOOT|INTRO) (post_handoff_)?frames [0-9]+$|METRO_AUDIO_FLOW' "$out/boot.log" | gzip -9 > build/receipts/profile-create-boot.log.gz || true
             grep -E 'generated_createprofile|generated_vk|generated_deviceselector|XamShowCreateProfileUI|XuiSetMessageFilter|XMsgCompleteIORequest|XamAppUnloadSelf|XamProfileCreate|XamShowKeyboardUI|METRO_STFS|exception:' build/receipts/profile-create-runtime.log | grep -v '_ControlNavigateFilter phase=entry' | grep -v 'api=XMsgCompleteIORequest' | tail -n 120 || true

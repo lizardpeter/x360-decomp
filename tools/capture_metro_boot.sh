@@ -64,7 +64,12 @@ if [ "${X360_METRO_PROFILE_PROBE:-0}" = 1 ]; then
   export X360_METRO_GUIDE_UI="${X360_METRO_GUIDE_UI:-1}"
   profile_args=(--hid.guide_button=true --hid.keybind_guide=F9)
 fi
-./dash_17559 --title.game_root="$root" --title.entry=dash.xex --app.user_root="$user_root" \
+# The project's own Live service, reached through the hosted router at port + offset.
+live_offset=20000
+python3 "$script_dir/../services/live/server.py" --port-offset "$live_offset" --log "$out/live.log" \
+  > /dev/null 2>&1 &
+live_pid=$!
+./dash_17559 --title.game_root="$root" --kernel.live_port_offset="$live_offset" --title.entry=dash.xex --app.user_root="$user_root" \
   --gpu.vulkan.force_convert_quad_lists_to_triangle_lists="$quad" \
   --ui.title="Metro 17559 Native Boot" --ui.fullscreen=false \
   --ui.window_width=1280 --ui.window_height=720 "${mode_args[@]}" \
@@ -82,7 +87,12 @@ cleanup() {
   fi
   wait "$pid" 2>/dev/null || true
 }
-trap cleanup EXIT
+cleanup_all() {
+  cleanup
+  kill "$live_pid" 2>/dev/null || true
+  wait "$live_pid" 2>/dev/null || true
+}
+trap cleanup_all EXIT
 trap 'exit 124' TERM INT
 # A splash screen may be the first nonblank frame. Retain a sequence of
 # authentic, independently presented frames for visual menu inspection.
