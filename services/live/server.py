@@ -15,13 +15,17 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
+import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import der  # noqa: E402
+import kerberos  # noqa: E402
+import xcrypto  # noqa: E402
 
 LOG = logging.getLogger("live")
 
@@ -47,13 +51,59 @@ class Service(asyncio.DatagramProtocol):
             self.transport.sendto(reply, addr)
 
 
+KDC = kerberos.Kdc()
+STATE = Path(__file__).resolve().parent / "state"
+
+
+def machine_account(serial: bytes) -> kerberos.MachineAccount:
+    """The machine account XMACS issues to a console, kept so a console keeps its account."""
+    STATE.mkdir(exist_ok=True)
+    path = STATE / f"machine-{serial.decode('ascii', 'replace')}.json"
+    if path.exists():
+        saved = json.loads(path.read_text())
+        return kerberos.MachineAccount(int(saved["xuid"], 16), bytes.fromhex(saved["name"]),
+                                       saved["domain"], saved["realm"], bytes.fromhex(saved["key"]))
+    digits = int(serial.decode("ascii")) if serial.isdigit() else int.from_bytes(serial, "big")
+    account = kerberos.MachineAccount(
+        xuid=0xFA00000000000000 | (digits & 0xFFFFFFFFFFFF),
+        name=serial[:16], domain="xbox.com", realm="XBOX.COM", key=os.urandom(16))
+    path.write_text(json.dumps({"xuid": f"{account.xuid:016X}", "name": account.name.hex(),
+                                "domain": account.domain, "realm": account.realm,
+                                "key": account.key.hex()}))
+    LOG.info("XMACS created machine account %016X for console serial %s", account.xuid, serial)
+    return account
+
+
 def handle_kerberos(data: bytes) -> list[bytes]:
     try:
         message = der.decode(data)
         LOG.info("kerberos message:\n%s", der.dump(message))
     except der.DerError as error:
         LOG.warning("kerberos: not DER (%s): %s", error, data[:256].hex())
-    LOG.warning("kerberos: no reply implemented for this message yet")
+        return []
+    if message.cls != der.APPLICATION or message.tag != 10:
+        LOG.warning("kerberos: [APP %d] has no handler yet", message.tag)
+        return []
+    request = kerberos.parse_as_req(data)
+    LOG.info("AS-REQ cname=%s realm=%s sname=%s nonce=%08X etypes=%s padata=%s", request.cname,
+             request.realm, request.sname, request.nonce, request.etypes,
+             [(t, len(v)) for t, v in request.padata])
+    # XMACS: one preauth carries the client's key encrypted to the XMACS key (0x100 bytes), the
+    # time, the console serial number, and the console certificate and signature.
+    for kind, value in request.padata:
+        if len(value) < 0x114:
+            continue
+        client_key = xcrypto.xmacs_decrypt(value[:0x100])
+        if client_key is None:
+            continue
+        serial = value[0x108:0x114].rstrip(b"\0")
+        LOG.info("XMACS request: preauth %d, key %d bytes, serial %s", kind, len(client_key), serial)
+        account = machine_account(serial)
+        padata = [(kerberos.PA_XBOX_ACCOUNT_CREATION,
+                   kerberos.account_creation_padata(client_key, request.nonce, account))]
+        return [KDC.as_reply(request, client_key, request.realm or "MACS.XBOX.COM",
+                             request.cname or [serial.decode()], padata)]
+    LOG.warning("kerberos: AS-REQ without an XMACS preauth has no handler yet")
     return []
 
 

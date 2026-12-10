@@ -66,6 +66,7 @@ if [ "${X360_METRO_PROFILE_PROBE:-0}" = 1 ]; then
 fi
 # The project's own Live service, reached through the hosted router at port + offset.
 live_offset=20000
+python3 -c 'import cryptography' 2>/dev/null || python3 -m pip install --quiet cryptography
 python3 "$script_dir/../services/live/server.py" --port-offset "$live_offset" --log "$out/live.log" \
   > /dev/null 2>&1 &
 live_pid=$!
