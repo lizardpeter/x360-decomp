@@ -367,7 +367,8 @@ namespace live_account {
 inline constexpr rex::u32 kProfileCreate=0x816DC468, kGetCreationStatus=0x816D78A0,
     kCreateEnumerator=0x816DB860, kEnumerate=0x816D7860, kSaveAccountInfo=0x816DAFC8,
     kLoadAccountInfo=0x816DB020;
-inline constexpr rex::u32 kInfoSize=0x17C, kPending=0x3E5, kNoMoreFiles=0x12;
+// XamProfileGetCreationStatus answers E_PENDING until the creation task ends, then frees it.
+inline constexpr rex::u32 kInfoSize=0x17C, kPending=0x8000000A;
 
 inline std::string hex(const rex::u8* p,size_t n){
     static const char d[]="0123456789ABCDEF";std::string s;
