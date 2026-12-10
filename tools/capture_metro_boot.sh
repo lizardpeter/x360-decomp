@@ -20,6 +20,7 @@ case "$variant" in
     ;;
   guide) out="$native/metro-capture-guide"; quad=false;;
   create-profile) out="$native/metro-capture-create-profile"; quad=false;;
+  live-signin) out="$native/metro-capture-live-signin"; quad=false;;
   text-fit) out="$native/metro-capture-text-fit"; quad=false;;
   *) echo "Unknown capture variant: $variant" >&2; exit 2;;
 esac
@@ -31,7 +32,7 @@ rm -f "$out"/candidate-*.png "$out"/input-*.png "$out/next.png" "$out/receipt.tx
 export X360_METRO_BOOT=1
 export X360_METRO_LOCAL_PROFILES=1
 export X360_METRO_TEXT_CLIP_TRACE=1
-if [[ "$variant" == audio || "$variant" == system || "$variant" == create-profile ]]; then
+if [[ "$variant" == audio || "$variant" == system || "$variant" == create-profile || "$variant" == live-signin ]]; then
   unset X360_METRO_INTRO
 fi
 if [[ "$variant" == audio ]]; then
@@ -52,6 +53,21 @@ if [[ "$variant" == create-profile ]]; then
   export X360_METRO_GUIDE_LAUNCH=1
   unset X360_METRO_PROFILE_FIXTURE
   printf '%s\n' "$user_root" > "$out/profile-user-root.txt"
+fi
+if [[ "$variant" == live-signin ]]; then
+  # The project's Live service issues an account; the launcher saves it into a new profile
+  # through the original XamProfileCreate and XamProfileSaveAccountInfo before the dashboard runs.
+  export X360_METRO_PROFILE_PROBE=1
+  export X360_METRO_GUIDE_LAUNCH=1
+  unset X360_METRO_PROFILE_FIXTURE
+  python3 -c 'import cryptography' 2>/dev/null || python3 -m pip install --quiet cryptography
+  letters=abcdefghjkmnpqrstuvwxyz
+  pool=abcdefghjkmnpqrstuvwxyz23456789
+  gamertag="${letters:RANDOM%${#letters}:1}"
+  for _ in $(seq 1 7); do gamertag+="${pool:RANDOM%${#pool}:1}"; done
+  python3 "$script_dir/../services/live/accounts.py" create "$gamertag" "$out/live-account.bin" \
+    | tee "$out/live-account.txt"
+  export X360_METRO_LIVE_ACCOUNT="$out/live-account.bin"
 fi
 if [ "${X360_METRO_PROFILE_PROBE:-0}" = 1 ]; then
   if [ -n "${X360_METRO_PROFILE_FIXTURE:-}" ]; then
@@ -441,6 +457,53 @@ else: print(f"{int((cy-332)//40.5)} {int((cx-384)//50.8)}")'
   shows_gamertag profile-guide-signed-in || true
   printf 'sign_in_verified=%s\n' "$signed_in" | tee -a "$out/receipt.txt"
   [[ "$signed_in" == true ]] || profile_failed gamertag_not_shown
+  exit 0
+fi
+
+if [[ "$variant" == live-signin ]]; then
+  live_failed() {
+    printf 'live_signin_result=%s\n' "$1" | tee -a "$out/receipt.txt" >&2
+    exit 1
+  }
+  printf 'live_gamertag=%s\n' "$gamertag" >> "$out/receipt.txt"
+  grep -q '^METRO_LIVE pass account_saved' "$out/boot.log" || live_failed account_not_saved
+  full_screen() {
+    local name="$1"
+    import -window "$win" "$out/$name.png" || return 1
+    { convert "$out/$name.png" -colorspace gray -resize 200% png:- |
+        tesseract stdin stdout -l eng --psm 11 2>/dev/null
+      convert "$out/$name.png" -colorspace gray -negate -resize 300% png:- |
+        tesseract stdin stdout -l eng --psm 11 2>/dev/null; } > "$out/$name.txt" || return 1
+    printf 'live_signin_ocr frame=%s labels=%s\n' "$name" "$(paste -sd '|' "$out/$name.txt")"
+  }
+  settle() { local now; now="$(read_frame)"; wait_frames "$now" "$1" >/dev/null || live_failed "$2"; }
+  # The signed-out Guide offers Sign In on X; the sign-in UI lists the one profile, chosen with A.
+  pulse_key F9 0400 || live_failed guide_input_failed
+  settle 20 guide_frames_stalled
+  full_screen live-guide || live_failed guide_capture_failed
+  pulse_key x 4000 || live_failed signin_input_failed
+  settle 20 signin_frames_stalled
+  full_screen live-signin-ui || live_failed signin_capture_failed
+  grep -Fiq "$gamertag" "$out/live-signin-ui.txt" || live_failed profile_not_listed
+  pulse_key space 1000 || live_failed profile_select_input_failed
+  # Signing in starts the original Live logon against the project's service.
+  for wait in 1 2 3 4 5 6; do
+    settle 20 signed_in_frames_stalled
+    full_screen "live-signed-in-$wait" || live_failed signed_in_capture_failed
+  done
+  pulse_key BackSpace 2000 || true
+  settle 30 home_frames_stalled
+  full_screen live-home || live_failed home_capture_failed
+  pulse_key F9 0400 || live_failed guide_again_input_failed
+  settle 30 guide_again_frames_stalled
+  full_screen live-guide-signed-in || live_failed guide_again_capture_failed
+  shown=false
+  grep -Fiq "$gamertag" "$out/live-home.txt" "$out/live-guide-signed-in.txt" && shown=true
+  printf 'live_signin_gamertag_shown=%s\n' "$shown" | tee -a "$out/receipt.txt"
+  if [ -f "$out/live.log" ]; then
+    printf 'live_service_requests=%s\n' "$(grep -c ' <- ' "$out/live.log" || true)" >> "$out/receipt.txt"
+  fi
+  [[ "$shown" == true ]] || live_failed gamertag_not_shown
   exit 0
 fi
 

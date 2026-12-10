@@ -10,6 +10,7 @@ from pathlib import Path
 LIVE = Path(__file__).resolve().parents[1] / "services" / "live"
 sys.path.insert(0, str(LIVE))
 
+import accounts  # noqa: E402
 import der  # noqa: E402
 import kerberos  # noqa: E402
 import server  # noqa: E402
@@ -64,6 +65,27 @@ class XmacsTest(unittest.TestCase):
         part = der.decode(xcrypto.rc4_hmac_decrypt(client_key, 8, enc))
         self.assertEqual((part.cls, part.tag), (der.APPLICATION, 25))
         self.assertEqual(part.children[0].child(2).int() & 0xFFFFFFFF, 0x1234ABCD)
+
+
+class AccountTest(unittest.TestCase):
+    def test_account_record_passes_the_console_checks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            accounts.STATE = Path(folder)
+            account = accounts.create("Lizard 360")
+            with self.assertRaises(ValueError):
+                accounts.create("lizard 360")
+            record = accounts.account_info(account)
+        self.assertEqual(len(record), 0x17C)
+        flags, = struct.unpack_from(">I", record, 0)
+        self.assertEqual(flags & 0x60000000, 0x20000000)  # Live enabled, not recovering
+        self.assertEqual(record[0x08:0x1C].decode("utf-16-be"), "Lizard 360")
+        self.assertEqual(record[0x26:0x28], b"\0\0")
+        xuid, = struct.unpack_from(">Q", record, 0x28)
+        self.assertEqual(xuid >> 48, 0x0009)
+        self.assertEqual(record[0x3C:0x44], b"xbox.com")
+        self.assertEqual(record[0x4F], 0)
+        self.assertEqual(record[0x67], 0)
+        self.assertNotEqual(record[0x68:0x78], bytes(16))
 
 
 if __name__ == "__main__":

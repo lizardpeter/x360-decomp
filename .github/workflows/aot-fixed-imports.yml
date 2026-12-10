@@ -470,6 +470,43 @@ jobs:
             !build/fixed-imports/dash_17559/native/metro-capture-create-profile/profile-user-root.txt
             build/fixed-imports/dash_17559/native/metro-capture-create-profile/receipt.txt
           if-no-files-found: ignore
+      - name: Sign a Live account in on the original dashboard
+        if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true
+        env:
+          METRO_CAPTURE_VARIANT: live-signin
+        run: |
+          if ! command -v tesseract >/dev/null; then
+            sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+          fi
+          folder="$PWD/build/fixed-imports/dash_17559"
+          out="$folder/native/metro-capture-live-signin"
+          status=0
+          timeout --kill-after=10s 360s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_metro_boot.sh "$folder/native" "$folder/inputs" || status=$?
+          if [ -f "$out/receipt.txt" ]; then
+            cp "$out/receipt.txt" build/receipts/live-signin-navigation.txt
+            cat "$out/receipt.txt"
+          fi
+          if [ -f "$out/boot.log" ]; then
+            grep -E '^METRO_LIVE ' "$out/boot.log" || true
+            grep -E ' (NIC|NET) |XeKeys|XConfig|METRO_LIVE' "$out/boot.log" | head -n 600 > build/receipts/live-signin-network.log || true
+            grep -vE '^METRO_(BOOT|INTRO) (post_handoff_)?frames [0-9]+$|METRO_AUDIO_FLOW' "$out/boot.log" | gzip -9 > build/receipts/live-signin-boot.log.gz || true
+            python tools/symbolize_metro_crash.py "$out/boot.log" "$folder/native" "$SDK" > build/receipts/live-signin-symbolized.txt
+          fi
+          if [ -f "$out/live.log" ]; then
+            cp "$out/live.log" build/receipts/live-signin-live.log
+            head -c 30000 "$out/live.log" || true
+          fi
+          exit "$status"
+      - name: Upload Live sign-in screen evidence
+        if: always() && inputs.profile_modules == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: metro-native-live-signin
+          path: |
+            build/fixed-imports/dash_17559/native/metro-capture-live-signin/live-*.png
+            build/fixed-imports/dash_17559/native/metro-capture-live-signin/live-*.txt
+            build/fixed-imports/dash_17559/native/metro-capture-live-signin/receipt.txt
+          if-no-files-found: ignore
       - name: Compare opt-in Metro terminal glyph fit
         if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true
         env:

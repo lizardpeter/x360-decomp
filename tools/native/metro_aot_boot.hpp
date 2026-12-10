@@ -23,6 +23,9 @@
 #include <chrono>
 #include <cstdlib>
 #include <string_view>
+#include <fstream>
+#include <thread>
+#include <vector>
 
 namespace metro_boot {
 inline constexpr char kXamPath[] = "game:\\xam.xex";
@@ -353,6 +356,98 @@ inline void intro_control(PPCContext& ctx,rex::u8* base) {
     ctx.r3.u64=0;
 }
 
+// Live account provisioning (X360_METRO_LIVE_ACCOUNT): a host stand-in for the sign-up and
+// recovery UI. That UI ends in two original XAM calls, which run here on the dashboard's main
+// guest thread before its entry: XamProfileCreate (export 0x230, the call createprofile makes:
+// flags 1, a zero device selecting the default, no XUID, the account record with only the
+// gamertag, zeroed settings) and XamProfileSaveAccountInfo (0x239) with the Live account the
+// project's Live service issued (services/live/accounts.py). XAM writes, obfuscates and signs the
+// profile itself. The offline XUID is kept in <user root>/live-profile so a later boot reuses it.
+namespace live_account {
+inline constexpr rex::u32 kProfileCreate=0x816DC468, kGetCreationStatus=0x816D78A0,
+    kCreateEnumerator=0x816DB860, kEnumerate=0x816D7860, kSaveAccountInfo=0x816DAFC8,
+    kLoadAccountInfo=0x816DB020;
+inline constexpr rex::u32 kInfoSize=0x17C, kPending=0x3E5, kNoMoreFiles=0x12;
+
+inline std::string hex(const rex::u8* p,size_t n){
+    static const char d[]="0123456789ABCDEF";std::string s;
+    for(size_t i=0;i<n;++i){s+=d[p[i]>>4];s+=d[p[i]&15];}
+    return s;
+}
+
+inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
+    namespace fs=std::filesystem;
+    auto fail=[](const char* why){std::cout<<"METRO_LIVE fail "<<why<<std::endl;return false;};
+    std::ifstream in(path,std::ios::binary);
+    std::vector<rex::u8> record((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
+    if(record.size()!=kInfoSize)return fail("account_record_size");
+    auto& runtime=thread->GetRuntime();
+    auto& memory=runtime.GetGuestMemory();
+    auto block=memory.Allocate(0x2000,16,rex::kernel::GuestProtect::kReadWrite,
+                               rex::kernel::GuestHeap::kSystem);
+    if(!block)return fail("guest_allocation");
+    const rex::u32 b=*block, info=b, device=b+0x180, handle=b+0x1A0, xuid_out=b+0x1A8,
+        enum_handle=b+0x1B0, item=b+0x1C0, settings=b+0x200, loaded=b+0xC00;
+    rex::u8* host=reinterpret_cast<rex::u8*>(memory.GetWritableSpan(b,0x2000)->data());
+    std::fill(host,host+0x2000,rex::u8{0});
+    auto call=[&](rex::u32 fn,std::initializer_list<rex::u64> list){
+        std::vector<rex::u64> args(list);
+        return static_cast<rex::u32>(entry.dispatcher->Execute(thread->GetThreadState(),fn,
+                                                               args.data(),args.size()));
+    };
+    auto be64=[](const rex::u8* p){rex::u64 v=0;for(int i=0;i<8;++i)v=v<<8|p[i];return v;};
+    auto be32=[](const rex::u8* p){return rex::u32(p[0])<<24|rex::u32(p[1])<<16|rex::u32(p[2])<<8|p[3];};
+    const fs::path marker=REX_PATHS().user_root.Get()/"live-profile";
+    rex::u64 xuid=0;
+    if(std::ifstream saved(marker);saved){std::string t;saved>>t;xuid=std::stoull(t,nullptr,16);}
+    if(!xuid){
+        // A new account record carries only the gamertag; XAM sets its flags.
+        std::copy(record.begin()+0x08,record.begin()+0x28,host+0x08);
+        const auto created=call(kProfileCreate,{1,device,0,info,settings,0,0,handle});
+        std::cout<<"METRO_LIVE profile_create result=0x"<<std::hex<<created<<std::dec<<std::endl;
+        if(created!=0)return fail("profile_create");
+        rex::u32 status=kPending;
+        for(int i=0;i<600 && status==kPending;++i){
+            status=call(kGetCreationStatus,{be32(host+0x1A0),xuid_out});
+            if(status==kPending)std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        std::cout<<"METRO_LIVE profile_creation_status=0x"<<std::hex<<status<<std::dec<<std::endl;
+        if(status!=0)return fail("profile_creation");
+        xuid=be64(host+0x1A8);
+        std::ofstream(marker)<<std::hex<<xuid<<std::endl;
+    }
+    std::cout<<"METRO_LIVE profile_xuid="<<std::hex<<xuid<<std::dec<<std::endl;
+    // The profile's device comes from the original profile enumeration.
+    if(call(kCreateEnumerator,{0,enum_handle})!=0)return fail("profile_enumerator");
+    rex::u32 device_id=0;
+    for(int i=0;i<16;++i){
+        std::fill(host+0x1C0,host+0x1C0+0x28,rex::u8{0});
+        const auto r=call(kEnumerate,{be32(host+0x1B0),0,item,0});
+        if(r!=0)break;
+        std::cout<<"METRO_LIVE profile_item="<<hex(host+0x1C0,0x28)<<std::endl;
+        if(be64(host+0x1C0)==xuid)device_id=be32(host+0x1C8);
+    }
+    rex::kernel::CloseOwned(runtime.GetObjectTable(),be32(host+0x1B0));
+    std::cout<<"METRO_LIVE profile_device=0x"<<std::hex<<device_id<<std::dec<<std::endl;
+    if(!device_id)return fail("profile_not_enumerated");
+    const auto read=call(kLoadAccountInfo,{device_id,xuid,loaded});
+    std::cout<<"METRO_LIVE load_account_info=0x"<<std::hex<<read<<" flags=0x"<<be32(host+0xC00)
+             <<std::dec<<std::endl;
+    if(read!=0)return fail("load_account_info");
+    // Keep the console's own flag bits and add the Live account.
+    const rex::u32 flags=be32(host+0xC00)|be32(record.data());
+    std::copy(record.begin(),record.end(),host+0xC00);
+    host[0xC00]=rex::u8(flags>>24);host[0xC01]=rex::u8(flags>>16);
+    host[0xC02]=rex::u8(flags>>8);host[0xC03]=rex::u8(flags);
+    const auto saved=call(kSaveAccountInfo,{device_id,xuid,loaded});
+    std::cout<<"METRO_LIVE save_account_info=0x"<<std::hex<<saved<<std::dec<<std::endl;
+    if(saved!=0)return fail("save_account_info");
+    std::cout<<"METRO_LIVE pass account_saved online_xuid="<<hex(record.data()+0x28,8)<<std::endl;
+    (void)memory.Free(b);
+    return true;
+}
+}  // namespace live_account
+
 inline void startup(PPCContext& ctx, rex::u8* base) {
     auto* thread = rex::kernel::KernelThread::GetCallingThread();
     if (!thread || !thread->IsMainThread() || !entry.dashboard ||
@@ -422,6 +517,9 @@ inline void startup(PPCContext& ctx, rex::u8* base) {
         const auto ready = memory.Load<rex::be_u32>(0x81AAC264);
         std::cout << "METRO_GUIDE_LAUNCH complete ready="
                   << (ready && static_cast<rex::u32>(*ready) != 0) << std::endl;
+    }
+    if (const char* account=std::getenv("X360_METRO_LIVE_ACCOUNT"); account && *account) {
+        if (!live_account::provision(thread,account)) thread->Exit(1);
     }
     attached.store(true, std::memory_order_release);
     std::cout << "METRO_BOOT pass xam_attach\nMETRO_BOOT pass dashboard_entry" << std::endl;
