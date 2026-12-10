@@ -290,9 +290,37 @@ if [[ "$variant" == create-profile ]]; then
   profile_screen profile-keyboard || profile_failed keyboard_capture_failed
   grep -Eiq 'gamertag|profile name|done|backspace' "$out/profile-keyboard.txt" ||
     profile_failed keyboard_unrecognized
-  # Empty test storage opens the keyboard with the valid default Player1
-  # selected. Accept it as-is so cursor movement cannot overwrite the name.
+  # The keyboard opens with the default Player1 selected and focus on "1".
+  # Type a random name with the original on-screen keys: X (Backspace)
+  # clears the selection, the D pad moves over the 10x4 character grid and
+  # A enters the focused character.
+  profile_screen profile-default-name || profile_failed keyboard_text_capture_failed
+  grid=(1234567890 qwertyuiop "asdfghjkl-" "zxcvbnm_@.")
+  letters=abcdefghijklmnopqrstuvwxyz
+  gamertag="${letters:RANDOM%26:1}"
+  for _ in $(seq 1 7); do
+    pool="abcdefghijklmnopqrstuvwxyz0123456789"
+    gamertag+="${pool:RANDOM%36:1}"
+  done
+  printf 'profile_gamertag=%s\n' "$gamertag" >> "$out/receipt.txt"
+  pulse_key x 4000 || profile_failed keyboard_clear_input_failed
+  row=0;col=0
+  for ((i=0;i<${#gamertag};i++)); do
+    ch="${gamertag:i:1}"
+    for r in 0 1 2 3; do
+      line="${grid[r]}"; idx="${line%%"$ch"*}"
+      if [[ "$idx" != "$line" ]]; then trow=$r;tcol=${#idx};break; fi
+    done
+    while ((row<trow)); do pulse_key s 0002 || profile_failed keyboard_move_failed; row=$((row+1)); done
+    while ((row>trow)); do pulse_key w 0001 || profile_failed keyboard_move_failed; row=$((row-1)); done
+    while ((col<tcol)); do pulse_key d 0008 || profile_failed keyboard_move_failed; col=$((col+1)); done
+    while ((col>tcol)); do pulse_key a 0004 || profile_failed keyboard_move_failed; col=$((col-1)); done
+    pulse_key space 1000 || profile_failed keyboard_type_failed
+  done
+  before="$(read_frame)"
+  wait_frames "$before" 4 >/dev/null || profile_failed keyboard_frames_stalled
   profile_screen profile-name || profile_failed keyboard_text_capture_failed
+  grep -Fiq "$gamertag" "$out/profile-name.txt" || profile_failed keyboard_name_not_typed
   pulse_key F10 0010 || profile_failed keyboard_submit_input_failed
   printf 'profile_creation_submit=true\n' >> "$out/receipt.txt"
 
@@ -305,18 +333,49 @@ if [[ "$variant" == create-profile ]]; then
   if grep -Eiq 'hard[[:space:]]+(drive|disk)' "$out/profile-submitted.txt"; then
     pulse_key space 1000 || profile_failed local_device_input_failed
   fi
+  written=false
   for _ in $(seq 1 30); do
     for package in "$user_root"/metro-17559/profile-storage/Content/*/FFFE07D1/00010000/*; do
-      if [[ -f "$package" && -s "$package" ]]; then
-        printf 'profile_creation_result=guest_package_written\n' >> "$out/receipt.txt"
-        exit 0
-      fi
+      if [[ -f "$package" && -s "$package" ]]; then written=true; fi
     done
+    [[ "$written" == true ]] && break
     kill -0 "$pid" 2>/dev/null || profile_failed host_exited_after_submit
     sleep 0.5
   done
-  profile_screen profile-no-package || true
-  profile_failed no_package_written
+  if [[ "$written" != true ]]; then
+    profile_screen profile-no-package || true
+    profile_failed no_package_written
+  fi
+  printf 'profile_creation_result=guest_package_written\n' >> "$out/receipt.txt"
+
+  # Signed in: the original UI shows the new gamertag. Read the whole screen
+  # after the Guide settles, then on Home, then in the Guide again.
+  full_screen() {
+    local name="$1"
+    import -window "$win" "$out/$name.png" || return 1
+    convert "$out/$name.png" -colorspace gray -resize 200% png:- |
+      tesseract stdin stdout -l eng --psm 11 2>/dev/null > "$out/$name.txt" || return 1
+    printf 'profile_signin_ocr frame=%s labels=%s\n' "$name" "$(paste -sd '|' "$out/$name.txt")"
+  }
+  signed_in=false
+  shows_gamertag() { grep -Fiq "$gamertag" "$out/$1.txt" && signed_in=true; }
+  before="$(read_frame)"
+  wait_frames "$before" 30 >/dev/null || profile_failed signin_frames_stalled
+  full_screen profile-signed-in || profile_failed signin_capture_failed
+  shows_gamertag profile-signed-in || true
+  pulse_key BackSpace 2000 || profile_failed signin_back_input_failed
+  before="$(read_frame)"
+  wait_frames "$before" 30 >/dev/null || profile_failed home_frames_stalled
+  full_screen profile-home || profile_failed home_capture_failed
+  shows_gamertag profile-home || true
+  pulse_key F9 0400 || profile_failed signin_guide_input_failed
+  before="$(read_frame)"
+  wait_frames "$before" 30 >/dev/null || profile_failed signin_guide_frames_stalled
+  full_screen profile-guide-signed-in || profile_failed signin_guide_capture_failed
+  shows_gamertag profile-guide-signed-in || true
+  printf 'sign_in_verified=%s\n' "$signed_in" | tee -a "$out/receipt.txt"
+  [[ "$signed_in" == true ]] || profile_failed gamertag_not_shown
+  exit 0
 fi
 
 if [[ "$variant" == system ]]; then

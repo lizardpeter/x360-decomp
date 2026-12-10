@@ -24,6 +24,8 @@ cd "$native"
 pid=$!
 trap 'kill -KILL "$pid" 2>/dev/null || true' EXIT
 intro=0;dash=0;last_intro=0;last_dash=0
+# Optional CPU profile of the running intro (METRO_INTRO_PERF=1): where its update time goes.
+perf_started=false
 last_sample_time=-2
 # This is a diagnostic observation budget, not a guest handoff deadline.
 : > "$out/dashboard-samples.txt"
@@ -31,6 +33,11 @@ deadline=$((SECONDS+110))
 while ((SECONDS<deadline)); do
     kill -0 "$pid" 2>/dev/null || break
     win="$(xdotool search --onlyvisible --pid "$pid" 2>/dev/null | head -1 || true)"
+    if [[ "${METRO_INTRO_PERF:-0}" == 1 && "$perf_started" == false ]] &&
+       grep -Eq '^METRO_INTRO frames (2[0-9]|[3-9][0-9]|[0-9]{3,})$' "$out/integrated.log"; then
+        perf record -F 199 -g -p "$pid" -o "$out/perf.data" -- sleep 25 > "$out/perf-record.log" 2>&1 &
+        perf_started=true
+    fi
     if [[ -n "$win" ]]; then
         frame="$(grep -E '^METRO_INTRO frames [0-9]+$' "$out/integrated.log" | tail -1 | awk '{print $3}' || true)"
         if [[ "$frame" =~ ^[0-9]+$ ]] && ((frame>=last_intro+4 && intro<12 && SECONDS-last_sample_time>=2)) &&
@@ -64,6 +71,11 @@ while ((SECONDS<deadline)); do
     if ((dash>=4)); then break; fi
     sleep 0.4
 done
+if [[ "$perf_started" == true ]]; then
+    wait %perf 2>/dev/null || sleep 26
+    perf report -i "$out/perf.data" --stdio --no-children --sort comm > "$out/perf-threads.txt" 2>&1 || true
+    perf report -i "$out/perf.data" --stdio --no-children --sort comm,dso,sym -g none --percent-limit 0.5 > "$out/perf-symbols.txt" 2>&1 || true
+fi
 alive=false
 if kill -0 "$pid" 2>/dev/null; then
     alive=true

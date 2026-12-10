@@ -93,7 +93,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lizardpeter/rexglue-sdk
-          ref: 5a5a5ef62d5d30b0ac82eafc13c191a8dd9b027f
+          ref: bed522c001870ae514d488c640920f7b45c0e2c8
           path: build/sdk-source
           submodules: recursive
           fetch-depth: 0
@@ -144,7 +144,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/sdk-source/out/install/linux-amd64
-          key: rexglue-linux-amd64-debug-release-5a5a5ef62d5d
+          key: rexglue-linux-amd64-debug-release-bed522c00187
       - name: Build corrected SDK
         if: steps.sdk_cache.outputs.cache-hit != 'true'
         working-directory: build/sdk-source
@@ -313,7 +313,7 @@ jobs:
           folder="$PWD/build/fixed-imports/dash_17559"
           out="$folder/native/metro-capture-system"
           status=0
-          timeout --kill-after=10s 180s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_metro_boot.sh "$folder/native" "$folder/inputs" || status=$?
+          timeout --kill-after=10s 360s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_metro_boot.sh "$folder/native" "$folder/inputs" || status=$?
           printf '%s\n' "$status" > build/receipts/system-probe-exit-code.txt
           if [ -f "$out/receipt.txt" ]; then
             cp "$out/receipt.txt" build/receipts/system-probe-navigation.txt
@@ -431,7 +431,7 @@ jobs:
           folder="$PWD/build/fixed-imports/dash_17559"
           out="$folder/native/metro-capture-create-profile"
           status=0
-          timeout --kill-after=10s 180s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_metro_boot.sh "$folder/native" "$folder/inputs" || status=$?
+          timeout --kill-after=10s 360s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_metro_boot.sh "$folder/native" "$folder/inputs" || status=$?
           if [ -f "$out/receipt.txt" ]; then
             cp "$out/receipt.txt" build/receipts/profile-create-navigation.txt
             cat "$out/receipt.txt"
@@ -523,13 +523,17 @@ jobs:
         run: |
           folder="$PWD/build/fixed-imports/dash_17559"
           set +e
-          METRO_CAPTURE_WIDTH=640 METRO_CAPTURE_HEIGHT=480 timeout --kill-after=10s 130s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_metro_intro.sh "$folder/native" "$folder/inputs" "$PWD/build/integrated-intro"
+          # Profile the intro: its time-based animation needs updates under 100 ms apart.
+          sudo apt-get install -y -qq linux-tools-common "linux-tools-$(uname -r)" > /dev/null 2>&1 || true
+          sudo sysctl -q kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0 || true
+          METRO_INTRO_PERF=1 METRO_CAPTURE_WIDTH=640 METRO_CAPTURE_HEIGHT=480 timeout --kill-after=10s 160s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_metro_intro.sh "$folder/native" "$folder/inputs" "$PWD/build/integrated-intro"
           status=$?
           set -e
           if [ -f build/integrated-intro/integrated.log ]; then
             cp build/integrated-intro/integrated.log build/receipts/metro-integrated-intro.log
             python tools/symbolize_metro_crash.py build/integrated-intro/integrated.log "$folder/native" "$SDK" > build/receipts/metro-integrated-symbolized.txt
           fi
+          cp build/integrated-intro/perf-*.txt build/receipts/ 2>/dev/null || true
           exit "$status"
       - name: Upload isolated intro and post-handoff frame candidates
         if: always()
