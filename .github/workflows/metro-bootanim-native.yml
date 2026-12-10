@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lizardpeter/rexglue-sdk
-          ref: 4c9b5461ddde55732acdf64f58e8e5dbf76f4407
+          ref: c9103b61dc0258e795776ddface1f46f9a375892
           path: build/sdk-source
           submodules: recursive
           fetch-depth: 0
@@ -69,7 +69,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/sdk-source/out/install/linux-amd64
-          key: rexglue-linux-amd64-debug-release-4c9b5461ddde
+          key: rexglue-linux-amd64-debug-release-c9103b61dc02
       - name: Build corrected SDK
         if: steps.sdk_cache.outputs.cache-hit != 'true'
         working-directory: build/sdk-source
