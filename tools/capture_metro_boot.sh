@@ -325,43 +325,55 @@ elif cx>892: print("right")
 elif cy>492: print("below")
 else: print(f"{int((cy-332)//40.5)} {int((cx-384)//50.8)}")'
   }
-  for ((i=0;i<${#gamertag};i++)); do
-    ch="${gamertag:i:1}"
-    for r in 0 1 2 3; do
-      line="${grid[r]}"; idx="${line%%"$ch"*}"
-      if [[ "$idx" != "$line" ]]; then trow=$r;tcol=${#idx};break; fi
-    done
-    unfocused=0
-    for _ in $(seq 1 40); do
-      pos="$(focused_key)" || profile_failed keyboard_focus_capture_failed
-      case "$pos" in
-        # No green key: focus is above the keys, on the text field.
-        none) ((++unfocused<=3)) || profile_failed keyboard_focus_not_found
-              pulse_key s 0002 || profile_failed keyboard_move_failed; continue;;
-        left) pulse_key d 0008 || profile_failed keyboard_move_failed; continue;;
-        right) pulse_key a 0004 || profile_failed keyboard_move_failed; continue;;
-        below) pulse_key w 0001 || profile_failed keyboard_move_failed; continue;;
-      esac
-      read -r row col <<< "$pos"
-      if ((row<trow)); then pulse_key s 0002 || profile_failed keyboard_move_failed
-      elif ((row>trow)); then pulse_key w 0001 || profile_failed keyboard_move_failed
-      elif ((col<tcol)); then pulse_key d 0008 || profile_failed keyboard_move_failed
-      elif ((col>tcol)); then pulse_key a 0004 || profile_failed keyboard_move_failed
-      else break; fi
+  type_gamertag() {
+    for ((i=0;i<${#gamertag};i++)); do
+      ch="${gamertag:i:1}"
+      for r in 0 1 2 3; do
+        line="${grid[r]}"; idx="${line%%"$ch"*}"
+        if [[ "$idx" != "$line" ]]; then trow=$r;tcol=${#idx};break; fi
+      done
+      unfocused=0
+      for _ in $(seq 1 40); do
+        pos="$(focused_key)" || profile_failed keyboard_focus_capture_failed
+        case "$pos" in
+          # No green key: focus is above the keys, on the text field.
+          none) ((++unfocused<=3)) || profile_failed keyboard_focus_not_found
+                pulse_key s 0002 || profile_failed keyboard_move_failed; continue;;
+          left) pulse_key d 0008 || profile_failed keyboard_move_failed; continue;;
+          right) pulse_key a 0004 || profile_failed keyboard_move_failed; continue;;
+          below) pulse_key w 0001 || profile_failed keyboard_move_failed; continue;;
+        esac
+        read -r row col <<< "$pos"
+        if ((row<trow)); then pulse_key s 0002 || profile_failed keyboard_move_failed
+        elif ((row>trow)); then pulse_key w 0001 || profile_failed keyboard_move_failed
+        elif ((col<tcol)); then pulse_key d 0008 || profile_failed keyboard_move_failed
+        elif ((col>tcol)); then pulse_key a 0004 || profile_failed keyboard_move_failed
+        else break; fi
+        now="$(read_frame)"; wait_frames "$now" 2 >/dev/null || true
+      done
+      [[ "$pos" == "$trow $tcol" ]] || profile_failed keyboard_focus_unreached
+      # Let the focus settle before selecting, so the press is not taken
+      # while the keyboard is still moving.
+      now="$(read_frame)"; wait_frames "$now" 3 >/dev/null || true
+      pulse_key space 1000 || profile_failed keyboard_type_failed
       now="$(read_frame)"; wait_frames "$now" 2 >/dev/null || true
     done
-    [[ "$pos" == "$trow $tcol" ]] || profile_failed keyboard_focus_unreached
-    pulse_key space 1000 || profile_failed keyboard_type_failed
-    now="$(read_frame)"; wait_frames "$now" 2 >/dev/null || true
+  }
+  typed=false
+  for attempt in 1 2 3; do
+    type_gamertag
+    before="$(read_frame)"
+    wait_frames "$before" 4 >/dev/null || profile_failed keyboard_frames_stalled
+    profile_screen profile-name || profile_failed keyboard_text_capture_failed
+    # Read the text field alone (712x42 at 238,256) as one line.
+    convert "$out/profile-name.png" -crop 712x42+238+256 +repage -colorspace gray -resize 300% png:- |
+      tesseract stdin stdout -l eng --psm 7 2>/dev/null > "$out/profile-name-field.txt" || true
+    printf 'profile_name_field=%s\n' "$(tr -d '\n' < "$out/profile-name-field.txt")" >> "$out/receipt.txt"
+    if grep -Fiq "$gamertag" "$out/profile-name-field.txt"; then typed=true; break; fi
+    # A dropped or doubled character: erase what was typed and start again.
+    for _ in $(seq 1 15); do pulse_key x 4000 || profile_failed keyboard_clear_input_failed; done
   done
-  before="$(read_frame)"
-  wait_frames "$before" 4 >/dev/null || profile_failed keyboard_frames_stalled
-  profile_screen profile-name || profile_failed keyboard_text_capture_failed
-  # Read the text field alone (712x42 at 238,256) as one line.
-  convert "$out/profile-name.png" -crop 712x42+238+256 +repage -colorspace gray -resize 300% png:- |
-    tesseract stdin stdout -l eng --psm 7 2>/dev/null > "$out/profile-name-field.txt" || true
-  printf 'profile_name_field=%s\n' "$(tr -d '\n' < "$out/profile-name-field.txt")" >> "$out/receipt.txt"
-  grep -Fiq "$gamertag" "$out/profile-name-field.txt" || profile_failed keyboard_name_not_typed
+  [[ "$typed" == true ]] || profile_failed keyboard_name_not_typed
   pulse_key F10 0010 || profile_failed keyboard_submit_input_failed
   printf 'profile_creation_submit=true\n' >> "$out/receipt.txt"
 
