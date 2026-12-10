@@ -43,6 +43,27 @@ On the other side of the cable is a host router (`src/kernel/net/virtual_router.
 Live itself runs over UDP: Kerberos on 88 and the secure gateway on 3074, and the services behind
 the gateway travel inside that tunnel.
 
+## Status
+
+Run 48514428013 (create-profile capture) shows the original XNet on the hosted link:
+
+* XAM attaches, sees the link come up, and leases 10.36.0.100 over DHCP (DISCOVER, OFFER, REQUEST,
+  ACK), then announces itself with gratuitous ARP, joins IGMP groups and sends UPnP discovery.
+* Getting there took three fixes found in the original code: the link must be down until the
+  first attach (IpConfig runs before IpStart and records the state it sees); it must carry 0x10000
+  once known (the DHCP timer, retail 8175F700, waits for it); and the recompiler needed the
+  simplified condition register forms (`crmove` in the DHCP transmit path).
+* No Live traffic yet. The dashboard still says "Connect your Xbox 360 to the Internet": the
+  original XLiveBase starts a Live logon (`CXLiveLogon::LogonConnect`, an async message to
+  XLiveBase) only for a request that names Live-enabled users, and the profiles made so far are
+  offline (`XAMACCOUNTINFO` flags without 0x20000000, no online XUID, domain, realm or key).
+
+The service already answers the first Live step, the XMACS machine-account request, as the
+original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
+key (0x41) the client encrypts to; the matching private key is in `services/live/keys`. Like the
+hosted console keys, it was generated for this project, protects nothing and is the same in
+every install.
+
 ## The service
 
 `services/live/server.py` is the project's Live service. The CI captures start it with offset
