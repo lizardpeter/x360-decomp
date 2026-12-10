@@ -134,7 +134,13 @@ FILTER_TRACE={
                      0x8174CC40:("XNet::IpHandleLinkStateChange","entry",("r3","r4","lr")),
                      0x8174CC6C:("XNet::IpHandleLinkStateChange","compare",("r3","r11")),
                      0x8175E098:("XNet::IpConfig","entry",("r3","r5","lr")),
-                     0x81749390:("XNet::BaseNicXmit","entry",("r3","lr"))},
+                     0x81749390:("XNet::BaseNicXmit","entry",("r3","lr")),
+                     # DHCP: the state setter (8175D8E8, state in r4, retry in r5) that IpConfig
+                     # ends with, and the DHCP message builder (8175C948, the only code that
+                     # loads the 0x63825363 cookie besides the receive path 8175E738).
+                     0x8175D8E8:("XNet::IpDhcpSetState","entry",("r4","r5","lr")),
+                     0x8175C948:("XNet::IpXmitDhcp","entry",("r3","r4","lr")),
+                     0x8175E738:("XNet::IpRecvDhcp","entry",("r3","lr"))},
 }
 
 def points():
