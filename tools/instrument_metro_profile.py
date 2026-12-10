@@ -124,7 +124,17 @@ FILTER_TRACE={
                      0x816DC468:("XamProfileCreate","entry",("lr","r13")),
                      # Sign-in after creation: XamUserLogon (export 0x20B) and XamUserLogonEx (0x224).
                      0x8199C630:("XamUserLogon","entry",("r4","r5","lr")),
-                     0x8199E3E0:("XamUserLogonEx","entry",("r4","r5","r6","lr"))},
+                     0x8199E3E0:("XamUserLogonEx","entry",("r4","r5","r6","lr")),
+                     # XNet bring-up on the hosted Ethernet adapter, joined through the retail
+                     # NIC import callers: IpStart (8174E360) runs EnetStart, whose BaseStart
+                     # (81749A80) attaches; IpHandleLinkStateChange (8174CC40) compares the
+                     # NicGetLinkState answer (r3) with the last state (r11 at 8174CC6C) and
+                     # calls IpConfig (8175E098); BaseNicXmit (81749390) transmits.
+                     0x8174E360:("XNet::IpStart","entry",("r3","lr")),
+                     0x8174CC40:("XNet::IpHandleLinkStateChange","entry",("r3","r4","lr")),
+                     0x8174CC6C:("XNet::IpHandleLinkStateChange","compare",("r3","r11")),
+                     0x8175E098:("XNet::IpConfig","entry",("r3","r5","lr")),
+                     0x81749390:("XNet::BaseNicXmit","entry",("r3","lr"))},
 }
 
 def points():
