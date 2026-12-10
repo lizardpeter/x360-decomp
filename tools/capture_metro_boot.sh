@@ -309,8 +309,8 @@ if [[ "$variant" == create-profile ]]; then
   # Right/Accents/Done to its right and Backspace/Space below. The focused
   # key is green. A held D pad can repeat, so every move is checked.
   focused_key() {
-    import -window "$win" "$out/keyboard-focus.png" 2>/dev/null || return 1
-    convert "$out/keyboard-focus.png" -crop 800x240+238+332 +repage -scale '200x60!' txt:- 2>/dev/null |
+    import -window "$win" "$out/profile-keyboard-focus.png" 2>/dev/null || return 1
+    convert "$out/profile-keyboard-focus.png" -crop 800x240+238+332 +repage -scale '200x60!' txt:- 2>/dev/null |
       python3 -c '
 import re,sys
 xs=[];ys=[]
@@ -332,10 +332,13 @@ else: print(f"{int((cy-332)//40.5)} {int((cx-384)//50.8)}")'
       line="${grid[r]}"; idx="${line%%"$ch"*}"
       if [[ "$idx" != "$line" ]]; then trow=$r;tcol=${#idx};break; fi
     done
+    unfocused=0
     for _ in $(seq 1 40); do
       pos="$(focused_key)" || profile_failed keyboard_focus_capture_failed
       case "$pos" in
-        none) profile_failed keyboard_focus_not_found;;
+        # No green key: focus is above the keys, on the text field.
+        none) ((++unfocused<=3)) || profile_failed keyboard_focus_not_found
+              pulse_key s 0002 || profile_failed keyboard_move_failed; continue;;
         left) pulse_key d 0008 || profile_failed keyboard_move_failed; continue;;
         right) pulse_key a 0004 || profile_failed keyboard_move_failed; continue;;
         below) pulse_key w 0001 || profile_failed keyboard_move_failed; continue;;

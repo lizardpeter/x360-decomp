@@ -525,6 +525,12 @@ jobs:
           set +e
           # Profile the intro: its time-based animation needs updates under 100 ms apart.
           sudo apt-get install -y -qq linux-tools-common "linux-tools-$(uname -r)" > /dev/null 2>&1 || true
+          # Mesa's symbols, to name the llvmpipe work the profile attributes to host threads.
+          codename="$(lsb_release -cs)"
+          printf 'deb http://ddebs.ubuntu.com %s main universe\ndeb http://ddebs.ubuntu.com %s-updates main universe\n' "$codename" "$codename" | sudo tee /etc/apt/sources.list.d/ddebs.list > /dev/null
+          sudo apt-get install -y -qq ubuntu-dbgsym-keyring > /dev/null 2>&1 || true
+          sudo apt-get update -qq > /dev/null 2>&1 || true
+          sudo apt-get install -y -qq mesa-vulkan-drivers-dbgsym > /dev/null 2>&1 || echo "mesa debug symbols unavailable"
           sudo sysctl -q kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0 || true
           METRO_INTRO_PERF=1 METRO_CAPTURE_WIDTH=640 METRO_CAPTURE_HEIGHT=480 timeout --kill-after=10s 160s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_metro_intro.sh "$folder/native" "$folder/inputs" "$PWD/build/integrated-intro"
           status=$?
