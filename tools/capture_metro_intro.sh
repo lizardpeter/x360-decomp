@@ -74,7 +74,10 @@ done
 if [[ "$perf_started" == true ]]; then
     wait %perf 2>/dev/null || sleep 26
     perf report -i "$out/perf.data" --stdio --no-children --sort comm > "$out/perf-threads.txt" 2>&1 || true
-    perf report -i "$out/perf.data" --stdio --no-children --sort comm,dso,sym -g none --percent-limit 0.5 > "$out/perf-symbols.txt" 2>&1 || true
+    perf report -i "$out/perf.data" --stdio --no-children --sort comm,dso -g none > "$out/perf-dsos.txt" 2>&1 || true
+    perf report -i "$out/perf.data" --stdio --no-children --sort dso,sym -g none --percent-limit 0.2 > "$out/perf-symbols.txt" 2>&1 || true
+    # Callers of the host threads' time, to tell rendering from presentation.
+    perf report -i "$out/perf.data" --stdio --children --comm dash_17559 --sort sym -g caller,0.5,callee --percent-limit 2 > "$out/perf-main-callers.txt" 2>&1 || true
 fi
 alive=false
 if kill -0 "$pid" 2>/dev/null; then

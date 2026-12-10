@@ -290,10 +290,9 @@ if [[ "$variant" == create-profile ]]; then
   profile_screen profile-keyboard || profile_failed keyboard_capture_failed
   grep -Eiq 'gamertag|profile name|done|backspace' "$out/profile-keyboard.txt" ||
     profile_failed keyboard_unrecognized
-  # The keyboard opens with the default Player1 selected and focus on "1".
-  # Type a random name with the original on-screen keys: X (Backspace)
-  # clears the selection, the D pad moves over the 10x4 character grid and
-  # A enters the focused character.
+  # The keyboard opens with the default Player1 selected. Type a random name
+  # with the original on-screen keys: X (Backspace) clears the selection,
+  # the D pad moves over the 10x4 character grid and A enters a character.
   profile_screen profile-default-name || profile_failed keyboard_text_capture_failed
   grid=(1234567890 qwertyuiop "asdfghjkl-" "zxcvbnm_@.")
   letters=abcdefghijklmnopqrstuvwxyz
@@ -304,18 +303,43 @@ if [[ "$variant" == create-profile ]]; then
   done
   printf 'profile_gamertag=%s\n' "$gamertag" >> "$out/receipt.txt"
   pulse_key x 4000 || profile_failed keyboard_clear_input_failed
-  row=0;col=0
+  # Read the focused key from the screen: the character grid spans
+  # 508x158 pixels at (384,332), 10x4 keys, and the focused key is green.
+  # A held D pad can repeat, so every move is checked against the screen.
+  focused_key() {
+    import -window "$win" "$out/keyboard-focus.png" 2>/dev/null || return 1
+    convert "$out/keyboard-focus.png" -crop 508x158+384+332 +repage -scale '10x4!' txt:- 2>/dev/null |
+      python3 -c '
+import re,sys
+best=None
+for line in sys.stdin:
+    m=re.match(r"(\d+),(\d+): \(([\d.]+),([\d.]+),([\d.]+)",line)
+    if not m: continue
+    c,r=int(m[1]),int(m[2]); red,green,blue=(float(x) for x in m.groups()[2:])
+    score=green-max(red,blue)
+    if score>60 and (best is None or score>best[0]): best=(score,r,c)
+print(f"{best[1]} {best[2]}" if best else "none")'
+  }
   for ((i=0;i<${#gamertag};i++)); do
     ch="${gamertag:i:1}"
     for r in 0 1 2 3; do
       line="${grid[r]}"; idx="${line%%"$ch"*}"
       if [[ "$idx" != "$line" ]]; then trow=$r;tcol=${#idx};break; fi
     done
-    while ((row<trow)); do pulse_key s 0002 || profile_failed keyboard_move_failed; row=$((row+1)); done
-    while ((row>trow)); do pulse_key w 0001 || profile_failed keyboard_move_failed; row=$((row-1)); done
-    while ((col<tcol)); do pulse_key d 0008 || profile_failed keyboard_move_failed; col=$((col+1)); done
-    while ((col>tcol)); do pulse_key a 0004 || profile_failed keyboard_move_failed; col=$((col-1)); done
+    for _ in $(seq 1 40); do
+      pos="$(focused_key)" || profile_failed keyboard_focus_capture_failed
+      if [[ "$pos" == none ]]; then pulse_key d 0008 || profile_failed keyboard_move_failed; continue; fi
+      read -r row col <<< "$pos"
+      if ((row<trow)); then pulse_key s 0002 || profile_failed keyboard_move_failed
+      elif ((row>trow)); then pulse_key w 0001 || profile_failed keyboard_move_failed
+      elif ((col<tcol)); then pulse_key d 0008 || profile_failed keyboard_move_failed
+      elif ((col>tcol)); then pulse_key a 0004 || profile_failed keyboard_move_failed
+      else break; fi
+      now="$(read_frame)"; wait_frames "$now" 2 >/dev/null || true
+    done
+    [[ "$pos" == "$trow $tcol" ]] || profile_failed keyboard_focus_unreached
     pulse_key space 1000 || profile_failed keyboard_type_failed
+    now="$(read_frame)"; wait_frames "$now" 2 >/dev/null || true
   done
   before="$(read_frame)"
   wait_frames "$before" 4 >/dev/null || profile_failed keyboard_frames_stalled
