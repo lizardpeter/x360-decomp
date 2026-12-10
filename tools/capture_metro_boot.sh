@@ -303,22 +303,28 @@ if [[ "$variant" == create-profile ]]; then
   done
   printf 'profile_gamertag=%s\n' "$gamertag" >> "$out/receipt.txt"
   pulse_key x 4000 || profile_failed keyboard_clear_input_failed
-  # Read the focused key from the screen: the character grid spans
-  # 508x158 pixels at (384,332), 10x4 keys, and the focused key is green.
-  # A held D pad can repeat, so every move is checked against the screen.
+  # Read the focused key from the screen: the keyboard spans 800x240
+  # pixels at (238,332); the character grid inside it is 10x4 keys of 51x40
+  # pixels from (384,332), with Left/Symbols/Caps to its left,
+  # Right/Accents/Done to its right and Backspace/Space below. The focused
+  # key is green. A held D pad can repeat, so every move is checked.
   focused_key() {
     import -window "$win" "$out/keyboard-focus.png" 2>/dev/null || return 1
-    convert "$out/keyboard-focus.png" -crop 508x158+384+332 +repage -scale '10x4!' txt:- 2>/dev/null |
+    convert "$out/keyboard-focus.png" -crop 800x240+238+332 +repage -scale '200x60!' txt:- 2>/dev/null |
       python3 -c '
 import re,sys
-best=None
+xs=[];ys=[]
 for line in sys.stdin:
     m=re.match(r"(\d+),(\d+): \(([\d.]+),([\d.]+),([\d.]+)",line)
     if not m: continue
-    c,r=int(m[1]),int(m[2]); red,green,blue=(float(x) for x in m.groups()[2:])
-    score=green-max(red,blue)
-    if score>60 and (best is None or score>best[0]): best=(score,r,c)
-print(f"{best[1]} {best[2]}" if best else "none")'
+    x,y=int(m[1]),int(m[2]); red,green,blue=(float(v) for v in m.groups()[2:])
+    if green-max(red,blue)>60: xs.append(x*4+238); ys.append(y*4+332)
+if not xs: print("none"); sys.exit()
+cx=sum(xs)/len(xs); cy=sum(ys)/len(ys)
+if cx<384: print("left")
+elif cx>892: print("right")
+elif cy>492: print("below")
+else: print(f"{int((cy-332)//40.5)} {int((cx-384)//50.8)}")'
   }
   for ((i=0;i<${#gamertag};i++)); do
     ch="${gamertag:i:1}"
@@ -328,7 +334,12 @@ print(f"{best[1]} {best[2]}" if best else "none")'
     done
     for _ in $(seq 1 40); do
       pos="$(focused_key)" || profile_failed keyboard_focus_capture_failed
-      if [[ "$pos" == none ]]; then pulse_key d 0008 || profile_failed keyboard_move_failed; continue; fi
+      case "$pos" in
+        none) profile_failed keyboard_focus_not_found;;
+        left) pulse_key d 0008 || profile_failed keyboard_move_failed; continue;;
+        right) pulse_key a 0004 || profile_failed keyboard_move_failed; continue;;
+        below) pulse_key w 0001 || profile_failed keyboard_move_failed; continue;;
+      esac
       read -r row col <<< "$pos"
       if ((row<trow)); then pulse_key s 0002 || profile_failed keyboard_move_failed
       elif ((row>trow)); then pulse_key w 0001 || profile_failed keyboard_move_failed
