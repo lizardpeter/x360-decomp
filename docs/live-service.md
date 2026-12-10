@@ -22,7 +22,7 @@ The contract comes from the retail debug kernel (`NicAttach` 80104D20, `CNicEmac
 | `NicSetUnicastAddress(adapters, addr, first)` | the system stack sets the second address, a title stack the first |
 | Callbacks | run in the adapter's DPC at DISPATCH_LEVEL: receive(context, frame, length, 1, class), transmit complete(context, packet), link change(context) |
 | Options | 0x2731 receive filter, 0x2733 attached adapters |
-| Link state | XNET_ETHERNET_LINK_* bits; the hosted wired link is 100 Mbit/s full duplex (0x0B) |
+| Link state | XNET_ETHERNET_LINK_* bits plus 0x10000 once the PHY has reported the link; the hosted wired link is down until the first attach, then 100 Mbit/s full duplex (0x1000B). XNet's DHCP timer (retail 8175F700) waits for 0x10000 |
 
 XAM reads the station address from XConfig secured setting 0x0001. The hosted console's address
 is `kernel.mac_address`, else one generated once (locally administered) and kept in
