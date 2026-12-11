@@ -239,5 +239,8 @@ class Gateway:
         ap_entry = struct.pack(">H", ENTRY_AP_REP) + struct.pack("<H", 4 + len(ap_rep)) + ap_rep
         self.associations[gateway_spi] = Association(request.console_spi, gateway_spi, keys,
                                                      session_key, holder)
-        LOG.info("key exchange answered: gateway spi=%06X", gateway_spi)
+        # The keys are this test service's own, made for one association; logging them lets
+        # the secure packets the console sends next be read back from the capture.
+        LOG.info("key exchange answered: gateway spi=%06X keys %s", gateway_spi,
+                 " ".join(f"{name}={value.hex()}" for name, value in vars(keys).items()))
         return header + dh_entry + ap_entry

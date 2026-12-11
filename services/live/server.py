@@ -205,7 +205,7 @@ def handle_gateway(data: bytes) -> list[bytes]:
     spi = struct.unpack_from(">I", data, 0)[0]
     if spi != 0:
         LOG.warning("gateway: datagram for association %08X (%d bytes) has no handler yet: %s",
-                    spi, len(data), data[:64].hex())
+                    spi, len(data), data.hex())
         return []
     try:
         return [bytes(4) + GATEWAY.answer(data[4:])]
