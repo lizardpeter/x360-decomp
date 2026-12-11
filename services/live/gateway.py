@@ -128,8 +128,9 @@ def key_material(session_key: bytes, shared: bytes, console_nonce: bytes,
 class GatewayKeys:
     """The association's keys, by the CSecReg field SecRegSetKey puts them in (AES layout).
 
-    IpDecrypt checks what the gateway sends with the 0x88 HMAC key; the key exchange's encrypted
-    header bytes are under the 0x68 key."""
+    The console sends under 0x88 (HMAC), 0x98 (key) and 0xA8 (IV base) and checks what the
+    gateway sends under 0x58, 0x68 and 0x78 (IpXmitXsp, retail IpRecvXsp 817551E0); the key
+    exchange's encrypted header bytes are under the 0x68 key too."""
     hmac_88: bytes
     key_98: bytes
     hmac_58: bytes
@@ -166,8 +167,10 @@ class Association:
     def seal(self, packet: xsp.Packet) -> bytes:
         self.send_seq += 1
         packet.seq = self.send_seq
-        return xsp.seal(packet, int.from_bytes(self.console_spi, "big"), self.keys.hmac_88,
-                        self.keys.key_98, self.keys.iv_a8)
+        # IpRecvXsp checks what the gateway sends with the 0x58 HMAC key and decrypts it with
+        # the 0x68 key and the 0x78 IV base; the console's own datagrams use 0x88/0x98/0xA8.
+        return xsp.seal(packet, int.from_bytes(self.console_spi, "big"), self.keys.hmac_58,
+                        self.keys.key_68, self.keys.iv_78)
 
 
 class TcpConnection:

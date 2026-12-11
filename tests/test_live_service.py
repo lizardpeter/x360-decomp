@@ -227,6 +227,7 @@ class XspTest(unittest.TestCase):
     def test_gateway_accepts_a_tcp_connection(self):
         keys = gateway.GatewayKeys(self.KEYS["hmac"], self.KEYS["key"], os.urandom(16),
                                    os.urandom(16), self.KEYS["iv"], os.urandom(16))
+        inbound = (keys.hmac_58, keys.key_68, keys.iv_78)  # what the console receives with
         requests = []
 
         def service(connection, data):
@@ -239,7 +240,7 @@ class XspTest(unittest.TestCase):
         syn = self.captured()[1]
         replies = gw.secure(syn)
         self.assertEqual(len(replies), 1)
-        syn_ack = xsp.open_datagram(replies[0], keys.hmac_88, keys.key_98, keys.iv_a8)
+        syn_ack = xsp.open_datagram(replies[0], *inbound)
         self.assertEqual(replies[0][1:4], bytes.fromhex("112233"))
         self.assertEqual(syn_ack.tcp_flags, xsp.TCP_SYN | xsp.TCP_ACK)
         self.assertEqual((syn_ack.source_port, syn_ack.dest_port), (25, 61090))
@@ -254,7 +255,7 @@ class XspTest(unittest.TestCase):
         request = b"POST /x HTTP/1.1\r\nHost: s\r\n\r\n"
         replies = gw.secure(console(11, xsp.TCP_PSH | xsp.TCP_ACK, request))
         self.assertEqual(requests, [request])
-        answer = xsp.open_datagram(replies[0], keys.hmac_88, keys.key_98, keys.iv_a8)
+        answer = xsp.open_datagram(replies[0], *inbound)
         self.assertEqual(answer.payload, b"HTTP/1.1 501 Not Implemented\r\n\r\n")
         self.assertEqual(answer.tcp_ack, 0x166B6997 + len(request))
 

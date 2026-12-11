@@ -4,13 +4,14 @@ Read from the original 2015 XAM (CXnIp::IpXmitXsp, IpDecrypt, IpRecvXsp, GetXspI
 against the datagrams the hosted console sends:
 
   u32 SPI       the receiver's SPI in the low 24 bits; the top byte describes the packet
-  body          plaintext, its first whole 16-byte blocks AES-CBC encrypted under the 0x98
-                key with the IV IpCalcIvAtSeq(0xA8 key, seq); any remainder stays in the clear
-  tail          u16 sequence (low 16 bits, little-endian), 10-byte HMAC-SHA1 under the 0x88 key
-                of: the clear remainder, the sequence as two little-endian u16 (low, high),
-                the SPI word and the encrypted blocks
+  body          plaintext, its first whole 16-byte blocks AES-CBC encrypted with the IV
+                IpCalcIvAtSeq(IV base, seq); any remainder stays in the clear
+  tail          u16 sequence (low 16 bits, little-endian), 10-byte HMAC-SHA1 of: the clear
+                remainder, the sequence as two little-endian u16 (low, high), the SPI word and
+                the encrypted blocks
 
-Both directions use the same keys. The SPI's top byte holds, low nibble first:
+The console sends with the association's 0x88 HMAC key, 0x98 key and 0xA8 IV base and receives
+with 0x58, 0x68 and 0x78 (retail IpRecvXsp 817551E0). The SPI's top byte holds, low nibble first:
 
   kind          0 a secure message; otherwise kind + port mode, where port mode
                 ((low - 1) % 3) gives the ports as absent (1000/1000), one byte each (+1000) or

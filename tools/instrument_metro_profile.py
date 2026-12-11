@@ -210,6 +210,12 @@ FILTER_TRACE={
                      0x81752AF8:("XNet::IpRecvKeyExSgToXb","entry",("r4","r5","r6")),
                      0x81752BD8:("XNet::IpRecvKeyExSgToXb","dh_invalid",("r3",)),
                      0x81752CC4:("XNet::IpRecvKeyExSgToXb","hmac_verified",("r3",)),
+                     # Secure datagrams from the gateway (retail IpRecvXsp 817551E0): entry
+                     # (XSP header r6, length r7), the HMAC check under the 0x58 key (r3 at
+                     # 81755824, nonzero verified) and the hand-off to TCP (81755C74).
+                     0x817551E0:("XNet::IpRecvXsp","entry",("r6","r7")),
+                     0x81755824:("XNet::IpRecvXsp","hmac_verified",("r3",)),
+                     0x81755C74:("XNet::IpRecvXsp","tcp",("r6","r7")),
                      0x8199D248:("XamUserLogonTaskProc","status",("r3",)),
                      0x8199D2D8:("XamUserLogonTaskProc","go",("r17","r14")),
                      0x8199D480:("XamUserLogonTaskProc","prelogon",("r3",)),
