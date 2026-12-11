@@ -114,7 +114,9 @@ def principal_key(request: kerberos.AsRequest) -> tuple[str, bytes] | None:
     name = request.cname[0]
     for path in STATE.glob("machine-*.json"):
         saved = json.loads(path.read_text())
-        if bytes.fromhex(saved["name"]).rstrip(b"\0").decode("latin-1") == name:
+        account = bytes.fromhex(saved["name"]).rstrip(b"\0").decode("latin-1")
+        # The console names its machine account as name@domain (XNetLogonMachineAccount).
+        if name.lower() in (account.lower(), f"{account}@{saved['domain']}".lower()):
             return f"machine {saved['xuid']}", bytes.fromhex(saved["key"])
     for account in accounts.load().values():
         if name.lower() in (account["gamertag"].lower(), account["xuid"].lower()):
