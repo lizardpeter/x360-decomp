@@ -194,6 +194,10 @@ FILTER_TRACE={
                      0x81734130:("XNetValidateServiceTicket","user_xuid",("r10","r8")),
                      0x817341A8:("XNetValidateServiceTicket","floken",("r11",)),
                      0x817340A8:("XNetValidateServiceTicket","refused",("r11",)),
+                     # XNet's single-ticket step (retail 81735CC8) asks the messenger app for a
+                     # Windows Live ticket (81860DD0, service MBI) for each user: its answer
+                     # (r3 at 81735E40, 0x800703E5 when pending) and the user index (r27).
+                     0x81735E40:("XNetGetSingleTicket","wlid_request",("r3","r27")),
                      0x8199D248:("XamUserLogonTaskProc","status",("r3",)),
                      0x8199D2D8:("XamUserLogonTaskProc","go",("r17","r14")),
                      0x8199D480:("XamUserLogonTaskProc","prelogon",("r3",)),
