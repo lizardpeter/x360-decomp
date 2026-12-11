@@ -125,6 +125,16 @@ FILTER_TRACE={
                      # Sign-in after creation: XamUserLogon (export 0x20B) and XamUserLogonEx (0x224).
                      0x8199C630:("XamUserLogon","entry",("r4","r5","lr")),
                      0x8199E3E0:("XamUserLogonEx","entry",("r4","r5","r6","lr")),
+                     # XamUserLogonEx turns the logon flags (r26) into offline and machine-
+                     # account only (| 0x81) when the counter-measure query (target r11 at
+                     # 8199E618, 64-bit answer r3 at 8199E620) is nonzero; the flags kept for
+                     # the task are r26 at 8199EB40. XamGetActiveCounterMeasures (816BAEC0)
+                     # ANDs the detected (r3 at 816BAED4) and activated (r3 at 816BAEDC) masks.
+                     0x8199E618:("XamUserLogonEx","counter_query",("r11","r26")),
+                     0x8199E620:("XamUserLogonEx","counter_measures",("r3",)),
+                     0x8199EB40:("XamUserLogonEx","task_flags",("r26",)),
+                     0x816BAED4:("XamGetActiveCounterMeasures","detected",("r3",)),
+                     0x816BAEDC:("XamGetActiveCounterMeasures","activated",("r3",)),
                      # XNet bring-up on the hosted Ethernet adapter, joined through the retail
                      # NIC import callers: IpStart (8174E360) runs EnetStart, whose BaseStart
                      # (81749A80) attaches; IpHandleLinkStateChange (8174CC40) compares the
