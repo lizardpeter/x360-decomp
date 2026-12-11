@@ -148,7 +148,24 @@ FILTER_TRACE={
                      0x8199C838:("XamUserLogonTaskProc","entry",("r3","lr")),
                      0x8199D524:("XamUserLogonTaskProc","logon_start",("r11","r6")),
                      0x8199D55C:("XamUserLogonTaskProc","logon_wait",("r3",)),
-                     0x8199D5D8:("XamUserLogonTaskProc","logon_result",("r31",))},
+                     0x8199D5D8:("XamUserLogonTaskProc","logon_result",("r31",)),
+                     # Paths that end the task before the Live logon starts: the first
+                     # status call (r3 at 8199D248), the go/no-go pair (r17, r14 at
+                     # 8199D2D8), the per-user prelogon check 8199C310 (r3 at 8199D480)
+                     # and the untrusted-user branch (8199D7B8).
+                     0x8199D248:("XamUserLogonTaskProc","status",("r3",)),
+                     0x8199D2D8:("XamUserLogonTaskProc","go",("r17","r14")),
+                     0x8199D480:("XamUserLogonTaskProc","prelogon",("r3",)),
+                     0x8199D7B8:("XamUserLogonTaskProc","untrusted",("r31",)),
+                     # Inside 8199C310: the request built for each user (8199BB18, r3 at
+                     # 8199C528), its check (8199C1A0, r3 at 8199C558) with the two answers
+                     # that decide it (8199BFD8 r3 at 8199C248, 8199C170 r3 at 8199C2A0),
+                     # and the error kept on the user (r31, r30 at 8199C5D0).
+                     0x8199C528:("XamUserLogonPrelogon","request",("r3","r30")),
+                     0x8199C558:("XamUserLogonPrelogon","check",("r3","r30")),
+                     0x8199C248:("XamUserLogonPrelogon","lookup",("r3",)),
+                     0x8199C2A0:("XamUserLogonPrelogon","state",("r3",)),
+                     0x8199C5D0:("XamUserLogonPrelogon","user_error",("r31","r30"))},
 }
 
 def points():
