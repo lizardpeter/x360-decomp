@@ -28,9 +28,17 @@ LOG = logging.getLogger("live.kerberos")
 
 ETYPE_RC4_HMAC = 23
 PA_ENC_TIMESTAMP = 2
+PA_TGS_REQ = 1
 PA_XBOX_ACCOUNT_CREATION = 203
+PA_XENON_SERVICE_REQUEST = 214  # KerbAddServiceRequestPreAuth
+PA_XENON_SERVICE_ADDRESS = 215  # KerbVerifyXenonServiceAddressPreAuth
 USAGE_PA_ENC_TIMESTAMP = 1
+USAGE_TICKET = 2
+USAGE_TGS_AUTHENTICATOR = 7
 USAGE_AS_REP_ENC_PART = 8
+USAGE_TGS_REP_ENC_PART = 8  # RFC 4757 uses 8 for both KDC reply parts
+USAGE_SERVICE_REQUEST = 1201
+USAGE_SERVICE_ADDRESS = 1202
 USAGE_ACCOUNT_CREATION = 1203
 USAGE_NONCE_CHECKSUM = 1026  # bytes 02 04 00 00 in KerbComputeKdcRequestNonceHmacKey
 NT_PRINCIPAL = 1
@@ -99,6 +107,65 @@ def parse_as_req(data: bytes) -> AsRequest:
     )
 
 
+@dataclass
+class TgsRequest:
+    padata: list[tuple[int, bytes]]
+    realm: str
+    sname: list[str]
+    nonce: int
+    etypes: list[int]
+
+    def pa(self, kind: int) -> bytes | None:
+        for t, v in self.padata:
+            if t == kind:
+                return v
+        return None
+
+
+def parse_tgs_req(data: bytes) -> TgsRequest:
+    message = der.decode(data)
+    if message.cls != der.APPLICATION or message.tag != 12:
+        raise der.DerError(f"not a TGS-REQ ([APP {message.tag}])")
+    body = message.children[0]
+    padata = []
+    if body.child(3) is not None:
+        for entry in body.child(3).children:
+            padata.append((entry.child(1).int(), entry.child(2).value))
+    req = body.child(4)
+    return TgsRequest(
+        padata=padata,
+        realm=req.child(2).text() if req.child(2) is not None else "",
+        sname=principal(req.child(3)),
+        nonce=req.child(7).int() & 0xFFFFFFFF,
+        etypes=[e.int() for e in req.child(8).children] if req.child(8) is not None else [],
+    )
+
+
+@dataclass
+class TicketHolder:
+    """What a ticket the KDC issued says: who holds it and the session key it carries."""
+    session_key: bytes
+    cname: list[str]
+    crealm: str
+
+
+def signed_nonce(nonce: int) -> int:
+    return nonce if nonce < 0x80000000 else nonce - (1 << 32)
+
+
+def service_address_block(site_ip: bytes, connection_id: bytes) -> bytes:
+    """XKERB_PA_XENON_SERVICE_ADDRESS3 (0xB8 bytes, little-endian), as KerbVerifyXenon-
+    ServiceAddressPreAuth reads it: hr, per-user results (+4, +0x14, +0x28), the address the
+    service sees (+0x24), the 2-bit service results (+0x5C, 0 granted), four service addresses
+    (+0x7C), and an 8-byte identifier (+0xB0) the console keeps. Every user and every service is
+    granted, and no per-service address is given."""
+    block = bytearray(0xB8)
+    block[0x24:0x28] = site_ip
+    block[0xB0:0xB8] = connection_id
+    assert len(block) == 0xB8
+    return bytes(block)
+
+
 def nonce_key(client_key: bytes, nonce: int) -> bytes:
     """KerbComputeKdcRequestNonceHmacKey: the RFC 4757 HMAC-MD5 checksum of the nonce."""
     sign = hmac.new(client_key, b"signaturekey\0", hashlib.md5).digest()
@@ -146,6 +213,48 @@ class Kdc:
             ctx(3, encrypted_data(ETYPE_RC4_HMAC, cipher, 1)),
         ))
 
+    def open_ticket(self, ticket: der.Node) -> TicketHolder | None:
+        """Decrypts a ticket this KDC issued ([APP 1]) and reads its holder and session key."""
+        sealed = ticket.children[0].child(3).child(2).value
+        plain = xcrypto.rc4_hmac_decrypt(self.service_key, USAGE_TICKET, sealed)
+        if plain is None:
+            return None
+        part = der.decode(plain).children[0]
+        key = part.child(1).child(1).value
+        return TicketHolder(key, principal(part.child(3)), part.child(2).text())
+
+    def tgs_reply(self, request: TgsRequest, holder: TicketHolder,
+                  padata: list[tuple[int, bytes]] = ()) -> bytes:
+        now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+        end = now + dt.timedelta(hours=10)
+        session_key = os.urandom(16)
+        srealm = request.realm or holder.crealm
+        ticket = self.ticket(srealm, request.sname, session_key, holder.cname, holder.crealm,
+                             now, end)
+        enc_part = app(26, seq(
+            ctx(0, seq(ctx(0, integer(ETYPE_RC4_HMAC)), ctx(1, octets(session_key)))),
+            ctx(1, seq(seq(ctx(0, integer(0)), ctx(1, kerberos_time(now))))),
+            ctx(2, integer(signed_nonce(request.nonce))),
+            ctx(4, der.bit_string(0x40A10000)),
+            ctx(5, kerberos_time(now)),
+            ctx(6, kerberos_time(now)),
+            ctx(7, kerberos_time(end)),
+            ctx(9, general_string(srealm)),
+            ctx(10, principal_name(NT_SRV_INST, request.sname)),
+        ))
+        cipher = xcrypto.rc4_hmac_encrypt(holder.session_key, USAGE_TGS_REP_ENC_PART, enc_part,
+                                          os.urandom(8))
+        items = [ctx(0, integer(5)), ctx(1, integer(13))]
+        if padata:
+            items.append(ctx(2, seq(*[seq(ctx(1, integer(t)), ctx(2, octets(v))) for t, v in padata])))
+        items += [
+            ctx(3, general_string(holder.crealm)),
+            ctx(4, principal_name(NT_PRINCIPAL, holder.cname)),
+            ctx(5, ticket),
+            ctx(6, encrypted_data(ETYPE_RC4_HMAC, cipher)),
+        ]
+        return app(13, seq(*items))
+
     def as_reply(self, request: AsRequest, client_key: bytes, crealm: str, cname: list[str],
                  padata: list[tuple[int, bytes]] = ()) -> bytes:
         now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
@@ -157,7 +266,7 @@ class Kdc:
         enc_part = app(25, seq(
             ctx(0, seq(ctx(0, integer(ETYPE_RC4_HMAC)), ctx(1, octets(session_key)))),
             ctx(1, seq(seq(ctx(0, integer(0)), ctx(1, kerberos_time(now))))),
-            ctx(2, integer(request.nonce if request.nonce < 0x80000000 else request.nonce - (1 << 32))),
+            ctx(2, integer(signed_nonce(request.nonce))),
             ctx(4, der.bit_string(0x40E10000)),
             ctx(5, kerberos_time(now)),
             ctx(6, kerberos_time(now)),
@@ -183,4 +292,10 @@ def account_creation_padata(client_key: bytes, nonce: int, account: MachineAccou
     assert len(plaintext) == 0x54
     cipher = xcrypto.rc4_hmac_encrypt(nonce_key(client_key, nonce), USAGE_ACCOUNT_CREATION,
                                       plaintext, os.urandom(8))
+    return encrypted_data(ETYPE_RC4_HMAC, cipher)
+
+
+def service_address_padata(tgt_session_key: bytes, nonce: int, block: bytes) -> bytes:
+    cipher = xcrypto.rc4_hmac_encrypt(nonce_key(tgt_session_key, nonce), USAGE_SERVICE_ADDRESS,
+                                      block, os.urandom(8))
     return encrypted_data(ETYPE_RC4_HMAC, cipher)

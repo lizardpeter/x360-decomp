@@ -52,8 +52,23 @@ class Service(asyncio.DatagramProtocol):
             self.transport.sendto(reply, addr)
 
 
-KDC = kerberos.Kdc()
 STATE = Path(__file__).resolve().parent / "state"
+
+
+def kdc_key() -> bytes:
+    """The KDC's own key, kept so tickets it issued stay valid when the service restarts."""
+    STATE.mkdir(exist_ok=True)
+    path = STATE / "kdc.key"
+    if path.exists():
+        return bytes.fromhex(path.read_text().strip())
+    key = os.urandom(16)
+    path.write_text(key.hex())
+    return key
+
+
+KDC = kerberos.Kdc(kdc_key())
+# The address the console reaches the service at (the hosted router's service address).
+SERVICE_ADDRESS = bytes([10, 36, 0, 2])
 
 
 def machine_account(serial: bytes) -> kerberos.MachineAccount:
@@ -82,6 +97,8 @@ def handle_kerberos(data: bytes) -> list[bytes]:
     except der.DerError as error:
         LOG.warning("kerberos: not DER (%s): %s", error, data[:256].hex())
         return []
+    if message.cls == der.APPLICATION and message.tag == 12:
+        return answer_tgs(data)
     if message.cls != der.APPLICATION or message.tag != 10:
         LOG.warning("kerberos: [APP %d] has no handler yet", message.tag)
         return []
@@ -140,6 +157,39 @@ def answer_as(request: kerberos.AsRequest) -> list[bytes]:
         LOG.info("AS-REQ for %s: timestamp %s", who, der.dump(der.decode(plain)))
     LOG.info("AS-REP for %s", who)
     return [KDC.as_reply(request, key, request.realm, request.cname)]
+
+
+def answer_tgs(data: bytes) -> list[bytes]:
+    """A service ticket for the logged-on principal, with the Xenon service address padata."""
+    request = kerberos.parse_tgs_req(data)
+    LOG.info("TGS-REQ realm=%s sname=%s nonce=%08X padata=%s", request.realm, request.sname,
+             request.nonce, [(t, len(v)) for t, v in request.padata])
+    ap_req = request.pa(kerberos.PA_TGS_REQ)
+    if ap_req is None:
+        LOG.warning("TGS-REQ without PA-TGS-REQ has no reply")
+        return []
+    ap = der.decode(ap_req)
+    holder = KDC.open_ticket(ap.children[0].child(3))
+    if holder is None:
+        LOG.warning("TGS-REQ ticket was not issued by this KDC")
+        return []
+    authenticator = ap.children[0].child(4).child(2).value
+    if xcrypto.rc4_hmac_decrypt(holder.session_key, kerberos.USAGE_TGS_AUTHENTICATOR,
+                                authenticator) is None:
+        LOG.warning("TGS-REQ authenticator does not decrypt with the ticket's session key")
+        return []
+    LOG.info("TGS-REQ from %s@%s", holder.cname, holder.crealm)
+    wanted = request.pa(kerberos.PA_XENON_SERVICE_REQUEST)
+    if wanted is not None:
+        sealed = der.decode(wanted).child(2).value
+        plain = xcrypto.rc4_hmac_decrypt(kerberos.nonce_key(holder.session_key, request.nonce),
+                                         kerberos.USAGE_SERVICE_REQUEST, sealed)
+        LOG.info("service request: %s", plain.hex() if plain is not None else "does not decrypt")
+    block = kerberos.service_address_block(SERVICE_ADDRESS, os.urandom(8))
+    padata = [(kerberos.PA_XENON_SERVICE_ADDRESS,
+               kerberos.service_address_padata(holder.session_key, request.nonce, block))]
+    LOG.info("TGS-REP for %s", request.sname)
+    return [KDC.tgs_reply(request, holder, padata)]
 
 
 def handle_gateway(data: bytes) -> list[bytes]:

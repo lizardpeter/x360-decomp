@@ -67,6 +67,53 @@ class XmacsTest(unittest.TestCase):
         self.assertEqual(part.children[0].child(2).int() & 0xFFFFFFFF, 0x1234ABCD)
 
 
+class TgsTest(unittest.TestCase):
+    def test_service_ticket_carries_the_service_address(self):
+        import datetime as dt
+        now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+        session = os.urandom(16)
+        tgt = server.KDC.ticket("XBOX.COM", ["krbtgt", "XBOX.COM"], session,
+                                ["123456789012@xbox.com"], "XBOX.COM", now, now + dt.timedelta(hours=1))
+        authenticator = der.app(2, der.seq(der.ctx(0, der.integer(5)),
+                                           der.ctx(1, der.general_string("XBOX.COM"))))
+        sealed = xcrypto.rc4_hmac_encrypt(session, 7, authenticator, os.urandom(8))
+        ap_req = der.app(14, der.seq(
+            der.ctx(0, der.integer(5)), der.ctx(1, der.integer(14)),
+            der.ctx(2, der.bit_string(0)), der.ctx(3, tgt),
+            der.ctx(4, kerberos.encrypted_data(23, sealed))))
+        nonce = 0xC5916E5F
+        body = der.seq(
+            der.ctx(0, der.bit_string(0x00010000)),
+            der.ctx(2, der.general_string("XBOX.COM")),
+            der.ctx(3, kerberos.principal_name(2, ["sg", "S0"])),
+            der.ctx(5, der.generalized_time("20370913024805Z")),
+            der.ctx(7, der.integer(kerberos.signed_nonce(nonce))),
+            der.ctx(8, der.seq(der.integer(23))))
+        request = der.app(12, der.seq(
+            der.ctx(1, der.integer(5)), der.ctx(2, der.integer(12)),
+            der.ctx(3, der.seq(der.seq(der.ctx(1, der.integer(1)), der.ctx(2, der.octets(ap_req))))),
+            der.ctx(4, body)))
+        replies = server.handle_kerberos(request)
+        self.assertEqual(len(replies), 1)
+        reply = der.decode(replies[0])
+        self.assertEqual((reply.cls, reply.tag), (der.APPLICATION, 13))
+        rep = reply.children[0]
+        pa = rep.child(2).children[0]
+        self.assertEqual(pa.child(1).int(), 215)
+        cipher = der.decode(pa.child(2).value).child(2).value
+        self.assertEqual(len(cipher), 0xD0)  # KerbVerifyXenonServiceAddressPreAuth requires it
+        block = xcrypto.rc4_hmac_decrypt(kerberos.nonce_key(session, nonce), 1202, cipher)
+        self.assertEqual(len(block), 0xB8)
+        self.assertEqual(struct.unpack_from("<i", block, 0)[0], 0)
+        self.assertEqual(block[0x24:0x28], bytes([10, 36, 0, 2]))
+        part = der.decode(xcrypto.rc4_hmac_decrypt(session, 8, rep.child(6).child(2).value))
+        self.assertEqual((part.cls, part.tag), (der.APPLICATION, 26))
+        self.assertEqual(part.children[0].child(2).int() & 0xFFFFFFFF, nonce)
+        holder = server.KDC.open_ticket(rep.child(5))
+        self.assertEqual(holder.cname, ["123456789012@xbox.com"])
+        self.assertEqual(holder.session_key, part.children[0].child(0).child(1).value)
+
+
 class AccountTest(unittest.TestCase):
     def test_account_record_passes_the_console_checks(self):
         with tempfile.TemporaryDirectory() as folder:

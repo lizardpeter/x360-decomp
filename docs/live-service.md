@@ -58,8 +58,27 @@ Run 48514428013 (create-profile capture) shows the original XNet on the hosted l
   XLiveBase) only for a request that names Live-enabled users, and the profiles made so far are
   offline (`XAMACCOUNTINFO` flags without 0x20000000, no online XUID, domain, realm or key).
 
-The service already answers the first Live step, the XMACS machine-account request, as the
-original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
+The live-signin capture now provisions a Live profile (services/live/accounts.py) and signs it in
+from the Guide. Before the original logon task sent anything, four hosted-console faults had to
+be fixed in the SDK, each found in the original code:
+
+* XeKeysSecurityGetDetected/GetActivated were stubs, so XamUserLogonEx saw active security counter
+  measures and made the logon offline and machine-account only.
+* The user retail flags (XConfig 3/0x0C) were a constant without 0x04, so the logon task found the
+  Microsoft user notice not accepted ("MUN not accepted") and forced offline. The flag words are
+  now kept in `<user root>/xconfig` and ExReadModifyWriteXConfigSettingUlong works on them.
+* The hosted launch handshake skipped XAM's post-load title step (8169ED78), so XAM logged on for
+  title 0 and XNet's Logon refused it (0x80150013).
+* XNet seals the machine account with the console's key 0x17 (XnpSaveMachineAccount); the hosted
+  console now keeps its own key in `<user root>/console_key`.
+
+Run 48733056442 then shows the original client getting a machine account from XMACS, logging the
+machine account on (AS), and asking for a ticket to the security gateway (TGS, `sg/S0`). The
+service answers the TGS with padata 215, the XKERB_PA_XENON_SERVICE_ADDRESS3 block that
+KerbVerifyXenonServiceAddressPreAuth reads (0xB8 bytes under the TGT session key's nonce key,
+usage 1202), granting every user and service.
+
+The service answers each step as the original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
 key (0x41) the client encrypts to; the matching private key is in `services/live/keys`. Like the
 hosted console keys, it was generated for this project, protects nothing and is the same in
 every install.
