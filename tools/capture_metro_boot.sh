@@ -61,10 +61,11 @@ if [[ "$variant" == live-signin ]]; then
   export X360_METRO_GUIDE_LAUNCH=1
   unset X360_METRO_PROFILE_FIXTURE
   python3 -c 'import cryptography' 2>/dev/null || python3 -m pip install --quiet cryptography
-  letters=abcdefghjkmnpqrstuvwxyz
-  pool=abcdefghjkmnpqrstuvwxyz23456789
-  gamertag="${letters:RANDOM%${#letters}:1}"
-  for _ in $(seq 1 7); do gamertag+="${pool:RANDOM%${#pool}:1}"; done
+  # This name is only read back by OCR, never typed: lower-case letters that OCR keeps
+  # apart (digits such as 9 and 5 read as S, and g, j, q and l are easily misread).
+  letters=abcdefhkmnprstuvwxyz
+  gamertag=""
+  for _ in $(seq 1 8); do gamertag+="${letters:RANDOM%${#letters}:1}"; done
   python3 "$script_dir/../services/live/accounts.py" create "$gamertag" "$out/live-account.bin" \
     | tee "$out/live-account.txt"
   export X360_METRO_LIVE_ACCOUNT="$out/live-account.bin"
