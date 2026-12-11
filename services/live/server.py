@@ -193,7 +193,8 @@ def answer_tgs(data: bytes) -> list[bytes]:
 
 
 def handle_gateway(data: bytes) -> list[bytes]:
-    LOG.info("gateway datagram: %s", data[:256].hex())
+    # The whole key exchange is logged: its layout is still being worked out from the client.
+    LOG.info("gateway datagram (%d bytes): %s", len(data), data.hex())
     LOG.warning("gateway: no reply implemented yet")
     return []
 

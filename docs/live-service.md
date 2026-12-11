@@ -78,6 +78,18 @@ service answers the TGS with padata 215, the XKERB_PA_XENON_SERVICE_ADDRESS3 blo
 KerbVerifyXenonServiceAddressPreAuth reads (0xB8 bytes under the TGT session key's nonce key,
 usage 1202), granting every user and service.
 
+Two more kernel stubs stood in the way and are now hosted in the SDK: XexSetLastKdcTime (its
+stubbed return made XkerbVerifyTgsReply refuse every service ticket, logon 0x8015190A) and
+XeCryptBnDwLeDhModExp (the Diffie-Hellman value for the gateway key exchange; without it the
+gateway logon never started, logon 0x80150007). Run 48765234684 shows the original XNet sending
+its console-to-gateway key exchange (CKeyExHdr type 0x0258, a 0x8058 Diffie-Hellman entry and a
+0x8258 AP-REQ for `sg/S0`) to the service's port 3074. The gateway's answer (type 0x0358 with
+its own Diffie-Hellman entry and an AP-REP, IpRecvKeyExSgToXb) is the next step.
+
+Users need one more thing after the gateway: retail 17559 asks the messenger app for a Windows
+Live ID ticket (service "MBI", XNet single-ticket step 81735CC8) for every user before the
+user's own Kerberos logon.
+
 The service answers each step as the original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
 key (0x41) the client encrypts to; the matching private key is in `services/live/keys`. Like the
 hosted console keys, it was generated for this project, protects nothing and is the same in
