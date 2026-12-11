@@ -198,6 +198,12 @@ FILTER_TRACE={
                      # Windows Live ticket (81860DD0, service MBI) for each user: its answer
                      # (r3 at 81735E40, 0x800703E5 when pending) and the user index (r27).
                      0x81735E40:("XNetGetSingleTicket","wlid_request",("r3","r27")),
+                     # The security gateway step: the XNet logon status the logon task maps
+                     # (r3 at 81734E2C; 0 means the gateway logon never started), XNet's key
+                     # exchange transmit (81751AF0) and its console-to-gateway form (8174EAD8).
+                     0x81734E2C:("XNetLogonStatus","gateway",("r3",)),
+                     0x81751AF0:("XNet::IpXmitKeyEx","entry",("r3","r4","r5")),
+                     0x8174EAD8:("XNet::IpXmitKeyExXbToSg","entry",("r4","r5")),
                      0x8199D248:("XamUserLogonTaskProc","status",("r3",)),
                      0x8199D2D8:("XamUserLogonTaskProc","go",("r17","r14")),
                      0x8199D480:("XamUserLogonTaskProc","prelogon",("r3",)),
