@@ -944,7 +944,7 @@ xboxkrnl	015A	XeCryptAesEcb	host	xam
 xboxkrnl	015B	XeCryptAesCbc	host	dash,xam
 xboxkrnl	015C	XeCryptBnDwLeDhEqualBase	host_stub	xam
 xboxkrnl	015D	XeCryptBnDwLeDhInvalBase	host_stub	xam
-xboxkrnl	015E	XeCryptBnDwLeDhModExp	host_stub	xam
+xboxkrnl	015E	XeCryptBnDwLeDhModExp	host	xam
 xboxkrnl	0163	XeCryptBnDwLePkcs1Verify	host	xam
 xboxkrnl	0166	XeCryptBnQwBeSigVerify	host	dash,xam
 xboxkrnl	016C	XeCryptBnQwNeRsaPrvCrypt	host	xam
