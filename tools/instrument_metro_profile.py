@@ -157,6 +157,16 @@ FILTER_TRACE={
                      0x8199D2D8:("XamUserLogonTaskProc","go",("r17","r14")),
                      0x8199D480:("XamUserLogonTaskProc","prelogon",("r3",)),
                      0x8199D7B8:("XamUserLogonTaskProc","untrusted",("r31",)),
+                     # The per-user loop that counts users needing a Live logon: the user's
+                     # XUID against the guest base (r11, r19 at 8199CF80), the user flags
+                     # it requires (r10 at 8199D0D8), the task-flag and passcode answers
+                     # (r10, r11 at 8199D104), the logon parameter result (r3 at 8199D14C)
+                     # and the skip path (8199D1D4).
+                     0x8199CF80:("XamUserLogonTaskProc","user",("r11","r19")),
+                     0x8199D0D8:("XamUserLogonTaskProc","user_flags",("r10","r9")),
+                     0x8199D104:("XamUserLogonTaskProc","user_gate",("r10","r11")),
+                     0x8199D14C:("XamUserLogonTaskProc","user_param",("r3",)),
+                     0x8199D1D4:("XamUserLogonTaskProc","user_skip",("r9",)),
                      # Inside 8199C310: the request built for each user (8199BB18, r3 at
                      # 8199C528), its check (8199C1A0, r3 at 8199C558) with the two answers
                      # that decide it (8199BFD8 r3 at 8199C248, 8199C170 r3 at 8199C2A0),
