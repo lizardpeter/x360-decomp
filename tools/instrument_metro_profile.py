@@ -163,6 +163,17 @@ FILTER_TRACE={
                      # status call (r3 at 8199D248), the go/no-go pair (r17, r14 at
                      # 8199D2D8), the per-user prelogon check 8199C310 (r3 at 8199D480)
                      # and the untrusted-user branch (8199D7B8).
+                     # The two console checks that make the task offline only (| 0x81):
+                     # "MUN not accepted" (method target r11 at 8199CBEC, status r3 at
+                     # 8199CBF4, flags r11 at 8199CC00 needing 0x4) and "Live access not
+                     # allowed" (target r11 at 8199CC30, status r3 at 8199CC38, byte r11 at
+                     # 8199CC44).
+                     0x8199CBEC:("XamUserLogonTaskProc","mun_query",("r11",)),
+                     0x8199CBF4:("XamUserLogonTaskProc","mun_status",("r3",)),
+                     0x8199CC00:("XamUserLogonTaskProc","mun_flags",("r11",)),
+                     0x8199CC30:("XamUserLogonTaskProc","access_query",("r11",)),
+                     0x8199CC38:("XamUserLogonTaskProc","access_status",("r3",)),
+                     0x8199CC44:("XamUserLogonTaskProc","access_byte",("r11",)),
                      0x8199D248:("XamUserLogonTaskProc","status",("r3",)),
                      0x8199D2D8:("XamUserLogonTaskProc","go",("r17","r14")),
                      0x8199D480:("XamUserLogonTaskProc","prelogon",("r3",)),
