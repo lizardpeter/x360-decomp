@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lizardpeter/rexglue-sdk
-          ref: f35e99a5777073c1acfd59375b8329276a5fa28c
+          ref: 09b0ace85928b8a9d8a1504664c64a43d724ac98
           path: build/sdk-source
           sparse-checkout: src/kernel
           persist-credentials: false
