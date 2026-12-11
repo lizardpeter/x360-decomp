@@ -26,6 +26,8 @@ on:
       - 'tests/test_compare_metro_text_paths.py'
       - '.github/workflows/aot-fixed-imports.yml'
       - '.github/workflows/metro-profile-integrated.yml'
+      # The Live sign-in capture logs on to the project's Live service.
+      - 'services/live/**'
 permissions:
   contents: read
 jobs:
