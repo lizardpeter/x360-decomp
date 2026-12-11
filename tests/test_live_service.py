@@ -181,7 +181,7 @@ class GatewayTest(unittest.TestCase):
         shared = pow(public, x, gateway.OAKLEY_GROUP_1).to_bytes(0x60, "little")
         keys = gateway.GatewayKeys.from_material(
             gateway.key_material(session, shared, nonce, gateway_nonce))
-        hidden = gateway.aes_cbc(keys.console_receive_key, nonce + gateway_nonce, r[0x20:0x40], False)
+        hidden = gateway.aes_cbc(keys.key_68, nonce + gateway_nonce, r[0x20:0x40], False)
         self.assertEqual(hidden[0x14:0x18], bytes([10, 36, 0, 100]))
         self.assertEqual(hidden[0x1E:0x20], bytes(2))
 

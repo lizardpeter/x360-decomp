@@ -24,8 +24,9 @@ subkey (type -131) is the same HMAC over its own header and Diffie-Hellman entry
 Both sides then derive 100 bytes of key material (CXnIp::SecRegSetKey): five HMAC-SHA1 blocks
 under the session key, block i over the Diffie-Hellman shared secret with its first byte
 increased by i, followed by the console and gateway nonces. With AES keys (header flag 0x0400),
-the console takes them as: send HMAC, send key, receive HMAC, receive key, then two 16-byte
-values. The encrypted 0x20 header bytes are AES-CBC under the receive key, IV the two nonces.
+the console stores them, in order, at CSecReg 0x88 (HMAC), 0x98 (key), 0x58 (HMAC), 0x68 (key),
+0xA8 and 0x78 (16 bytes each). The encrypted 0x20 header bytes are AES-CBC under the 0x68 key,
+IV the two nonces.
 """
 from __future__ import annotations
 
@@ -124,13 +125,16 @@ def key_material(session_key: bytes, shared: bytes, console_nonce: bytes,
 
 @dataclass
 class GatewayKeys:
-    """The association's keys, named from the console's side (AES layout)."""
-    console_send_hmac: bytes
-    console_send_key: bytes
-    console_receive_hmac: bytes
-    console_receive_key: bytes
-    console_send_iv: bytes
-    console_receive_iv: bytes
+    """The association's keys, by the CSecReg field SecRegSetKey puts them in (AES layout).
+
+    IpDecrypt checks what the gateway sends with the 0x88 HMAC key; the key exchange's encrypted
+    header bytes are under the 0x68 key."""
+    hmac_88: bytes
+    key_98: bytes
+    hmac_58: bytes
+    key_68: bytes
+    iv_a8: bytes
+    iv_78: bytes
 
     @classmethod
     def from_material(cls, material: bytes) -> "GatewayKeys":
@@ -226,7 +230,7 @@ class Gateway:
         header = (struct.pack(">H", KEYEX_SG_TO_XB) + struct.pack("<H", 0x40) +
                   struct.pack(">HH", 0, FLAG_AES_KEYS) + request.console_spi +
                   struct.pack(">I", gateway_spi) + request.console_nonce + gateway_nonce +
-                  aes_cbc(keys.console_receive_key, request.console_nonce + gateway_nonce,
+                  aes_cbc(keys.key_68, request.console_nonce + gateway_nonce,
                           bytes(hidden), encrypt=True))
         assert len(header) == 0x40
         dh_entry = struct.pack(">H", ENTRY_DH) + struct.pack("<H", 4 + DH_BYTES) + dh_bytes(public)
