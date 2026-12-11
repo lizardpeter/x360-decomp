@@ -1156,7 +1156,7 @@ xboxkrnl	02B2	XeKeysGetMediaID	host_stub	dash,xam
 xboxkrnl	02B5	HalNotifyBackgroundModeTransitionComplete	host_stub	xam
 xboxkrnl	02B9	NtCancelIoFileEx	host_stub	xam
 xboxkrnl	02BA	HalFinalizePowerLossRecovery	host_stub	xam
-xboxkrnl	02BC	ExReadModifyWriteXConfigSettingUlong	host_stub	createprofile,dash,signin,xam
+xboxkrnl	02BC	ExReadModifyWriteXConfigSettingUlong	host	createprofile,dash,signin,xam
 xboxkrnl	02BD	HalRegisterXamPowerDownCallback	host_stub	xam
 xboxkrnl	02C1	XexActivationGetNonce	host_stub	xam
 xboxkrnl	02C2	XexActivationSetLicense	host_stub	xam
