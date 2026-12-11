@@ -204,6 +204,12 @@ FILTER_TRACE={
                      0x81734E2C:("XNetLogonStatus","gateway",("r3",)),
                      0x81751AF0:("XNet::IpXmitKeyEx","entry",("r3","r4","r5")),
                      0x8174EAD8:("XNet::IpXmitKeyExXbToSg","entry",("r4","r5")),
+                     # The gateway's answer (IpRecvKeyExSgToXb, retail 81752AF8): its
+                     # Diffie-Hellman check (r3 at 81752BD8, 0 usable) and the AP-REP subkey
+                     # HMAC check (r3 at 81752CC4, nonzero verified).
+                     0x81752AF8:("XNet::IpRecvKeyExSgToXb","entry",("r4","r5","r6")),
+                     0x81752BD8:("XNet::IpRecvKeyExSgToXb","dh_invalid",("r3",)),
+                     0x81752CC4:("XNet::IpRecvKeyExSgToXb","hmac_verified",("r3",)),
                      0x8199D248:("XamUserLogonTaskProc","status",("r3",)),
                      0x8199D2D8:("XamUserLogonTaskProc","go",("r17","r14")),
                      0x8199D480:("XamUserLogonTaskProc","prelogon",("r3",)),

@@ -83,8 +83,12 @@ stubbed return made XkerbVerifyTgsReply refuse every service ticket, logon 0x801
 XeCryptBnDwLeDhModExp (the Diffie-Hellman value for the gateway key exchange; without it the
 gateway logon never started, logon 0x80150007). Run 48765234684 shows the original XNet sending
 its console-to-gateway key exchange (CKeyExHdr type 0x0258, a 0x8058 Diffie-Hellman entry and a
-0x8258 AP-REQ for `sg/S0`) to the service's port 3074. The gateway's answer (type 0x0358 with
-its own Diffie-Hellman entry and an AP-REP, IpRecvKeyExSgToXb) is the next step.
+0x8258 AP-REQ for `sg/S0`) to the service's port 3074. The service now answers it (services/live/gateway.py, layouts and key derivation read from
+IpXmitKeyExXbToSg, IpRecvKeyExSgToXb, XkerbVerifyApReply and CXnIp::SecRegSetKey): it opens the
+AP-REQ, checks the authenticator's HMAC-SHA checksum over the header and Diffie-Hellman entry,
+and replies with type 0x0358, its own Diffie-Hellman value, AES keys (flag 0x0400), the 0x20
+encrypted header bytes and an AP-REP whose subkey is the HMAC of its own header. Two more kernel
+stubs the answer depends on are hosted: XeCryptBnDwLeDhInvalBase and XeCryptBnDwLeDhEqualBase.
 
 Users need one more thing after the gateway: retail 17559 asks the messenger app for a Windows
 Live ID ticket (service "MBI", XNet single-ticket step 81735CC8) for every user before the

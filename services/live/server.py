@@ -18,6 +18,7 @@ import asyncio
 import json
 import logging
 import os
+import struct
 import sys
 from pathlib import Path
 
@@ -25,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import accounts  # noqa: E402
 import der  # noqa: E402
+import gateway  # noqa: E402
 import kerberos  # noqa: E402
 import xcrypto  # noqa: E402
 
@@ -192,11 +194,24 @@ def answer_tgs(data: bytes) -> list[bytes]:
     return [KDC.tgs_reply(request, holder, padata)]
 
 
+# The console's address on the hosted network, as the gateway reports it back to the console.
+CONSOLE_ADDRESS = bytes([10, 36, 0, 100])
+GATEWAY = gateway.Gateway(KDC, CONSOLE_ADDRESS)
+
+
 def handle_gateway(data: bytes) -> list[bytes]:
-    # The whole key exchange is logged: its layout is still being worked out from the client.
-    LOG.info("gateway datagram (%d bytes): %s", len(data), data.hex())
-    LOG.warning("gateway: no reply implemented yet")
-    return []
+    if len(data) < 4:
+        return []
+    spi = struct.unpack_from(">I", data, 0)[0]
+    if spi != 0:
+        LOG.warning("gateway: datagram for association %08X (%d bytes) has no handler yet: %s",
+                    spi, len(data), data[:64].hex())
+        return []
+    try:
+        return [bytes(4) + GATEWAY.answer(data[4:])]
+    except (gateway.KeyExchangeError, der.DerError) as error:
+        LOG.warning("gateway: key exchange refused: %s; datagram %s", error, data.hex())
+        return []
 
 
 async def main() -> int:

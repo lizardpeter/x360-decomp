@@ -1,6 +1,8 @@
 """The project's Live service answers an XMACS machine-account request as the original XAM reads it."""
 
 import os
+import hmac
+import hashlib
 import struct
 import sys
 import tempfile
@@ -12,6 +14,7 @@ sys.path.insert(0, str(LIVE))
 
 import accounts  # noqa: E402
 import der  # noqa: E402
+import gateway  # noqa: E402
 import kerberos  # noqa: E402
 import server  # noqa: E402
 import xcrypto  # noqa: E402
@@ -112,6 +115,81 @@ class TgsTest(unittest.TestCase):
         holder = server.KDC.open_ticket(rep.child(5))
         self.assertEqual(holder.cname, ["123456789012@xbox.com"])
         self.assertEqual(holder.session_key, part.children[0].child(0).child(1).value)
+
+
+class GatewayTest(unittest.TestCase):
+    """The gateway's answer, checked the way IpRecvKeyExSgToXb and SecRegSetKey read it."""
+
+    def console_key_exchange(self, session):
+        import datetime as dt
+        now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+        ticket = server.KDC.ticket("XBOX.COM", ["sg", "S0"], session, ["123456789012@xbox.com"],
+                                   "XBOX.COM", now, now + dt.timedelta(hours=1))
+        x = int.from_bytes(os.urandom(0x60), "big")
+        public = pow(2, x, gateway.OAKLEY_GROUP_1).to_bytes(0x60, "little")
+        nonce = os.urandom(8)
+        header = (struct.pack(">H", 0x0258) + struct.pack("<H", 0x18) + bytes(4) +
+                  bytes.fromhex("0076c300") + nonce + bytes(4))
+        dh_entry = struct.pack(">H", 0x8058) + struct.pack("<H", 0x64) + public
+        checksum = hmac.new(session, header + dh_entry, hashlib.sha1).digest()
+        authenticator = der.app(2, der.seq(
+            der.ctx(0, der.integer(5)), der.ctx(1, der.general_string("XBOX.COM")),
+            der.ctx(3, der.seq(der.ctx(0, der.integer(-131)), der.ctx(1, der.octets(checksum)))),
+            der.ctx(4, der.integer(123456)), der.ctx(5, der.generalized_time("20261211120000Z"))))
+        sealed = xcrypto.rc4_hmac_encrypt(session, 11, authenticator, os.urandom(8))
+        ap_req = der.app(14, der.seq(
+            der.ctx(0, der.integer(5)), der.ctx(1, der.integer(14)),
+            der.ctx(2, der.bit_string(0x20000000)), der.ctx(3, ticket),
+            der.ctx(4, kerberos.encrypted_data(23, sealed))))
+        ap_entry = struct.pack(">H", 0x8258) + struct.pack("<H", 4 + len(ap_req)) + ap_req
+        pad = struct.pack(">H", 0x8658) + struct.pack("<H", 0x40) + os.urandom(0x3C)
+        return bytes(4) + header + dh_entry + ap_entry + pad, x, nonce
+
+    def test_answer_is_what_the_console_accepts(self):
+        session = os.urandom(16)
+        datagram, x, nonce = self.console_key_exchange(session)
+        replies = server.handle_gateway(datagram)
+        self.assertEqual(len(replies), 1)
+        reply = replies[0]
+        self.assertEqual(reply[:4], bytes(4))
+        r = reply[4:]
+        self.assertEqual(struct.unpack_from(">H", r, 0)[0], 0x0358)
+        self.assertEqual(struct.unpack_from("<H", r, 2)[0], 0x40)
+        self.assertEqual(struct.unpack_from(">H", r, 6)[0] & 0x0F00, 0x0400)
+        self.assertEqual(r[8:12], bytes.fromhex("0076c300"))
+        spi = struct.unpack_from(">I", r, 12)[0]
+        self.assertTrue(spi & 0xFFFFFF and not spi >> 24)
+        self.assertEqual(r[16:24], nonce)
+        gateway_nonce = r[24:32]
+        found = list(gateway.entries(r, 0x40))
+        self.assertEqual([k for _, k, _ in found], [0x8058, 0x8358])
+        public = int.from_bytes(found[0][2], "little")
+        self.assertTrue(1 < public < gateway.OAKLEY_GROUP_1 - 1)  # XeCryptBnDwLeDhInvalBase
+        # XkerbVerifyApReply: AP-REP enc-part under the session key, usage 12, ctime/cusec echoed,
+        # subkey type -131 holding the HMAC of the header and Diffie-Hellman entry.
+        rep = der.decode(found[1][2])
+        self.assertEqual((rep.tag, rep.children[0].child(1).int()), (15, 15))
+        part = der.decode(xcrypto.rc4_hmac_decrypt(session, 12, rep.children[0].child(2).child(2).value))
+        self.assertEqual(part.tag, 27)
+        body = part.children[0]
+        self.assertEqual(body.child(0).text(), "20261211120000Z")
+        self.assertEqual(body.child(1).int(), 123456)
+        self.assertEqual(body.child(2).child(0).int(), -131)
+        signed = r[:found[1][0]]
+        self.assertEqual(body.child(2).child(1).value, hmac.new(session, signed, hashlib.sha1).digest())
+        # SecRegSetKey on the console's side, then the hidden header bytes.
+        shared = pow(public, x, gateway.OAKLEY_GROUP_1).to_bytes(0x60, "little")
+        keys = gateway.GatewayKeys.from_material(
+            gateway.key_material(session, shared, nonce, gateway_nonce))
+        hidden = gateway.aes_cbc(keys.console_receive_key, nonce + gateway_nonce, r[0x20:0x40], False)
+        self.assertEqual(hidden[0x14:0x18], bytes([10, 36, 0, 100]))
+        self.assertEqual(hidden[0x1E:0x20], bytes(2))
+
+    def test_refuses_a_wrong_checksum(self):
+        datagram, _, _ = self.console_key_exchange(os.urandom(16))
+        tampered = bytearray(datagram)
+        tampered[4 + 0x18 + 4 + 5] ^= 1  # a Diffie-Hellman byte the checksum covers
+        self.assertEqual(server.handle_gateway(bytes(tampered)), [])
 
 
 class AccountTest(unittest.TestCase):

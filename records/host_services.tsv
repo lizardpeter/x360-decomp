@@ -942,8 +942,8 @@ xboxkrnl	0158	XboxKrnlVersion	host	bootanim,dash,xam
 xboxkrnl	0159	XeCryptAesKey	host	dash,xam
 xboxkrnl	015A	XeCryptAesEcb	host	xam
 xboxkrnl	015B	XeCryptAesCbc	host	dash,xam
-xboxkrnl	015C	XeCryptBnDwLeDhEqualBase	host_stub	xam
-xboxkrnl	015D	XeCryptBnDwLeDhInvalBase	host_stub	xam
+xboxkrnl	015C	XeCryptBnDwLeDhEqualBase	host	xam
+xboxkrnl	015D	XeCryptBnDwLeDhInvalBase	host	xam
 xboxkrnl	015E	XeCryptBnDwLeDhModExp	host	xam
 xboxkrnl	0163	XeCryptBnDwLePkcs1Verify	host	xam
 xboxkrnl	0166	XeCryptBnQwBeSigVerify	host	dash,xam
