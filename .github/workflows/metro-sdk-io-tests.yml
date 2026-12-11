@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lizardpeter/rexglue-sdk
-          ref: 8c78716333fbc62b04edceecc1b31cea04f613cc
+          ref: d3f105304dc79a123c252aeb416c18bae00ca81c
           path: build/sdk-source
           submodules: recursive
           fetch-depth: 0

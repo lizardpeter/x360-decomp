@@ -1175,7 +1175,7 @@ xboxkrnl	02DB	UsbdBootEnumerationDoneEvent	host	xam
 xboxkrnl	02DC	StfsDeviceErrorEvent	host	xam
 xboxkrnl	02DD	ExTryToAcquireReadWriteLockExclusive	host	dash,xam
 xboxkrnl	02DE	ExTryToAcquireReadWriteLockShared	host	dash,signin,xam
-xboxkrnl	02DF	XexSetLastKdcTime	host_stub	xam
+xboxkrnl	02DF	XexSetLastKdcTime	host	xam
 xboxkrnl	02E0	XInputdControl	host_stub	xam
 xboxkrnl	02E2	LDIResetDecompression	host_stub	dash,xam
 xboxkrnl	02F1	UsbdDriverLoadRequiredEvent	host	xam
