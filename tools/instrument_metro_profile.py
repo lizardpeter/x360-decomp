@@ -179,6 +179,21 @@ FILTER_TRACE={
                      # back at 8199D408 (r10 is 0x1A4(r1); r11 holds the task flags).
                      0x8199D3AC:("XamUserLogonTaskProc","title_query",("r11","r3")),
                      0x8199D408:("XamUserLogonTaskProc","title",("r10",)),
+                     # XNet's cached ticket checks (retail 81733F68 for the combined ticket,
+                     # 81734080 for a service ticket) that answer 0x80150007: the start time
+                     # against 2006 and the end time, the service and address counts, the
+                     # per-user XUIDs, and the failing exits.
+                     0x81733F84:("XNetValidateCombinedTicket","times",("r11","r10")),
+                     0x81733FE8:("XNetValidateCombinedTicket","users",("r7","r31")),
+                     0x81733FFC:("XNetValidateCombinedTicket","user_xuid",("r10","r8")),
+                     0x81733F8C:("XNetValidateCombinedTicket","refused",("r11",)),
+                     0x817340A0:("XNetValidateServiceTicket","start",("r11","r10")),
+                     0x817340B8:("XNetValidateServiceTicket","end",("r11","r10")),
+                     0x817340C4:("XNetValidateServiceTicket","services",("r11",)),
+                     0x8173411C:("XNetValidateServiceTicket","users",("r7","r31")),
+                     0x81734130:("XNetValidateServiceTicket","user_xuid",("r10","r8")),
+                     0x817341A8:("XNetValidateServiceTicket","floken",("r11",)),
+                     0x817340A8:("XNetValidateServiceTicket","refused",("r11",)),
                      0x8199D248:("XamUserLogonTaskProc","status",("r3",)),
                      0x8199D2D8:("XamUserLogonTaskProc","go",("r17","r14")),
                      0x8199D480:("XamUserLogonTaskProc","prelogon",("r3",)),
