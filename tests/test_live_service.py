@@ -18,6 +18,7 @@ import gateway  # noqa: E402
 import kerberos  # noqa: E402
 import server  # noqa: E402
 import xcrypto  # noqa: E402
+import xsp  # noqa: E402
 from cryptography.hazmat.primitives import hashes  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import padding  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402
@@ -190,6 +191,72 @@ class GatewayTest(unittest.TestCase):
         tampered = bytearray(datagram)
         tampered[4 + 0x18 + 4 + 5] ^= 1  # a Diffie-Hellman byte the checksum covers
         self.assertEqual(server.handle_gateway(bytes(tampered)), [])
+
+
+class XspTest(unittest.TestCase):
+    """Secure datagrams the hosted console sent on a gateway association (CI run 48810046019),
+    with the keys this service made for that association."""
+    KEYS = dict(hmac=bytes.fromhex("a3f3cb65abb04e9d670562d3598778b8"),
+                key=bytes.fromhex("10e39ce517bf8becfb2733e2b55dd969"),
+                iv=bytes.fromhex("42ccf0aeac45262b63d4b1aa4207a4d7"))
+    def captured(self):
+        log = Path(__file__).with_name("data") / "live_xsp_capture.txt"
+        return [bytes.fromhex(line.split()[0]) for line in log.read_text().splitlines()
+                if line.strip() and not line.startswith("#")]
+
+    def test_console_datagrams_open_and_reseal_identically(self):
+        packets = []
+        for datagram in self.captured():
+            packet = xsp.open_datagram(datagram, self.KEYS["hmac"], self.KEYS["key"], self.KEYS["iv"])
+            again = xsp.seal(packet, int.from_bytes(datagram[1:4], "big"), self.KEYS["hmac"],
+                             self.KEYS["key"], self.KEYS["iv"])
+            self.assertEqual(again, datagram)
+            packets.append(packet)
+        self.assertEqual(xsp.parse_secmsg(packets[0].payload), (xsp.SECMSG_PULSE, b""))
+        syn = packets[1]
+        self.assertEqual((syn.kind, syn.tcp_flags, syn.tcp_offset, syn.payload),
+                         (xsp.KIND_TCP, xsp.TCP_SYN, 24, bytes.fromhex("020404f0")))
+        self.assertEqual(xsp.parse_secmsg(packets[-1].payload), (xsp.SECMSG_DELETE, bytes(4)))
+
+    def test_a_tampered_datagram_is_refused(self):
+        datagram = bytearray(self.captured()[1])
+        datagram[-13] ^= 1  # a clear TCP header byte the HMAC covers
+        with self.assertRaises(xsp.XspError):
+            xsp.open_datagram(bytes(datagram), self.KEYS["hmac"], self.KEYS["key"], self.KEYS["iv"])
+
+    def test_gateway_accepts_a_tcp_connection(self):
+        keys = gateway.GatewayKeys(self.KEYS["hmac"], self.KEYS["key"], os.urandom(16),
+                                   os.urandom(16), self.KEYS["iv"], os.urandom(16))
+        requests = []
+
+        def service(connection, data):
+            requests.append(data)
+            return b"HTTP/1.1 501 Not Implemented\r\n\r\n" if data.endswith(b"\r\n\r\n") else None
+
+        gw = gateway.Gateway(server.KDC, bytes(4), service=service)
+        gw.associations[0x82D695] = gateway.Association(bytes.fromhex("00112233"), 0x82D695, keys,
+                                                         bytes(16), None)
+        syn = self.captured()[1]
+        replies = gw.secure(syn)
+        self.assertEqual(len(replies), 1)
+        syn_ack = xsp.open_datagram(replies[0], keys.hmac_88, keys.key_98, keys.iv_a8)
+        self.assertEqual(replies[0][1:4], bytes.fromhex("112233"))
+        self.assertEqual(syn_ack.tcp_flags, xsp.TCP_SYN | xsp.TCP_ACK)
+        self.assertEqual((syn_ack.source_port, syn_ack.dest_port), (25, 61090))
+        self.assertEqual(syn_ack.tcp_ack, 0x166B6997)
+
+        def console(seq, flags, data=b""):
+            return xsp.seal(xsp.Packet(xsp.KIND_TCP, seq, data, 61090, 25, 0x166B6997,
+                                       (syn_ack.tcp_seq + 1) & 0xFFFFFFFF, 20, flags, 0x4000),
+                            0x82D695, keys.hmac_88, keys.key_98, keys.iv_a8)
+
+        self.assertEqual(gw.secure(console(10, xsp.TCP_ACK)), [])
+        request = b"POST /x HTTP/1.1\r\nHost: s\r\n\r\n"
+        replies = gw.secure(console(11, xsp.TCP_PSH | xsp.TCP_ACK, request))
+        self.assertEqual(requests, [request])
+        answer = xsp.open_datagram(replies[0], keys.hmac_88, keys.key_98, keys.iv_a8)
+        self.assertEqual(answer.payload, b"HTTP/1.1 501 Not Implemented\r\n\r\n")
+        self.assertEqual(answer.tcp_ack, 0x166B6997 + len(request))
 
 
 class AccountTest(unittest.TestCase):

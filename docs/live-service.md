@@ -90,6 +90,17 @@ and replies with type 0x0358, its own Diffie-Hellman value, AES keys (flag 0x040
 encrypted header bytes and an AP-REP whose subkey is the HMAC of its own header. Two more kernel
 stubs the answer depends on are hosted: XeCryptBnDwLeDhInvalBase and XeCryptBnDwLeDhEqualBase.
 
+Run 48802507097 shows the console accepting that answer (the Diffie-Hellman check passes and the
+AP-REP verifies) and moving on to secure datagrams on the association (services/live/xsp.py; the
+format is read from IpXmitXsp, IpDecrypt, IpRecvXsp and GetXspInfo and checked against the
+captured datagrams in tests/data). It sends a pulse secure message, then opens a TCP connection
+through the gateway to service port 25 and retransmits the SYN at 3 and 6 seconds; with no
+answer, it deletes the association after 15 seconds. The logon itself fails with 0x80151925 in
+CXLiveLogon::CheckStoragePackageTask: the console has no system manifest and cannot read the Live
+Hive value `SMRevision`, which XAM fetches from a Live service (_XLiveHiveGetConfig). The gateway
+now terminates TCP on the association and logs each request; no service behind it is
+implemented yet, so an HTTP request gets an explicit 501.
+
 Users need one more thing after the gateway: retail 17559 asks the messenger app for a Windows
 Live ID ticket (service "MBI", XNet single-ticket step 81735CC8) for every user before the
 user's own Kerberos logon.

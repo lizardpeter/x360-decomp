@@ -196,7 +196,33 @@ def answer_tgs(data: bytes) -> list[bytes]:
 
 # The console's address on the hosted network, as the gateway reports it back to the console.
 CONSOLE_ADDRESS = bytes([10, 36, 0, 100])
-GATEWAY = gateway.Gateway(KDC, CONSOLE_ADDRESS)
+
+
+def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | None:
+    """What the console sends to a service port through the gateway. Requests are logged in
+    full; no service is implemented yet, so a complete HTTP request is refused explicitly."""
+    head, sep, body = data.partition(b"\r\n\r\n")
+    if not sep:
+        LOG.info("service port %d: %d bytes so far: %r", connection.service_port, len(data),
+                 data[:2048])
+        return None
+    length = 0
+    for line in head.split(b"\r\n")[1:]:
+        name, _, value = line.partition(b":")
+        if name.strip().lower() == b"content-length":
+            length = int(value.strip())
+    if len(body) < length:
+        return None
+    LOG.info("service port %d request: %r", connection.service_port, head)
+    LOG.info("service port %d body (%d bytes): %s", connection.service_port, len(body), body.hex())
+    LOG.warning("service port %d: no service implemented for this request", connection.service_port)
+    message = b"no service implemented for this request\n"
+    return (b"HTTP/1.1 501 Not Implemented\r\nContent-Type: text/plain\r\n"
+            b"Content-Length: " + str(len(message)).encode() + b"\r\nConnection: close\r\n\r\n"
+            + message)
+
+
+GATEWAY = gateway.Gateway(KDC, CONSOLE_ADDRESS, service=service_request)
 
 
 def handle_gateway(data: bytes) -> list[bytes]:
@@ -204,9 +230,7 @@ def handle_gateway(data: bytes) -> list[bytes]:
         return []
     spi = struct.unpack_from(">I", data, 0)[0]
     if spi != 0:
-        LOG.warning("gateway: datagram for association %08X (%d bytes) has no handler yet: %s",
-                    spi, len(data), data.hex())
-        return []
+        return GATEWAY.secure(data)
     try:
         return [bytes(4) + GATEWAY.answer(data[4:])]
     except (gateway.KeyExchangeError, der.DerError) as error:

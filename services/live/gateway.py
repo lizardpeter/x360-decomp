@@ -36,13 +36,14 @@ import hmac
 import logging
 import os
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 import der
 import kerberos
 import xcrypto
+import xsp
 
 LOG = logging.getLogger("live.gateway")
 
@@ -159,10 +160,90 @@ class Association:
     keys: GatewayKeys
     session_key: bytes
     holder: kerberos.TicketHolder
+    send_seq: int = 0
+    connections: dict = field(default_factory=dict)
+
+    def seal(self, packet: xsp.Packet) -> bytes:
+        self.send_seq += 1
+        packet.seq = self.send_seq
+        return xsp.seal(packet, int.from_bytes(self.console_spi, "big"), self.keys.hmac_88,
+                        self.keys.key_98, self.keys.iv_a8)
+
+
+class TcpConnection:
+    """The gateway's end of a TCP connection the console opens through the association to a
+    service port. It acknowledges everything in order and hands each complete request to the
+    service; there is no retransmission (the console retransmits, and a repeated segment is
+    acknowledged again)."""
+    MSS = 1264
+    WINDOW = 0x4000
+
+    def __init__(self, association: Association, console_port: int, service_port: int,
+                 console_isn: int, service):
+        self.association = association
+        self.console_port = console_port
+        self.service_port = service_port
+        self.isn = int.from_bytes(os.urandom(4), "big")
+        self.send_next = (self.isn + 1) & 0xFFFFFFFF
+        self.receive_next = (console_isn + 1) & 0xFFFFFFFF
+        self.service = service
+        self.received = b""
+        self.closed = False
+
+    def segment(self, flags: int, data: bytes = b"", seq: int | None = None,
+                options: bytes = b"") -> bytes:
+        return self.association.seal(xsp.Packet(
+            xsp.KIND_TCP, 0, options + data, self.service_port, self.console_port,
+            self.send_next if seq is None else seq, self.receive_next, 20 + len(options), flags,
+            self.WINDOW))
+
+    def syn_ack(self) -> bytes:
+        return self.segment(xsp.TCP_SYN | xsp.TCP_ACK, seq=self.isn,
+                            options=struct.pack(">BBH", 2, 4, self.MSS))
+
+    def receive(self, packet: xsp.Packet) -> list[bytes]:
+        if packet.tcp_flags & xsp.TCP_RST:
+            LOG.info("tcp %d->%d reset by the console", self.console_port, self.service_port)
+            self.closed = True
+            return []
+        if packet.tcp_flags & xsp.TCP_SYN:
+            return [self.syn_ack()]
+        data = packet.payload[packet.tcp_offset - 20:]
+        out = []
+        if packet.tcp_seq != self.receive_next:
+            return [self.segment(xsp.TCP_ACK)] if data or packet.tcp_flags & xsp.TCP_FIN else []
+        if data:
+            self.receive_next = (self.receive_next + len(data)) & 0xFFFFFFFF
+            self.received += data
+            response = self.service(self, self.received)
+            if response is None:
+                out.append(self.segment(xsp.TCP_ACK))
+            else:
+                self.received = b""
+                out += self.send(response)
+        if packet.tcp_flags & xsp.TCP_FIN:
+            self.receive_next = (self.receive_next + 1) & 0xFFFFFFFF
+            if not self.closed:
+                out.append(self.segment(xsp.TCP_FIN | xsp.TCP_ACK))
+                self.send_next = (self.send_next + 1) & 0xFFFFFFFF
+                self.closed = True
+            else:
+                out.append(self.segment(xsp.TCP_ACK))
+        return out
+
+    def send(self, data: bytes) -> list[bytes]:
+        out = []
+        for start in range(0, len(data), self.MSS):
+            chunk = data[start:start + self.MSS]
+            out.append(self.segment(xsp.TCP_PSH | xsp.TCP_ACK, chunk))
+            self.send_next = (self.send_next + len(chunk)) & 0xFFFFFFFF
+        return out
 
 
 class Gateway:
-    def __init__(self, kdc: kerberos.Kdc, console_address: bytes, console_port: int = 3074):
+    def __init__(self, kdc: kerberos.Kdc, console_address: bytes, console_port: int = 3074,
+                 service=None):
+        self.service = service
         self.kdc = kdc
         self.console_address = console_address
         self.console_port = console_port
@@ -244,3 +325,40 @@ class Gateway:
         LOG.info("key exchange answered: gateway spi=%06X keys %s", gateway_spi,
                  " ".join(f"{name}={value.hex()}" for name, value in vars(keys).items()))
         return header + dh_entry + ap_entry
+
+    def secure(self, datagram: bytes) -> list[bytes]:
+        """A datagram on an open association: a secure message or a TCP segment."""
+        spi = int.from_bytes(datagram[1:4], "big")
+        association = self.associations.get(spi)
+        if association is None:
+            LOG.warning("gateway: datagram for unknown association %06X: %s", spi, datagram.hex())
+            return []
+        keys = association.keys
+        try:
+            packet = xsp.open_datagram(datagram, keys.hmac_88, keys.key_98, keys.iv_a8)
+        except xsp.XspError as error:
+            LOG.warning("gateway: association %06X datagram refused (%s): %s", spi, error,
+                        datagram.hex())
+            return []
+        if packet.kind == xsp.KIND_SECMSG:
+            kind, payload = xsp.parse_secmsg(packet.payload)
+            LOG.info("gateway: association %06X secure message %04X %s", spi, kind, payload.hex())
+            if kind == xsp.SECMSG_DELETE:
+                LOG.info("gateway: the console deleted association %06X", spi)
+                del self.associations[spi]
+            elif kind != xsp.SECMSG_PULSE:
+                LOG.warning("gateway: secure message %04X has no handler yet", kind)
+            return []
+        key = (packet.source_port, packet.dest_port)
+        LOG.info("gateway: tcp %d->%d flags %02X seq %08X ack %08X %d bytes", packet.source_port,
+                 packet.dest_port, packet.tcp_flags, packet.tcp_seq, packet.tcp_ack,
+                 len(packet.payload) - (packet.tcp_offset - 20))
+        connection = association.connections.get(key)
+        if packet.tcp_flags & xsp.TCP_SYN and (connection is None or connection.closed):
+            connection = TcpConnection(association, packet.source_port, packet.dest_port,
+                                       packet.tcp_seq, self.service)
+            association.connections[key] = connection
+        if connection is None:
+            LOG.warning("gateway: tcp segment for no connection")
+            return []
+        return connection.receive(packet)
