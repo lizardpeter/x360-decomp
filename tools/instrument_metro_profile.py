@@ -174,6 +174,11 @@ FILTER_TRACE={
                      0x8199CC30:("XamUserLogonTaskProc","access_query",("r11",)),
                      0x8199CC38:("XamUserLogonTaskProc","access_status",("r3",)),
                      0x8199CC44:("XamUserLogonTaskProc","access_byte",("r11",)),
+                     # The title the Live logon is for (XNET_LOGON_TITLE at 0x1A0(r1)): the
+                     # getter (target r11 at 8199D3AC) and its first word, the title ID read
+                     # back at 8199D408 (r10 is 0x1A4(r1); r11 holds the task flags).
+                     0x8199D3AC:("XamUserLogonTaskProc","title_query",("r11","r3")),
+                     0x8199D408:("XamUserLogonTaskProc","title",("r10",)),
                      0x8199D248:("XamUserLogonTaskProc","status",("r3",)),
                      0x8199D2D8:("XamUserLogonTaskProc","go",("r17","r14")),
                      0x8199D480:("XamUserLogonTaskProc","prelogon",("r3",)),
