@@ -7,8 +7,9 @@ against the datagrams the hosted console sends:
   body          plaintext, its first whole 16-byte blocks AES-CBC encrypted with the IV
                 IpCalcIvAtSeq(IV base, seq); any remainder stays in the clear
   tail          u16 sequence (low 16 bits, little-endian), 10-byte HMAC-SHA1 of: the clear
-                remainder, the sequence as two little-endian u16 (low, high), the SPI word and
-                the encrypted blocks
+                remainder followed by the sequence as two little-endian u16 (low, high), the
+                SPI word and a zero word, cut to (clear + 11) & ~3 bytes; then the encrypted
+                blocks
 
 The console sends with the association's 0x88 HMAC key, 0x98 key and 0xA8 IV base and receives
 with 0x58, 0x68 and 0x78 (retail IpRecvXsp 817551E0). The SPI's top byte holds, low nibble first:
@@ -18,8 +19,9 @@ with 0x58, 0x68 and 0x78 (retail IpRecvXsp 817551E0). The SPI's top byte holds, 
                 two big-endian bytes each, and kind is 1 TCP, 4 UDP, 7 VDP
   pad           high nibble h: pad = (h >> 1) | ((h & 1) << 3). A secure message is followed
                 by that many zero bytes to fill its last block; for TCP and UDP the header
-                bytes at the end stand in for the padding and the last 16 - pad bytes of the
-                body are the clear remainder
+                bytes at the end stand in for the padding: the last 16 - pad bytes of the
+                body (1 to 16, all header bytes) are the clear remainder and everything before
+                them is whole encrypted blocks
 
 A secure message is u16 type (big-endian), u16 length including these 4 bytes (little-endian)
 and the payload. A TCP body is the TCP options and data, then the ports, then sequence,
@@ -72,7 +74,10 @@ def pad_from_code(code: int) -> int:
 
 
 def mac(key: bytes, clear: bytes, seq: int, spi_word: bytes, cipher: bytes) -> bytes:
-    message = clear + struct.pack("<HH", seq & 0xFFFF, seq >> 16) + spi_word + cipher
+    """The clear remainder and the tail as the sender fills it before signing (sequence low and
+    high, SPI word, a zero word), cut to (clear + 11) & ~3 bytes, then the encrypted blocks."""
+    signed = clear + struct.pack("<HH", seq & 0xFFFF, seq >> 16) + spi_word + bytes(4)
+    message = signed[:(len(clear) + 0xB) & ~3] + cipher
     return hmac.new(key, message, hashlib.sha1).digest()[:MAC]
 
 
@@ -107,7 +112,11 @@ def open_datagram(datagram: bytes, hmac_key: bytes, key: bytes, iv_base: bytes,
     flags = spi_word[0]
     low, pad = flags & 0x0F, pad_from_code(flags >> 4)
     seq = (seq_high << 16) | struct.unpack_from("<H", tail)[0]
-    whole = len(body) // BLOCK * BLOCK
+    # A secure message is padded to whole blocks; a TCP or UDP body leaves its last 16 - pad
+    # bytes (all header bytes) in the clear, so that what precedes them is whole blocks.
+    whole = len(body) if low == KIND_SECMSG else len(body) - (BLOCK - pad)
+    if whole < 0 or whole % BLOCK:
+        raise XspError("encrypted length is not whole blocks")
     cipher, clear = body[:whole], body[whole:]
     if not hmac.compare_digest(mac(hmac_key, clear, seq, spi_word, cipher), tail[2:]):
         raise XspError("HMAC does not verify")
@@ -140,12 +149,13 @@ def seal(packet: Packet, spi: int, hmac_key: bytes, key: bytes, iv_base: bytes) 
             ">HHIIBBH", packet.source_port, packet.dest_port, packet.tcp_seq & 0xFFFFFFFF,
             packet.tcp_ack & 0xFFFFFFFF, (packet.tcp_offset // 4) << 4, packet.tcp_flags,
             packet.tcp_window)
-        pad = -len(plain) % BLOCK
+        clear_length = (len(plain) - 1) % BLOCK + 1
+        pad = BLOCK - clear_length
         low = KIND_TCP + PORT_MODE_FULL
     else:
         raise XspError(f"packet kind {packet.kind} is not handled")
     spi_word = bytes([(pad_code(pad) << 4) | low]) + (spi & 0xFFFFFF).to_bytes(3, "big")
-    whole = len(plain) // BLOCK * BLOCK
+    whole = len(plain) if packet.kind == KIND_SECMSG else len(plain) - (BLOCK - pad)
     cipher = aes(key, iv_at(iv_base, packet.seq), plain[:whole], encrypt=True)
     clear = plain[whole:]
     tag = mac(hmac_key, clear, packet.seq, spi_word, cipher)

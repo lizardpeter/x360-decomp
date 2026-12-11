@@ -222,8 +222,12 @@ class TcpConnection:
             if response is None:
                 out.append(self.segment(xsp.TCP_ACK))
             else:
+                # HTTP/1.0: the answer ends the connection.
                 self.received = b""
                 out += self.send(response)
+                out.append(self.segment(xsp.TCP_FIN | xsp.TCP_ACK))
+                self.send_next = (self.send_next + 1) & 0xFFFFFFFF
+                self.closed = True
         if packet.tcp_flags & xsp.TCP_FIN:
             self.receive_next = (self.receive_next + 1) & 0xFFFFFFFF
             if not self.closed:

@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import accounts  # noqa: E402
 import der  # noqa: E402
 import gateway  # noqa: E402
+import liveinfo  # noqa: E402
 import kerberos  # noqa: E402
 import xcrypto  # noqa: E402
 
@@ -198,9 +199,24 @@ def answer_tgs(data: bytes) -> list[bytes]:
 CONSOLE_ADDRESS = bytes([10, 36, 0, 100])
 
 
+# The console's Live Hive (GetLiveConfig). SMRevision is the system manifest's revision, which
+# CXLiveLogon::CheckStoragePackageTask compares with the console's own; main() fills it in from
+# --system-manifest.
+LIVE_HIVE: dict[str, str] = {}
+
+
+def manifest_revision(path: str) -> int:
+    """The revision of a signed system.manifest (CXamUpdateManifest::ValidateAndAssignBody: an
+    "XMNP" signed header, the body at 0x138 starting "xsym"/"xonm", its u64 revision at +0x18)."""
+    data = open(path, "rb").read()
+    if data[:4] != b"XMNP" or data[0x138:0x13C] not in (b"xsym", b"xonm"):
+        raise ValueError(f"{path} is not a system manifest")
+    return struct.unpack_from(">Q", data, 0x138 + 0x18)[0]
+
+
 def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | None:
-    """What the console sends to a service port through the gateway. Requests are logged in
-    full; no service is implemented yet, so a complete HTTP request is refused explicitly."""
+    """What the console sends to a service port through the gateway, logged in full. Requests no
+    service implements are refused explicitly (501)."""
     head, sep, body = data.partition(b"\r\n\r\n")
     if not sep:
         LOG.info("service port %d: %d bytes so far: %r", connection.service_port, len(data),
@@ -215,11 +231,20 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | N
         return None
     LOG.info("service port %d request: %r", connection.service_port, head)
     LOG.info("service port %d body (%d bytes): %s", connection.service_port, len(body), body.hex())
+    request_line = head.split(b"\r\n")[0].split()
+    if request_line[:2] == [b"POST", liveinfo.GET_LIVE_CONFIG]:
+        try:
+            platform = liveinfo.parse_platform(body[:length])
+            answer = liveinfo.get_live_config_response(LIVE_HIVE)
+        except liveinfo.XonError as error:
+            LOG.warning("GetLiveConfig refused: %s", error)
+            return liveinfo.http_response("400 Bad Request", b"")
+        LOG.info("GetLiveConfig for %s: %s", platform, LIVE_HIVE)
+        return liveinfo.http_response("200 OK", answer)
     LOG.warning("service port %d: no service implemented for this request", connection.service_port)
     message = b"no service implemented for this request\n"
-    return (b"HTTP/1.1 501 Not Implemented\r\nContent-Type: text/plain\r\n"
-            b"Content-Length: " + str(len(message)).encode() + b"\r\nConnection: close\r\n\r\n"
-            + message)
+    return (b"HTTP/1.0 501 Not Implemented\r\nContent-Type: text/plain\r\n"
+            b"Content-Length: " + str(len(message)).encode() + b"\r\n\r\n" + message)
 
 
 GATEWAY = gateway.Gateway(KDC, CONSOLE_ADDRESS, service=service_request)
@@ -243,12 +268,17 @@ async def main() -> int:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port-offset", type=int, default=0)
     parser.add_argument("--log")
+    parser.add_argument("--system-manifest",
+                        help="the console's system.manifest, for the Live Hive's SMRevision")
     args = parser.parse_args()
     handlers = [logging.StreamHandler()]
     if args.log:
         handlers.append(logging.FileHandler(args.log))
     logging.basicConfig(level=logging.INFO, handlers=handlers,
                         format="%(asctime)s %(levelname)s %(message)s")
+    if args.system_manifest:
+        LIVE_HIVE["SMRevision"] = f"{manifest_revision(args.system_manifest):016X}"
+        LOG.info("Live Hive SMRevision %s from %s", LIVE_HIVE["SMRevision"], args.system_manifest)
     loop = asyncio.get_running_loop()
     for port, handler in ((88, handle_kerberos), (3074, handle_gateway)):
         bound = port + args.port_offset

@@ -98,8 +98,17 @@ through the gateway to service port 25 and retransmits the SYN at 3 and 6 second
 answer, it deletes the association after 15 seconds. The logon itself fails with 0x80151925 in
 CXLiveLogon::CheckStoragePackageTask: the console has no system manifest and cannot read the Live
 Hive value `SMRevision`, which XAM fetches from a Live service (_XLiveHiveGetConfig). The gateway
-now terminates TCP on the association and logs each request; no service behind it is
-implemented yet, so an HTTP request gets an explicit 501.
+now terminates TCP on the association. Run 48823112488 shows the console accepting the gateway's
+SYN-ACK and sending `POST /liveinfo/GetLiveConfig.ashx` (xon/19, platform "xenon"); the service
+answers it (services/live/liveinfo.py) with the Live Hive, and other requests get an explicit 501.
+
+What remains for the user logon to pass CheckStoragePackageTask: the console needs its system
+manifest. XAM looks for `system.manifest` in the system extended partition
+(`\Device\Harddisk0\SystemExtPartition`, loose `$SystemUpdate` files) and compares its revision
+(0x126D69EB6CF3737C in the 17559 update) with the Live Hive's `SMRevision`; without a manifest
+the task fails whatever the Live Hive says. The 17559 system update zip in the project inputs
+carries that `system.manifest` and the rest of the partition's files; hosting the partition is
+the next step, and `server.py --system-manifest` takes the same file for `SMRevision`.
 
 Users need one more thing after the gateway: retail 17559 asks the messenger app for a Windows
 Live ID ticket (service "MBI", XNet single-ticket step 81735CC8) for every user before the

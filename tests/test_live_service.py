@@ -19,6 +19,7 @@ import kerberos  # noqa: E402
 import server  # noqa: E402
 import xcrypto  # noqa: E402
 import xsp  # noqa: E402
+import liveinfo  # noqa: E402
 from cryptography.hazmat.primitives import hashes  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import padding  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402
@@ -258,6 +259,62 @@ class XspTest(unittest.TestCase):
         answer = xsp.open_datagram(replies[0], *inbound)
         self.assertEqual(answer.payload, b"HTTP/1.1 501 Not Implemented\r\n\r\n")
         self.assertEqual(answer.tcp_ack, 0x166B6997 + len(request))
+        fin = xsp.open_datagram(replies[1], *inbound)  # HTTP/1.0: the answer closes
+        self.assertEqual(fin.tcp_flags, xsp.TCP_FIN | xsp.TCP_ACK)
+
+    def test_console_request_datagrams(self):
+        """Datagrams whose clear remainder is the whole header (pad 0) and 13 bytes (pad 3)."""
+        path = Path(__file__).with_name("data") / "live_xsp_request.txt"
+        text = path.read_text()
+        keys = {n: bytes.fromhex(v) for n, v in
+                (item.split("=") for item in text.splitlines()[1].split() if "=" in item)}
+        datagrams = [bytes.fromhex(line) for line in text.splitlines() if line and line[0] != "#"]
+        packets = []
+        for datagram in datagrams:
+            packet = xsp.open_datagram(datagram, keys["hmac_88"], keys["key_98"], keys["iv_a8"])
+            self.assertEqual(xsp.seal(packet, int.from_bytes(datagram[1:4], "big"), keys["hmac_88"],
+                                      keys["key_98"], keys["iv_a8"]), datagram)
+            packets.append(packet)
+        self.assertEqual((packets[0].tcp_flags, packets[0].payload), (xsp.TCP_ACK, b""))
+        head, _, body = packets[1].payload.partition(b"\r\n\r\n")
+        self.assertTrue(head.startswith(b"POST /liveinfo/GetLiveConfig.ashx HTTP/1.0"))
+        self.assertEqual(liveinfo.parse_platform(body), "xenon")
+
+
+class LiveInfoTest(unittest.TestCase):
+    def test_get_live_config_response_is_what_continue_download_reads(self):
+        values = {"SMRevision": "126D69EB6CF3737C", "Odd;Name": "a=b^c"}
+        body = liveinfo.get_live_config_response(values)
+        total, count = struct.unpack_from("<IH", body)
+        self.assertEqual(count, 1)
+        length = struct.unpack_from("<H", body, 6)[0]
+        text = body[8:8 + length]
+        self.assertEqual((total, len(body)), (length, 8 + length))
+        # CLiveHiveTable's parser: name=value; with ^ escaping the next character.
+        parsed, i = {}, 0
+        while i < len(text):
+            out = {"name": "", "value": ""}
+            for part in ("name", "value"):
+                while i < len(text) and chr(text[i]) not in ("=" if part == "name" else ";"):
+                    if text[i] == ord("^"):
+                        i += 1
+                    out[part] += chr(text[i])
+                    i += 1
+                i += 1
+            parsed[out["name"]] = out["value"]
+        self.assertEqual(parsed, values)
+
+    def test_server_answers_get_live_config(self):
+        server.LIVE_HIVE["SMRevision"] = "126D69EB6CF3737C"
+        request = (b"POST /liveinfo/GetLiveConfig.ashx HTTP/1.0\r\nContent-Type: xon/19\r\n"
+                   b"Content-Length: 8\r\n\r\n\x06\x00xenon\x00")
+
+        class Connection:
+            service_port = 25
+        answer = server.service_request(Connection(), request)
+        head, _, body = answer.partition(b"\r\n\r\n")
+        self.assertTrue(head.startswith(b"HTTP/1.0 200 OK"))
+        self.assertIn(b"SMRevision=126D69EB6CF3737C;", body)
 
 
 class AccountTest(unittest.TestCase):
