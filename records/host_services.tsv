@@ -1138,10 +1138,10 @@ xboxkrnl	028D	XeKeysExSetKey	host_stub	xam
 xboxkrnl	028E	XeKeysExGetKey	host	xam
 xboxkrnl	028F	DrvSetDeviceConfigChangeCallback	host_stub	xam
 xboxkrnl	0291	HalRegisterHdDvdRomNotification	host_stub	xam
-xboxkrnl	0295	XeKeysSecuritySetDetected	host_stub	dash,xam
-xboxkrnl	0296	XeKeysSecurityGetDetected	host_stub	xam
-xboxkrnl	0297	XeKeysSecuritySetActivated	host_stub	xam
-xboxkrnl	0298	XeKeysSecurityGetActivated	host_stub	xam
+xboxkrnl	0295	XeKeysSecuritySetDetected	host	dash,xam
+xboxkrnl	0296	XeKeysSecurityGetDetected	host	xam
+xboxkrnl	0297	XeKeysSecuritySetActivated	host	xam
+xboxkrnl	0298	XeKeysSecurityGetActivated	host	xam
 xboxkrnl	029B	XeKeysGetProtectedFlag	host_stub	xam
 xboxkrnl	029C	XeKeysSetProtectedFlag	host_stub	xam
 xboxkrnl	02A4	KeGetImagePageTableEntry	host	dash
