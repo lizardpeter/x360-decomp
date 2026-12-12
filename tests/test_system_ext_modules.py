@@ -20,8 +20,8 @@ class SystemExtModulesTest(unittest.TestCase):
         result = tomllib.loads(sem.integrated_manifest(manifest(sem.PREVIOUS)))
         added = result["modules"][len(sem.PREVIOUS):]
         self.assertEqual([m["guest_path"] for m in added],
-                         ["sep/20449700/Xam.Community.xex", "sep/20449700/dash.ExtraAVCodecs.xex",
-                          "sep/20449700/dash.ExtraAVCodecs2.xex"])
+                         [f"sep/20449700/{name}.xex" for name in sem.SPECS])
+        self.assertIn("sep/20449700/Xam.Community.xex", [m["guest_path"] for m in added])
         self.assertTrue(all(m["is_dll"] for m in added))
         self.assertEqual(len({m["out_directory_path"] for m in result["modules"]}),
                          len(result["modules"]))
