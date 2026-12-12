@@ -301,6 +301,8 @@ def points():
     for module,extra in FILTER_TRACE.items():
         if set(extra)&set(result[module]):raise ValueError("duplicate filter trace")
         result[module].update(extra)
+    result["generated_sep_guide_tfa"]={0x901231E8:("luaG_runerror","entry"),
+                                       0x9011E1C0:("luaL_error","entry")}
     return result
 
 def verify_export_join(original):
@@ -314,7 +316,17 @@ def verify_storage_join(report):
 # Sites that report guest strings: address -> ("failed" or "always", registers holding strings).
 # 816EDDD4: ScanPackagesOnDevice after checking one manifest item (r3 status, r27 name).
 # 816EF870: XamContentOpenPackageFile entry (r3 and r4, the paths it is given).
-PATH_TRACES={0x816E9950:("always",("r4",)),0x816EDDD4:("failed",("r27",)),0x8168BFE0:("always",("r3","r30")),0x816EF870:("always",("r3","r4"))}
+PATH_TRACES={"generated_xam":{0x816E9950:("always",("r4",)),0x816EDDD4:("failed",("r27",)),
+                               0x8168BFE0:("always",("r3","r30")),0x816EF870:("always",("r3","r4"))},
+             # Guide.TFA's Lua runtime: luaG_runerror (901231E8, the format in r4 and the operand
+             # and type names in r5-r8) and luaL_error (9011E1C0, the format in r4 and its first
+             # argument in r5), so an unhandled script error is logged before Lua's panic exits.
+             "generated_sep_guide_tfa":{0x901231E8:("always",("r4","r5","r6","r7","r8")),
+                                        0x9011E1C0:("always",("r4","r5"))}}
+
+
+# Modules that exist only where the system extended partition is part of the build.
+OPTIONAL_MODULES={"generated_sep_guide_tfa"}
 
 
 def insert(source,module,plan):
@@ -346,11 +358,11 @@ def insert(source,module,plan):
         guard='std::getenv("X360_METRO_PROFILE_TRACE")'
         if module=="generated_xam" and a in PROFILE_OBJECT_RESULTS:
             guard+=' && ctx.r29.u32==0xFEu && ctx.r28.u32==0x23001u'
-        if module=="generated_xam" and a in PATH_TRACES:
+        if a in PATH_TRACES.get(module,{}):
             # The status (r3) and the guest strings the named registers point to, read through
             # the guest memory (at most 160 characters each); "failed" sites report only a
             # negative r3.
-            condition,string_regs=PATH_TRACES[a]
+            condition,string_regs=PATH_TRACES[module][a]
             test=f'{guard} && (ctx.r3.u32&0x80000000u)' if condition=="failed" else guard
             out.append(p+f'if ({test}) {{\n')
             out.append(p+'  auto metro_string=[&](unsigned address) {\n')
@@ -374,7 +386,7 @@ def insert(source,module,plan):
             p+f'    std::fprintf(stderr,"METRO_PROFILE_TRACE module={module} pc={a:08X} api={name} phase={phase} count=%u result={fmt}\\n",metro_profile_n,{arg});\n',
             p+'}\n'])
     includes="\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"
-    if any(a in PATH_TRACES for a in hits):
+    if any(a in PATH_TRACES.get(module,{}) for a in hits):
         includes+="#include <cstddef>\n#include <string>\n#include <rex/kernel/guest_memory.h>\n#include <rex/kernel/object/kernel_thread.h>\n#include <rex/kernel/title_runtime.h>\n"
     return (STAMP+includes+"".join(out),hits) if hits else (source,hits)
 
@@ -405,6 +417,7 @@ def instrument(folder):
     for module,plan in points().items():
         total=collections.Counter()
         directory=folder/module
+        if module in OPTIONAL_MODULES and not directory.is_dir():continue
         if not directory.is_dir():raise ValueError("missing native profile directory "+module)
         for path in sorted(directory.rglob("*.cpp")):
             if path.is_symlink():raise ValueError("generated symlink")
