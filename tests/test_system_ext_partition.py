@@ -1,4 +1,5 @@
 import io
+import struct
 import sys
 import tempfile
 import unittest
@@ -20,25 +21,50 @@ def archive(files):
     return buffer.getvalue(), catalog
 
 
-def manifest(version=0x20449700):
-    data = bytearray(0x150)
-    data[:4] = b"XMNP"
-    data[0x138:0x13C] = b"xsym"
-    data[0x14C:0x150] = version.to_bytes(4, "big")
-    return bytes(data)
+def manifest(items=(("dash.xex", 0x20449700, 3, 0, 0),), version=0x20449700):
+    """A signed-manifest layout (signature not checked here) with an item table: name, build,
+    kind, content type and title ID per item."""
+    body = bytearray(0x30 + 0x60 * len(items))
+    body[:4] = b"xsym"
+    body[0x14:0x18] = version.to_bytes(4, "big")
+    struct.pack_into(">I", body, 0x2C, len(items))
+    for index, (name, build, kind, content_type, title) in enumerate(items):
+        item = 0x30 + index * 0x60
+        name_at = len(body)
+        body += struct.pack(">H", len(name) + 1) + name.encode() + b"\0"
+        build_at = len(body)
+        body += struct.pack(">I", build)
+        struct.pack_into(">I", body, item, name_at)
+        struct.pack_into(">I", body, item + 0xC, build_at)
+        struct.pack_into(">I", body, item + 0x18, kind)
+        struct.pack_into(">II", body, item + 0x4C, content_type, title)
+    return b"XMNP" + bytes(0x134) + bytes(body)
 
 
 class StageTest(unittest.TestCase):
-    def test_partition_holds_the_manifest_and_a_version_folder_but_not_the_flash_update(self):
-        data, catalog = archive({"$SystemUpdate/system.manifest": manifest(),
+    def test_each_item_goes_where_the_manifest_places_it(self):
+        items = (("dash.xex", 0x20449700, 3, 0, 0), ("PlayReady.xex", 0x2506FD00, 3, 0, 0),
+                 ("FFFE07DF00000001", 0x20449700, 2, 0x8000, 0xFFFE07DF),
+                 ("flash", 0x20449700, 2, 0, 0))
+        data, catalog = archive({"$SystemUpdate/system.manifest": manifest(items),
                                  "$SystemUpdate/dash.xex": b"XEX2",
+                                 "$SystemUpdate/PlayReady.xex": b"XEX2",
+                                 "$SystemUpdate/FFFE07DF00000001": b"LIVE",
                                  "$SystemUpdate/su20076000_00000000": b"flash"})
         with tempfile.TemporaryDirectory() as out:
             result = sep.stage(data, catalog, Path(out))
             self.assertEqual(sorted(str(p.relative_to(out)) for p in Path(out).rglob("*")
                                     if p.is_file()),
-                             ["20449700/dash.xex", "system.manifest"])
-        self.assertEqual((result["file_count"], result["system_version"]), (2, "20449700"))
+                             ["20449700/dash.xex", "2506fd00/PlayReady.xex",
+                              "Content/0000000000000000/FFFE07DF/00008000/FFFE07DF00000001",
+                              "system.manifest"])
+        self.assertEqual((result["file_count"], result["system_version"]), (4, "20449700"))
+
+    def test_a_file_the_manifest_does_not_name_is_refused(self):
+        data, catalog = archive({"$SystemUpdate/system.manifest": manifest(),
+                                 "$SystemUpdate/extra.xex": b"XEX2"})
+        with tempfile.TemporaryDirectory() as out, self.assertRaises(ValueError):
+            sep.stage(data, catalog, Path(out))
 
     def test_a_file_unlike_the_catalog_is_refused(self):
         data, catalog = archive({"$SystemUpdate/system.manifest": manifest()})
