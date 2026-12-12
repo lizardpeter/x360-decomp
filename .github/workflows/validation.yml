@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lizardpeter/rexglue-sdk
-          ref: 0b022aa6dd5df7c04d20c32cc4dfcb0289d317b4
+          ref: e30a06ada957e4305dc64acee99352f34d49da03
           path: build/sdk-source
           persist-credentials: false
       - uses: actions/setup-python@v5
