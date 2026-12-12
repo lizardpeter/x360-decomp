@@ -488,9 +488,12 @@ if [[ "$variant" == live-signin ]]; then
         tesseract stdin stdout -l eng --psm 11 2>/dev/null
       # Gamertags in the profile tiles are light grey on grey: stretch that band of the middle
       # of the screen before reading it.
-      convert "$out/$name.png" -crop 1280x420+0+200 +repage -colorspace gray -resize 300% \
-        -level 55%,80% png:- | tesseract stdin stdout -l eng --psm 11 2>/dev/null; } \
-      > "$out/$name.txt" || return 1
+      for stretch in "-resize 300% -level 55%,80%" "-resize 400% -level 60%,78%" \
+                     "-resize 400% -level 55%,80% -negate"; do
+        # shellcheck disable=SC2086
+        convert "$out/$name.png" -crop 1280x420+0+200 +repage -colorspace gray $stretch png:- |
+          tesseract stdin stdout -l eng --psm 11 2>/dev/null
+      done; } > "$out/$name.txt" || return 1
     printf 'live_signin_ocr frame=%s labels=%s\n' "$name" "$(paste -sd '|' "$out/$name.txt")"
   }
   settle() { local now; now="$(read_frame)"; wait_frames "$now" "$1" >/dev/null || live_failed "$2"; }
@@ -501,7 +504,24 @@ if [[ "$variant" == live-signin ]]; then
   pulse_key x 4000 || live_failed signin_input_failed
   settle 20 signin_frames_stalled
   full_screen live-signin-ui || live_failed signin_capture_failed
-  grep -Fiq "$gamertag" "$out/live-signin-ui.txt" || live_failed profile_not_listed
+  # OCR of the thin grey gamertag font drops or doubles a letter now and then: a word within two
+  # edits of the gamertag counts.
+  lists_gamertag() {
+    python3 - "$gamertag" "$@" <<'PY'
+import sys
+def distance(a, b):
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        prev, row[0] = row[0], i
+        for j, y in enumerate(b, 1):
+            prev, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev + (x != y))
+    return row[-1]
+want = sys.argv[1].lower()
+words = [w.lower() for path in sys.argv[2:] for w in open(path, errors="replace").read().split()]
+sys.exit(0 if any(distance(w, want) <= 2 for w in words) else 1)
+PY
+  }
+  lists_gamertag "$out/live-signin-ui.txt" || live_failed profile_not_listed
   pulse_key space 1000 || live_failed profile_select_input_failed
   # A first connection asks for consent ("Do you want to connect, then check for and apply
   # updates?") with No focused: Up to Yes, then A. Then the original Live logon runs against
@@ -526,7 +546,7 @@ if [[ "$variant" == live-signin ]]; then
   settle 30 guide_again_frames_stalled
   full_screen live-guide-signed-in || live_failed guide_again_capture_failed
   shown=false
-  grep -Fiq "$gamertag" "$out/live-home.txt" "$out/live-guide-signed-in.txt" && shown=true
+  lists_gamertag "$out/live-home.txt" "$out/live-guide-signed-in.txt" && shown=true
   printf 'live_signin_gamertag_shown=%s\n' "$shown" | tee -a "$out/receipt.txt"
   if [ -f "$out/live.log" ]; then
     printf 'live_service_requests=%s\n' "$(grep -c ' <- ' "$out/live.log" || true)" >> "$out/receipt.txt"

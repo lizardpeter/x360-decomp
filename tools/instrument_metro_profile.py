@@ -253,6 +253,11 @@ FILTER_TRACE={
                      # The system online manifest check: the Live Hive's SOMRevision (r3)
                      # against the console's own (r30) at 8168BFE0.
                      0x8168BFE0:("XamUpdate::CheckSOMRevision","compare",("r3","r30")),
+                     # The logon's manifest refresh: the request to app FE (message 25200,
+                     # result r3 at 8168BD60), and the SOM check's own result (r29 at 8168C110,
+                     # update needed in the word r31 points to).
+                     0x8168BD60:("XampDemandUpdateRefreshManifestDuringLogon","request",("r3",)),
+                     0x8168C110:("XamUpdate::CheckSOMRevision","result",("r29","r31")),
                      0x8199D248:("XamUserLogonTaskProc","status",("r3",)),
                      0x8199D2D8:("XamUserLogonTaskProc","go",("r17","r14")),
                      0x8199D480:("XamUserLogonTaskProc","prelogon",("r3",)),
