@@ -225,6 +225,14 @@ FILTER_TRACE={
                      0x816EB760:("XamPackageManager::LocateAuthoritativeManifest","entry",("r4",)),
                      0x816EB7F8:("XamPackageManager::LocateAuthoritativeManifest","sep_mount",("r3",)),
                      0x816EB848:("XamPackageManager::LocateAuthoritativeManifest","manifest",("r3",)),
+                     # A loaded manifest: the system version it expects (r11) against the
+                     # console's (r18) at 816EB868, and ValidateManifestPackages (816EB8E8,
+                     # nonzero valid).
+                     0x816EB868:("XamPackageManager::LocateAuthoritativeManifest","system_version",("r11","r18")),
+                     0x816EB8E8:("XamPackageManager::LocateAuthoritativeManifest","packages_valid",("r3",)),
+                     # What CheckStoragePackageTask asks: the current system software device
+                     # (0xA4, r11 at 816E96E4; zero means no authoritative manifest).
+                     0x816E96E4:("XamPackageManager::GetAuthoritativeManifestRevision","device",("r11",)),
                      0x8199D248:("XamUserLogonTaskProc","status",("r3",)),
                      0x8199D2D8:("XamUserLogonTaskProc","go",("r17","r14")),
                      0x8199D480:("XamUserLogonTaskProc","prelogon",("r3",)),
