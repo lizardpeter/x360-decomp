@@ -231,6 +231,7 @@ FILTER_TRACE={
                      0x816EB868:("XamPackageManager::LocateAuthoritativeManifest","system_version",("r11","r18")),
                      0x816EB8E8:("XamPackageManager::LocateAuthoritativeManifest","packages_valid",("r3",)),
                      0x816EDDD4:("XamUpdateManifest::ScanPackagesOnDevice","item_failed",("r3","r27")),
+                     0x816EF870:("XamContentOpenPackageFile","entry",("r3","r4")),
                      # What CheckStoragePackageTask asks: the current system software device
                      # (0xA4, r11 at 816E96E4; zero means no authoritative manifest).
                      0x816E96E4:("XamPackageManager::GetAuthoritativeManifestRevision","device",("r11",)),
@@ -282,9 +283,10 @@ def verify_storage_join(report):
             for x in items if x["linked"]}
     if not set(STORAGE_CALLS.items())<=actual:raise ValueError("original storage trace plan differs")
 
-# Sites that report every failure with the file it concerns: address -> register with the path.
-# 816EDDD4: ScanPackagesOnDevice after checking one manifest item (r3 status, r27 path).
-FAILED_PATH_TRACES={0x816EDDD4:"r27"}
+# Sites that report guest strings: address -> ("failed" or "always", registers holding strings).
+# 816EDDD4: ScanPackagesOnDevice after checking one manifest item (r3 status, r27 name).
+# 816EF870: XamContentOpenPackageFile entry (r3 and r4, the paths it is given).
+PATH_TRACES={0x816EDDD4:("failed",("r27",)),0x816EF870:("always",("r3","r4"))}
 
 
 def insert(source,module,plan):
@@ -316,19 +318,25 @@ def insert(source,module,plan):
         guard='std::getenv("X360_METRO_PROFILE_TRACE")'
         if module=="generated_xam" and a in PROFILE_OBJECT_RESULTS:
             guard+=' && ctx.r29.u32==0xFEu && ctx.r28.u32==0x23001u'
-        if module=="generated_xam" and a in FAILED_PATH_TRACES:
-            # A failed check of a named file: the status (r3) and the guest path the named
-            # register points to, read through the guest memory (at most 160 characters).
-            reg=FAILED_PATH_TRACES[a]
-            out.extend([
-                p+f'if ({guard} && (ctx.r3.u32&0x80000000u)) {{\n',
-                p+'  std::string metro_path;\n',
-                p+'  if (auto* metro_thread=rex::kernel::KernelThread::GetCallingThread()) {\n',
-                p+f'    auto metro_span=metro_thread->GetRuntime().GetGuestMemory().GetReadOnlySpan(ctx.{reg}.u32,160);\n',
-                p+'    if (metro_span) for (auto metro_byte:*metro_span) { if (metro_byte==std::byte{0}) break; metro_path.push_back(static_cast<char>(metro_byte)); }\n',
-                p+'  }\n',
-                p+f'  std::fprintf(stderr,"METRO_PROFILE_TRACE module={module} pc={a:08X} api={name} phase={phase} result=r3=0x%08X path=%s\\n",static_cast<unsigned>(ctx.r3.u32),metro_path.c_str());\n',
-                p+'}\n'])
+        if module=="generated_xam" and a in PATH_TRACES:
+            # The status (r3) and the guest strings the named registers point to, read through
+            # the guest memory (at most 160 characters each); "failed" sites report only a
+            # negative r3.
+            condition,string_regs=PATH_TRACES[a]
+            test=f'{guard} && (ctx.r3.u32&0x80000000u)' if condition=="failed" else guard
+            out.append(p+f'if ({test}) {{\n')
+            out.append(p+'  auto metro_string=[&](unsigned address) {\n')
+            out.append(p+'    std::string text;\n')
+            out.append(p+'    if (auto* metro_thread=rex::kernel::KernelThread::GetCallingThread()) {\n')
+            out.append(p+'      auto span=metro_thread->GetRuntime().GetGuestMemory().GetReadOnlySpan(address,160);\n')
+            out.append(p+'      if (span) for (auto metro_char:*span) { if (metro_char==std::byte{0}) break; text.push_back(static_cast<char>(metro_char)); }\n')
+            out.append(p+'    }\n')
+            out.append(p+'    return text;\n')
+            out.append(p+'  };\n')
+            fmt=" ".join(f"{r}=%s" for r in string_regs)
+            args="".join(f",metro_string(ctx.{r}.u32).c_str()" for r in string_regs)
+            out.append(p+f'  std::fprintf(stderr,"METRO_PROFILE_TRACE module={module} pc={a:08X} api={name} phase={phase} result=r3=0x%08X {fmt}\\n",static_cast<unsigned>(ctx.r3.u32){args});\n')
+            out.append(p+'}\n')
             continue
         out.extend([
             p+f'if ({guard}) {{\n',
@@ -338,7 +346,7 @@ def insert(source,module,plan):
             p+f'    std::fprintf(stderr,"METRO_PROFILE_TRACE module={module} pc={a:08X} api={name} phase={phase} count=%u result={fmt}\\n",metro_profile_n,{arg});\n',
             p+'}\n'])
     includes="\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"
-    if any(a in FAILED_PATH_TRACES for a in hits):
+    if any(a in PATH_TRACES for a in hits):
         includes+="#include <cstddef>\n#include <string>\n#include <rex/kernel/guest_memory.h>\n#include <rex/kernel/object/kernel_thread.h>\n#include <rex/kernel/title_runtime.h>\n"
     return (STAMP+includes+"".join(out),hits) if hits else (source,hits)
 
