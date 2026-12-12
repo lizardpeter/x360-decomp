@@ -29,6 +29,7 @@ on:
       # The Live sign-in capture logs on to the project's Live service.
       - 'services/live/**'
       - 'tools/stage_system_ext_partition.py'
+      - 'tools/stage_system_aux_partition.py'
       - 'tools/stage_system_ext_modules.py'
 permissions:
   contents: read

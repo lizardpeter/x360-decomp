@@ -202,11 +202,20 @@ CONSOLE_ADDRESS = bytes([10, 36, 0, 100])
 # The console's Live Hive (GetLiveConfig). SMRevision is the system manifest's revision, which
 # CXLiveLogon::CheckStoragePackageTask compares with the console's own; main() fills it in from
 # --system-manifest. SOMRevision names the system online manifest the console must have: XAM
-# (8168BEF0) compares it with the revision it last applied and, when they differ, downloads
-# <UpdateUriRoot1>/fffe07d1/manifests/<revision>/system.online.manifest, which only Microsoft can
-# sign. This service publishes none, so it names none: an empty revision, the same as a console
-# that has never applied one. ("0" would mean the running build, 4497, and ask for a download.)
+# (8168BEF0) compares it with the revision it last applied and loads that manifest from its cache
+# (\\sap\\online\\system.online.manifest.<revision>), or, when they differ, downloads
+# <UpdateUriRoot1>/fffe07d1/manifests/<revision>/system.online.manifest. Only Microsoft can sign
+# one; --system-online-manifest names the genuine one the console holds. Without it the service
+# names none (an empty revision), and the logon stops at "A system update is required".
 LIVE_HIVE: dict[str, str] = {"SOMRevision": ""}
+
+
+def online_manifest_revision(path: str) -> int:
+    """The revision of a signed system online manifest ("xonm" body at 0x138, u64 at +0x18)."""
+    data = open(path, "rb").read()
+    if data[:4] != b"XMNP" or data[0x138:0x13C] != b"xonm":
+        raise ValueError(f"{path} is not a system online manifest")
+    return struct.unpack_from(">Q", data, 0x138 + 0x18)[0]
 
 
 def manifest_revision(path: str) -> int:
@@ -274,6 +283,8 @@ async def main() -> int:
     parser.add_argument("--log")
     parser.add_argument("--system-manifest",
                         help="the console's system.manifest, for the Live Hive's SMRevision")
+    parser.add_argument("--system-online-manifest",
+                        help="the system online manifest the console caches, for SOMRevision")
     args = parser.parse_args()
     handlers = [logging.StreamHandler()]
     if args.log:
@@ -283,6 +294,10 @@ async def main() -> int:
     if args.system_manifest:
         LIVE_HIVE["SMRevision"] = f"{manifest_revision(args.system_manifest):016X}"
         LOG.info("Live Hive SMRevision %s from %s", LIVE_HIVE["SMRevision"], args.system_manifest)
+    if args.system_online_manifest:
+        LIVE_HIVE["SOMRevision"] = f"{online_manifest_revision(args.system_online_manifest):016X}"
+        LOG.info("Live Hive SOMRevision %s from %s", LIVE_HIVE["SOMRevision"],
+                 args.system_online_manifest)
     loop = asyncio.get_running_loop()
     for port, handler in ((88, handle_kerberos), (3074, handle_gateway)):
         bound = port + args.port_offset

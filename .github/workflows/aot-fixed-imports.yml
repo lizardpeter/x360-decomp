@@ -87,6 +87,8 @@ jobs:
           if [ "${{ inputs.profile_modules }}" = true ]; then
             python tools/fetch_originals.py --only system_update
             python tools/stage_system_ext_partition.py --output build/system-ext-partition --receipt build/receipts/system-ext-partition.json
+            python tools/fetch_originals.py --only system_online_manifest
+            python tools/stage_system_aux_partition.py --output build/system-aux-partition --receipt build/receipts/system-aux-partition.json
           fi
           python tools/verify_repeated_imports.py
           python tools/stage_metro_xam_aot.py stage build/fixed-imports
@@ -97,7 +99,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lizardpeter/rexglue-sdk
-          ref: 563e7467b1ada87ec41d6d033d55bdd078f6b2c5
+          ref: 30d89483b3875b904f9709694af9d2ad84a2277a
           path: build/sdk-source
           submodules: recursive
           fetch-depth: 0
@@ -151,7 +153,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/sdk-source/out/install/linux-amd64
-          key: rexglue-linux-amd64-debug-release-563e7467b1ad
+          key: rexglue-linux-amd64-debug-release-30d89483b387
       - name: Build corrected SDK
         if: steps.sdk_cache.outputs.cache-hit != 'true'
         working-directory: build/sdk-source
@@ -482,6 +484,7 @@ jobs:
         env:
           METRO_CAPTURE_VARIANT: live-signin
           X360_METRO_SYSTEM_EXT: ${{ github.workspace }}/build/system-ext-partition
+          X360_METRO_SYSTEM_AUX: ${{ github.workspace }}/build/system-aux-partition
         run: |
           if ! command -v tesseract >/dev/null; then
             sudo apt-get install -y tesseract-ocr tesseract-ocr-eng

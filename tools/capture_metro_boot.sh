@@ -81,6 +81,14 @@ if [ -n "${X360_METRO_SYSTEM_EXT:-}" ]; then
   system_ext_args=(--title.system_ext_root="$out/system-ext")
   live_args=(--system-manifest "$X360_METRO_SYSTEM_EXT/system.manifest")
 fi
+# The system auxiliary partition (\sap) of a console that has signed in to Live: the system
+# online manifest it cached, which Live names and the logon loads. A fresh writable copy per run.
+if [ -n "${X360_METRO_SYSTEM_AUX:-}" ]; then
+  rm -rf "$out/system-aux"
+  cp -r "$X360_METRO_SYSTEM_AUX" "$out/system-aux"
+  system_ext_args+=(--title.system_aux_root="$out/system-aux")
+  live_args+=(--system-online-manifest "$(ls "$X360_METRO_SYSTEM_AUX"/online/system.online.manifest.* | head -1)")
+fi
 if [ "${X360_METRO_PROFILE_PROBE:-0}" = 1 ]; then
   if [ -n "${X360_METRO_PROFILE_FIXTURE:-}" ]; then
     python "$script_dir/verify_metro_profile_storage.py" stage-live-fixture \

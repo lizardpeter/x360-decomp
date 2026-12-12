@@ -258,6 +258,11 @@ FILTER_TRACE={
                      # update needed in the word r31 points to).
                      0x8168BD60:("XampDemandUpdateRefreshManifestDuringLogon","request",("r3",)),
                      0x8168C110:("XamUpdate::CheckSOMRevision","result",("r29","r31")),
+                     # The refresh task (8168D070) then loads the cached online manifest
+                     # (8168C280, result r3 at 8168D144) or downloads it (8168CC38, r3 at
+                     # 8168D158).
+                     0x8168D144:("XamUpdate::RefreshOnlineManifest","cached",("r3",)),
+                     0x8168D158:("XamUpdate::RefreshOnlineManifest","download",("r3",)),
                      0x8199D248:("XamUserLogonTaskProc","status",("r3",)),
                      0x8199D2D8:("XamUserLogonTaskProc","go",("r17","r14")),
                      0x8199D480:("XamUserLogonTaskProc","prelogon",("r3",)),

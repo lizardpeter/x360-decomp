@@ -137,8 +137,13 @@ message: XampDemandUpdateRefreshManifestDuringLogon (8168BD30, task 8168D070) ne
 online manifest object even when the revisions match. It loads a cached one (8168C280) or
 downloads one (8168CC38, CGenericDownloader), and validates it as a CXamUpdateManifest ("xonm"
 body, XMNP header, the same key 0 signature as system.manifest). The logon result is 0x8015192A.
-A genuine 17559 system.online.manifest (Microsoft signed) or a decision on how the project signs
-one is the next input this needs.
+A console that has signed in keeps the manifest Live named in its system auxiliary partition
+(`\\sap\\online\\system.online.manifest.<revision>`) and loads it from there (8168C280). The
+project now pins a genuine cached one (target.toml `system_online_manifest`, revision
+0D1C80138EC7534F, verified with the same system key 0 as system.manifest).
+tools/stage_system_aux_partition.py stages it, the SDK mounts it at
+\\Device\\Harddisk0\\SystemAuxPartition (`title.system_aux_root`), and
+`server.py --system-online-manifest` names its revision in SOMRevision.
 
 Users need one more thing after the gateway: retail 17559 asks the messenger app for a Windows
 Live ID ticket (service "MBI", XNet single-ticket step 81735CC8) for every user before the

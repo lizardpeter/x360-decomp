@@ -40,6 +40,14 @@ bytes = 115992188
 sha256 = "38885a3ab6b9854fb4fa31d5ddf21a4fddfd4cfb25e219060cfb0c2fb31f208f"
 
 [[source]]
+# A console's cached system online manifest (\sap\online), revision 0D1C80138EC7534F, signed
+# with the system key 0 that also signs the 17559 system.manifest.
+id = "system_online_manifest"
+key = "x360/Xbox360-Metro-V2-17559/online/system.online.manifest.0D1C80138EC7534F"
+bytes = 6580
+sha256 = "38e5534205e0ec01b15e5129e70230574b0fa8c814500906386148fbbcd6e38a"
+
+[[source]]
 id = "xebuild"
 key = "x360/Xbox360-Metro-V2-17559/xeBuild_1.21.zip"
 bytes = 1296437
