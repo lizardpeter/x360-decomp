@@ -20,19 +20,28 @@ def archive(files):
     return buffer.getvalue(), catalog
 
 
+def manifest(version=0x20449700):
+    data = bytearray(0x150)
+    data[:4] = b"XMNP"
+    data[0x138:0x13C] = b"xsym"
+    data[0x14C:0x150] = version.to_bytes(4, "big")
+    return bytes(data)
+
+
 class StageTest(unittest.TestCase):
-    def test_partition_holds_the_loose_files_but_not_the_flash_update(self):
-        data, catalog = archive({"$SystemUpdate/system.manifest": b"XMNP",
+    def test_partition_holds_the_manifest_and_a_version_folder_but_not_the_flash_update(self):
+        data, catalog = archive({"$SystemUpdate/system.manifest": manifest(),
                                  "$SystemUpdate/dash.xex": b"XEX2",
                                  "$SystemUpdate/su20076000_00000000": b"flash"})
         with tempfile.TemporaryDirectory() as out:
             result = sep.stage(data, catalog, Path(out))
-            self.assertEqual(sorted(p.name for p in Path(out).iterdir()),
-                             ["dash.xex", "system.manifest"])
-        self.assertEqual(result["file_count"], 2)
+            self.assertEqual(sorted(str(p.relative_to(out)) for p in Path(out).rglob("*")
+                                    if p.is_file()),
+                             ["20449700/dash.xex", "system.manifest"])
+        self.assertEqual((result["file_count"], result["system_version"]), (2, "20449700"))
 
     def test_a_file_unlike_the_catalog_is_refused(self):
-        data, catalog = archive({"$SystemUpdate/system.manifest": b"XMNP"})
+        data, catalog = archive({"$SystemUpdate/system.manifest": manifest()})
         catalog[0]["crc32"] = "00000000"
         with tempfile.TemporaryDirectory() as out, self.assertRaises(ValueError):
             sep.stage(data, catalog, Path(out))
