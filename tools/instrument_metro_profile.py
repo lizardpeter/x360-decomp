@@ -216,6 +216,15 @@ FILTER_TRACE={
                      0x817551E0:("XNet::IpRecvXsp","entry",("r6","r7")),
                      0x81755824:("XNet::IpRecvXsp","hmac_verified",("r3",)),
                      0x81755C74:("XNet::IpRecvXsp","tcp",("r6","r7")),
+                     # System software: the package manager hears of a device (OnDeviceAdd
+                     # 816E91B8: type r5, path r6), looks for the authoritative manifest
+                     # (816EB760), mounts each device's system extended partition (result r3
+                     # at 816EB7F8, zero mounted) and loads its system.manifest (816EB848,
+                     # nonzero loaded).
+                     0x816E91B8:("XamPackageManager::OnDeviceAdd","entry",("r4","r5","r6")),
+                     0x816EB760:("XamPackageManager::LocateAuthoritativeManifest","entry",("r4",)),
+                     0x816EB7F8:("XamPackageManager::LocateAuthoritativeManifest","sep_mount",("r3",)),
+                     0x816EB848:("XamPackageManager::LocateAuthoritativeManifest","manifest",("r3",)),
                      0x8199D248:("XamUserLogonTaskProc","status",("r3",)),
                      0x8199D2D8:("XamUserLogonTaskProc","go",("r17","r14")),
                      0x8199D480:("XamUserLogonTaskProc","prelogon",("r3",)),

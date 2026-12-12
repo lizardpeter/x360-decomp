@@ -304,6 +304,21 @@ class LiveInfoTest(unittest.TestCase):
             parsed[out["name"]] = out["value"]
         self.assertEqual(parsed, values)
 
+    def test_manifest_revision_is_read_from_the_signed_body(self):
+        data = bytearray(0x200)
+        data[:4] = b"XMNP"
+        data[0x138:0x13C] = b"xsym"
+        data[0x150:0x158] = bytes.fromhex("126d69eb6cf3737c")
+        with tempfile.NamedTemporaryFile() as f:
+            f.write(data)
+            f.flush()
+            self.assertEqual(server.manifest_revision(f.name), 0x126D69EB6CF3737C)
+            f.seek(0)
+            f.write(b"NOPE")
+            f.flush()
+            with self.assertRaises(ValueError):
+                server.manifest_revision(f.name)
+
     def test_server_answers_get_live_config(self):
         server.LIVE_HIVE["SMRevision"] = "126D69EB6CF3737C"
         request = (b"POST /liveinfo/GetLiveConfig.ashx HTTP/1.0\r\nContent-Type: xon/19\r\n"

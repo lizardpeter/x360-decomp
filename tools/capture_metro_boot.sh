@@ -70,6 +70,17 @@ if [[ "$variant" == live-signin ]]; then
     | tee "$out/live-account.txt"
   export X360_METRO_LIVE_ACCOUNT="$out/live-account.bin"
 fi
+# The system extended partition of a console updated to 17559 (the system update's loose
+# $SystemUpdate files and system.manifest), a fresh writable copy per run: XAM's package
+# manager deletes packages the manifest does not name.
+system_ext_args=()
+live_args=()
+if [ -n "${X360_METRO_SYSTEM_EXT:-}" ]; then
+  rm -rf "$out/system-ext"
+  cp -r "$X360_METRO_SYSTEM_EXT" "$out/system-ext"
+  system_ext_args=(--title.system_ext_root="$out/system-ext")
+  live_args=(--system-manifest "$X360_METRO_SYSTEM_EXT/system.manifest")
+fi
 if [ "${X360_METRO_PROFILE_PROBE:-0}" = 1 ]; then
   if [ -n "${X360_METRO_PROFILE_FIXTURE:-}" ]; then
     python "$script_dir/verify_metro_profile_storage.py" stage-live-fixture \
@@ -85,10 +96,10 @@ fi
 live_offset=20000
 python3 -c 'import cryptography' 2>/dev/null || python3 -m pip install --quiet cryptography
 python3 "$script_dir/../services/live/server.py" --port-offset "$live_offset" --log "$out/live.log" \
-  > /dev/null 2>&1 &
+  "${live_args[@]}" > /dev/null 2>&1 &
 live_pid=$!
 ./dash_17559 --title.game_root="$root" --kernel.live_port_offset="$live_offset" --title.entry=dash.xex --app.user_root="$user_root" \
-  --gpu.vulkan.force_convert_quad_lists_to_triangle_lists="$quad" \
+  "${system_ext_args[@]}" --gpu.vulkan.force_convert_quad_lists_to_triangle_lists="$quad" \
   --ui.title="Metro 17559 Native Boot" --ui.fullscreen=false \
   --ui.window_width=1280 --ui.window_height=720 "${mode_args[@]}" \
   --gpu.resolution_scale_x=1 --gpu.resolution_scale_y=1 --gpu.xenos.async_shader_compilation=false \
