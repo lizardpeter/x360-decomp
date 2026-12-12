@@ -239,6 +239,9 @@ FILTER_TRACE={
                      # 816D0FC8, the package manager's 816E8CC8 message box and 816EA890 device
                      # removal, and 81856870), and the loader's title-process termination
                      # (8169E5D8, 816A0070).
+                     # A system module load failure reaching the package manager (816E9950:
+                     # path r4, status r5), which queues it for removal and reboot.
+                     0x816E9950:("XamPackageManager::QueueLoadFailure","entry",("r4","r5")),
                      0x816D0FC8:("XamReboot_816D0FC8","entry",("r3","lr")),
                      0x816D10C4:("XamReboot_816D0FC8","reboot",("r3",)),
                      0x816E8CC8:("XamPackageManager::RebootWithMessage","entry",("r3","lr")),
@@ -301,7 +304,7 @@ def verify_storage_join(report):
 # Sites that report guest strings: address -> ("failed" or "always", registers holding strings).
 # 816EDDD4: ScanPackagesOnDevice after checking one manifest item (r3 status, r27 name).
 # 816EF870: XamContentOpenPackageFile entry (r3 and r4, the paths it is given).
-PATH_TRACES={0x816EDDD4:("failed",("r27",)),0x8168BFE0:("always",("r3","r30")),0x816EF870:("always",("r3","r4"))}
+PATH_TRACES={0x816E9950:("always",("r4",)),0x816EDDD4:("failed",("r27",)),0x8168BFE0:("always",("r3","r30")),0x816EF870:("always",("r3","r4"))}
 
 
 def insert(source,module,plan):

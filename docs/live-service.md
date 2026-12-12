@@ -121,7 +121,10 @@ With the kernel's version, XEX header checks and device-name translation hosted 
 48935903579), the manifest is accepted and every package it lists validates, including the four
 FFFE07DF content packages. The partition also holds modules with code (dash.ExtraAVCodecs.xex,
 Xam.Community.xex) that are not recompiled; the SDK now refuses to load those explicitly instead
-of attaching their raw images. The Live Hive also carries `SOMRevision` "0": the service
+of attaching their raw images. Retail XAM answers a failed system module load
+(XDemUpd::ReportLoadFailure) by deleting the update and returning to firmware (run 48941132663),
+so those modules are now recompiled with the dashboard (tools/stage_system_ext_modules.py, import
+tables in analysis/sep_*_17559/). The Live Hive also carries `SOMRevision` "0": the service
 publishes no system online manifest, and retail XAM reads "0" as the running build.
 
 Users need one more thing after the gateway: retail 17559 asks the messenger app for a Windows

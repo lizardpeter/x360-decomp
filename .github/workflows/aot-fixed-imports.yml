@@ -97,7 +97,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lizardpeter/rexglue-sdk
-          ref: 39f64ee648a8351053ca19d7d52310c2dee59248
+          ref: fc9a26f0ff6548c0655de90e098d5fd10c819ce9
           path: build/sdk-source
           submodules: recursive
           fetch-depth: 0
@@ -123,6 +123,9 @@ jobs:
       - name: Stage opt-in integrated original profile modules
         if: inputs.profile_modules == true
         run: python tools/stage_metro_profile_modules.py --integrated build/fixed-imports/dash_17559 --receipt build/receipts/profile-integration.json
+      - name: Stage the system extended partition's executable modules
+        if: inputs.profile_modules == true
+        run: python tools/stage_system_ext_modules.py --partition build/system-ext-partition --integrated build/fixed-imports/dash_17559 --lzx build/lzx_adapter.so --receipt build/receipts/system-ext-modules.json
       - name: Set up pinned SDK's documented build toolchain
         uses: ./build/sdk-source/.github/actions/setup-toolchain
         with:
@@ -148,7 +151,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/sdk-source/out/install/linux-amd64
-          key: rexglue-linux-amd64-debug-release-39f64ee648a8
+          key: rexglue-linux-amd64-debug-release-fc9a26f0ff65
       - name: Build corrected SDK
         if: steps.sdk_cache.outputs.cache-hit != 'true'
         working-directory: build/sdk-source
