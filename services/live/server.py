@@ -263,6 +263,47 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | N
 GATEWAY = gateway.Gateway(KDC, CONSOLE_ADDRESS, service=service_request)
 
 
+# The update download service: http://download.xbox.com/content, as UpdateUriRoot1 names it. The
+# console fetches <root>/fffe07d1/manifests/<SOMRevision>/system.online.manifest over plain HTTP
+# (the hosted router carries TCP to this port). Only files the service was given are served.
+UPDATE_ROOT = "http://download.xbox.com/content"
+UPDATE_FILES: dict[str, bytes] = {}
+
+
+def update_request(request: bytes) -> bytes:
+    """The answer to one HTTP request for an update file, logged in full."""
+    head = request.split(b"\r\n\r\n", 1)[0].decode("latin-1")
+    LOG.info("update request: %r", head)
+    parts = head.split("\r\n", 1)[0].split()
+    path = parts[1] if len(parts) >= 2 else ""
+    if len(parts) < 3 or parts[0] not in ("GET", "HEAD"):
+        status, body = "400 Bad Request", b""
+    elif path in UPDATE_FILES:
+        status, body = "200 OK", UPDATE_FILES[path]
+    else:
+        LOG.warning("update request for a file the service does not have: %s", path)
+        status, body = "404 Not Found", b""
+    LOG.info("update answer: %s, %d bytes", status, len(body))
+    head_out = (f"HTTP/1.1 {status}\r\nContent-Type: application/octet-stream\r\n"
+                f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode()
+    return head_out + (body if parts and parts[0] != "HEAD" else b"")
+
+
+async def handle_update(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    request = b""
+    try:
+        while b"\r\n\r\n" not in request:
+            chunk = await reader.read(4096)
+            if not chunk:
+                break
+            request += chunk
+        if request:
+            writer.write(update_request(request))
+            await writer.drain()
+    finally:
+        writer.close()
+
+
 def handle_gateway(data: bytes) -> list[bytes]:
     if len(data) < 4:
         return []
@@ -296,14 +337,19 @@ async def main() -> int:
         LOG.info("Live Hive SMRevision %s from %s", LIVE_HIVE["SMRevision"], args.system_manifest)
     if args.system_online_manifest:
         LIVE_HIVE["SOMRevision"] = f"{online_manifest_revision(args.system_online_manifest):016X}"
-        LOG.info("Live Hive SOMRevision %s from %s", LIVE_HIVE["SOMRevision"],
-                 args.system_online_manifest)
+        LIVE_HIVE["UpdateUriRoot1"] = UPDATE_ROOT
+        UPDATE_FILES[f"/content/fffe07d1/manifests/{LIVE_HIVE['SOMRevision']}/"
+                     "system.online.manifest"] = open(args.system_online_manifest, "rb").read()
+        LOG.info("Live Hive SOMRevision %s from %s, served under %s", LIVE_HIVE["SOMRevision"],
+                 args.system_online_manifest, UPDATE_ROOT)
     loop = asyncio.get_running_loop()
     for port, handler in ((88, handle_kerberos), (3074, handle_gateway)):
         bound = port + args.port_offset
         await loop.create_datagram_endpoint(lambda p=port, h=handler: Service(p, h),
                                             local_addr=(args.host, bound))
         LOG.info("serving Live port %d on %s:%d", port, args.host, bound)
+    await asyncio.start_server(handle_update, args.host, 80 + args.port_offset)
+    LOG.info("serving update downloads (TCP port 80) on %s:%d", args.host, 80 + args.port_offset)
     await asyncio.Event().wait()
     return 0
 

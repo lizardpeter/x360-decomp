@@ -35,3 +35,15 @@ class SystemAuxPartitionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UpdateDownloadTest(unittest.TestCase):
+    def test_serves_only_known_files(self):
+        server.UPDATE_FILES["/content/fffe07d1/manifests/0D1C80138EC7534F/system.online.manifest"] = b"som"
+        answer = server.update_request(
+            b"GET /content/fffe07d1/manifests/0D1C80138EC7534F/system.online.manifest HTTP/1.1\r\n"
+            b"Host: download.xbox.com\r\n\r\n")
+        self.assertTrue(answer.startswith(b"HTTP/1.1 200 OK"))
+        self.assertTrue(answer.endswith(b"\r\n\r\nsom"))
+        missing = server.update_request(b"GET /content/other HTTP/1.1\r\n\r\n")
+        self.assertTrue(missing.startswith(b"HTTP/1.1 404"))

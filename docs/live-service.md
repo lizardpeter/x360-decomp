@@ -145,6 +145,14 @@ tools/stage_system_aux_partition.py stages it, the SDK mounts it at
 \\Device\\Harddisk0\\SystemAuxPartition (`title.system_aux_root`), and
 `server.py --system-online-manifest` names its revision in SOMRevision.
 
+Run 48989618534 showed that the revision XAM compares with is not read back from that cache at
+boot: it is empty, so XAM downloads the manifest Live names from `UpdateUriRoot1`, as a console
+did at its first logon of every boot. The service now names `UpdateUriRoot1` =
+`http://download.xbox.com/content` and serves the manifest at
+`/content/fffe07d1/manifests/<revision>/system.online.manifest` on TCP port 80 (+ offset). The
+SDK's virtual router now carries TCP to the service address (download.xbox.com resolves there),
+which it used to refuse.
+
 Users need one more thing after the gateway: retail 17559 asks the messenger app for a Windows
 Live ID ticket (service "MBI", XNet single-ticket step 81735CC8) for every user before the
 user's own Kerberos logon.
