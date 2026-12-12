@@ -535,9 +535,22 @@ PY
   # updates?") with No focused: Up to Yes, then A. Then the original Live logon runs against
   # the project's service.
   consented=false
+  reselected=0
   for wait in 1 2 3 4 5 6 7 8 9 10; do
     settle 20 signed_in_frames_stalled
     full_screen "live-signed-in-$wait" || live_failed signed_in_capture_failed
+    # Choosing a profile closes the sign-in list. If the list is still up, the guest read the
+    # press without the list taking it (the press can land between its input polls): press A
+    # again, at most twice, and say so in the receipt.
+    # The Guide list is titled "Sign In" on a line of its own; the dashboard page behind it
+    # reads "sign in or out", so only the open list matches.
+    if (( reselected < 2 )) && grep -qx 'Sign In' "$out/live-signed-in-$wait.txt" &&
+        lists_gamertag "$out/live-signed-in-$wait.txt"; then
+      reselected=$((reselected + 1))
+      printf 'live_profile_reselect=%d\n' "$reselected" >> "$out/receipt.txt"
+      pulse_key space 1000 || live_failed profile_select_input_failed
+      continue
+    fi
     if [[ "$consented" == false ]] && grep -Eiq 'want[[:space:]]+to[[:space:]]+connect' "$out/live-signed-in-$wait.txt"; then
       pulse_key w 0001 || live_failed consent_focus_input_failed
       settle 4 consent_frames_stalled
