@@ -117,6 +117,13 @@ opening system.manifest, but refusing it: XeKeysVerifyRSASignature was a stub. T
 signed with key index 0, the 17559 hypervisor's constant key at HV + 0x108B8; the SDK now hosts
 that check.
 
+With the kernel's version, XEX header checks and device-name translation hosted (run
+48935903579), the manifest is accepted and every package it lists validates, including the four
+FFFE07DF content packages. The partition also holds modules with code (dash.ExtraAVCodecs.xex,
+Xam.Community.xex) that are not recompiled; the SDK now refuses to load those explicitly instead
+of attaching their raw images. The Live Hive also carries `SOMRevision` "0": the service
+publishes no system online manifest, and retail XAM reads "0" as the running build.
+
 Users need one more thing after the gateway: retail 17559 asks the messenger app for a Windows
 Live ID ticket (service "MBI", XNet single-ticket step 81735CC8) for every user before the
 user's own Kerberos logon.

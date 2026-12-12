@@ -201,8 +201,10 @@ CONSOLE_ADDRESS = bytes([10, 36, 0, 100])
 
 # The console's Live Hive (GetLiveConfig). SMRevision is the system manifest's revision, which
 # CXLiveLogon::CheckStoragePackageTask compares with the console's own; main() fills it in from
-# --system-manifest.
-LIVE_HIVE: dict[str, str] = {}
+# --system-manifest. SOMRevision names the system online manifest: this service publishes none,
+# and "0" is the value retail XAM reads as "the running build" (8168BF74 formats it as the build
+# number 17559 before comparing).
+LIVE_HIVE: dict[str, str] = {"SOMRevision": "0"}
 
 
 def manifest_revision(path: str) -> int:

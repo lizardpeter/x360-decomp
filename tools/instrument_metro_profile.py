@@ -235,6 +235,21 @@ FILTER_TRACE={
                      # What CheckStoragePackageTask asks: the current system software device
                      # (0xA4, r11 at 816E96E4; zero means no authoritative manifest).
                      0x816E96E4:("XamPackageManager::GetAuthoritativeManifestRevision","device",("r11",)),
+                     # Who returns the console to firmware (HalReturnToFirmware call sites in
+                     # 816D0FC8, the package manager's 816E8CC8 message box and 816EA890 device
+                     # removal, and 81856870), and the loader's title-process termination
+                     # (8169E5D8, 816A0070).
+                     0x816D0FC8:("XamReboot_816D0FC8","entry",("r3","lr")),
+                     0x816D10C4:("XamReboot_816D0FC8","reboot",("r3",)),
+                     0x816E8CC8:("XamPackageManager::RebootWithMessage","entry",("r3","lr")),
+                     0x816EA890:("XamPackageManager::RemoveDevice","entry",("r3","r4","r5","lr")),
+                     0x816EAA5C:("XamPackageManager::RemoveDevice","reboot",("r3",)),
+                     0x81856870:("XamReboot_81856870","entry",("r3","r4","lr")),
+                     0x8169E5D8:("XamLoader_8169E5D8","entry",("r3","r4","lr")),
+                     0x816A0070:("XamLoader_816A0070","entry",("r3","r4","lr")),
+                     # The system online manifest check: the Live Hive's SOMRevision (r3)
+                     # against the console's own (r30) at 8168BFE0.
+                     0x8168BFE0:("XamUpdate::CheckSOMRevision","compare",("r3","r30")),
                      0x8199D248:("XamUserLogonTaskProc","status",("r3",)),
                      0x8199D2D8:("XamUserLogonTaskProc","go",("r17","r14")),
                      0x8199D480:("XamUserLogonTaskProc","prelogon",("r3",)),
@@ -286,7 +301,7 @@ def verify_storage_join(report):
 # Sites that report guest strings: address -> ("failed" or "always", registers holding strings).
 # 816EDDD4: ScanPackagesOnDevice after checking one manifest item (r3 status, r27 name).
 # 816EF870: XamContentOpenPackageFile entry (r3 and r4, the paths it is given).
-PATH_TRACES={0x816EDDD4:("failed",("r27",)),0x816EF870:("always",("r3","r4"))}
+PATH_TRACES={0x816EDDD4:("failed",("r27",)),0x8168BFE0:("always",("r3","r30")),0x816EF870:("always",("r3","r4"))}
 
 
 def insert(source,module,plan):
