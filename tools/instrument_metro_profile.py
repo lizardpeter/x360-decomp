@@ -302,7 +302,8 @@ def points():
         if set(extra)&set(result[module]):raise ValueError("duplicate filter trace")
         result[module].update(extra)
     result["generated_sep_guide_tfa"]={0x901231E8:("luaG_runerror","entry"),
-                                       0x9011E1C0:("luaL_error","entry")}
+                                       0x9011E1C0:("luaL_error","entry"),
+                                       0x90120240:("luaD_throw","entry")}
     return result
 
 def verify_export_join(original):
@@ -322,7 +323,10 @@ PATH_TRACES={"generated_xam":{0x816E9950:("always",("r4",)),0x816EDDD4:("failed"
              # and type names in r5-r8) and luaL_error (9011E1C0, the format in r4 and its first
              # argument in r5), so an unhandled script error is logged before Lua's panic exits.
              "generated_sep_guide_tfa":{0x901231E8:("always",("r4","r5","r6","r7","r8")),
-                                        0x9011E1C0:("always",("r4","r5"))}}
+                                        0x9011E1C0:("always",("r4","r5")),
+                                        # luaD_throw: the error code (r4), the caller and the error
+                                        # object on top of the Lua stack.
+                                        0x90120240:("lua_throw",())}}
 
 
 # Modules that exist only where the system extended partition is part of the build.
@@ -373,6 +377,23 @@ def insert(source,module,plan):
             out.append(p+'    }\n')
             out.append(p+'    return text;\n')
             out.append(p+'  };\n')
+            if condition=="lua_throw":
+                # Lua 5.1 layout: L->top at +8; a TValue is 16 bytes with its type at +8; a
+                # string's characters follow its 16-byte header.
+                out.append(p+'  auto metro_u32=[&](unsigned address) -> unsigned {\n')
+                out.append(p+'    auto* metro_thread=rex::kernel::KernelThread::GetCallingThread();\n')
+                out.append(p+'    if (!metro_thread) return 0;\n')
+                out.append(p+'    auto span=metro_thread->GetRuntime().GetGuestMemory().GetReadOnlySpan(address,4);\n')
+                out.append(p+'    if (!span) return 0;\n')
+                out.append(p+'    unsigned value=0; for (auto metro_byte:*span) value=(value<<8)|static_cast<unsigned>(metro_byte);\n')
+                out.append(p+'    return value;\n')
+                out.append(p+'  };\n')
+                out.append(p+'  const unsigned metro_top=metro_u32(ctx.r3.u32+8);\n')
+                out.append(p+'  const unsigned metro_type=metro_u32(metro_top-8);\n')
+                out.append(p+'  const unsigned metro_value=metro_u32(metro_top-16);\n')
+                out.append(p+f'  std::fprintf(stderr,"METRO_PROFILE_TRACE module={module} pc={a:08X} api={name} phase={phase} errcode=%u lr=0x%08X top=0x%08X words=%08X,%08X,%08X,%08X type=%u message=%s\\n",static_cast<unsigned>(ctx.r4.u32),static_cast<unsigned>(ctx.lr),metro_top,metro_u32(metro_top-16),metro_u32(metro_top-12),metro_u32(metro_top-8),metro_u32(metro_top-4),metro_type,metro_type==4?metro_string(metro_value+16).c_str():"");\n')
+                out.append(p+'}\n')
+                continue
             fmt=" ".join(f"{r}=%s" for r in string_regs)
             args="".join(f",metro_string(ctx.{r}.u32).c_str()" for r in string_regs)
             out.append(p+f'  std::fprintf(stderr,"METRO_PROFILE_TRACE module={module} pc={a:08X} api={name} phase={phase} result=r3=0x%08X {fmt}\\n",static_cast<unsigned>(ctx.r3.u32){args});\n')
