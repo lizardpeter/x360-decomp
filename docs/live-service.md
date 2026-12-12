@@ -110,6 +110,13 @@ the task fails whatever the Live Hive says. The 17559 system update zip in the p
 carries that `system.manifest` and the rest of the partition's files; hosting the partition is
 the next step, and `server.py --system-manifest` takes the same file for `SMRevision`.
 
+That partition is now hosted (tools/stage_system_ext_partition.py, SDK `title.system_ext_root`).
+Run 48904896417 shows the Live Hive answer reaching XAM (the logon result moves from 0x80151925
+to 0x80151924, the no-manifest branch) and the package manager mounting the partition and
+opening system.manifest, but refusing it: XeKeysVerifyRSASignature was a stub. The manifest is
+signed with key index 0, the 17559 hypervisor's constant key at HV + 0x108B8; the SDK now hosts
+that check.
+
 Users need one more thing after the gateway: retail 17559 asks the messenger app for a Windows
 Live ID ticket (service "MBI", XNet single-ticket step 81735CC8) for every user before the
 user's own Kerberos logon.

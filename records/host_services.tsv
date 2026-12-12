@@ -1103,7 +1103,7 @@ xboxkrnl	0254	XeKeysObfuscate	host	dash,xam
 xboxkrnl	0255	XeKeysUnObfuscate	host	dash,xam
 xboxkrnl	0256	XeKeysConsolePrivateKeySign	host	dash,xam
 xboxkrnl	0257	XeKeysConsoleSignatureVerification	host	xam
-xboxkrnl	0258	XeKeysVerifyRSASignature	host_stub	dash,xam
+xboxkrnl	0258	XeKeysVerifyRSASignature	host	dash,xam
 xboxkrnl	0259	StfsCreateDevice	host	dash,xam
 xboxkrnl	025A	StfsControlDevice	host	dash,xam
 xboxkrnl	025B	VdSwap	host	bootanim,dash,xam
