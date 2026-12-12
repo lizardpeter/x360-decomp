@@ -7,9 +7,9 @@ software: XDemUpd::ReportLoadFailure (817F4ED0) reaches the package manager, whi
 update and returns the console to firmware (816EB2A0, 816E8CC8). A module whose code is not
 recompiled cannot be loaded here, so every partition module the hosted boot reaches is
 recompiled with the dashboard: Xam.Community.xex (loaded by XAM at startup) and the modules the
-dashboard loads (its codecs, dashnui, closed captions, the NUI pregame and search). Modules
-that run as titles in the dashboard's place (AvatarEditor, BiometricSetup) and the Guide
-applications are not part of this set.
+dashboard loads (its codecs, dashnui, closed captions, the NUI pregame and search), and the
+Guide's two-factor sign-in app the Live logon loads. Modules that run as titles in the
+dashboard's place (AvatarEditor, BiometricSetup) are not part of this set.
 
 Each module is read from the staged partition (tools/stage_system_ext_partition.py, already
 checked against the system update catalog) and checked again here: source and decoded hashes,
@@ -61,6 +61,10 @@ SPECS = {
                     "f71e424dd72e22ed5cbe62397685591d159e09e33fdb04574488357a560dd83f",
                     0x9AD00000, 724992, 0x9AD123A0, 1556,
                     {"dash.xex": 170, "xam.xex": 40, "xboxkrnl.exe": 64}),
+    # The Guide's two-factor sign-in app, which XAM loads when the Live logon asks for it.
+    "Guide.TFA": ("37ab4391015c23f044719c806959be5fc87659d61cd5cec4c75ce288ede5a9e5",
+                  "b9d284279a2d053e561966cf027e9ec938b0277cbcfcdb25d33c3438a840bffb",
+                  0x90100000, 712704, 0x90116168, 1454, {"xam.xex": 245, "xboxkrnl.exe": 40}),
 }
 
 PREVIOUS = ["metro_xam", "metro_hud", "metro_bootanim", "metro_signin", "metro_deviceselector",

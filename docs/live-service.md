@@ -153,6 +153,11 @@ did at its first logon of every boot. The service now names `UpdateUriRoot1` =
 SDK's virtual router now carries TCP to the service address (download.xbox.com resolves there),
 which it used to refuse.
 
+Run 48994260859: the console records the revision, loads the cached manifest, and at the next
+logon the revisions match and CheckStoragePackageTask passes. The logon then looks up
+nexus.passport.com (the Windows Live ID step, 0x80151103 without it) and XAM loads
+Guide.TFA.xex from the partition, which now joins the recompiled partition modules.
+
 Users need one more thing after the gateway: retail 17559 asks the messenger app for a Windows
 Live ID ticket (service "MBI", XNet single-ticket step 81735CC8) for every user before the
 user's own Kerberos logon.
