@@ -485,7 +485,12 @@ if [[ "$variant" == live-signin ]]; then
     { convert "$out/$name.png" -colorspace gray -resize 200% png:- |
         tesseract stdin stdout -l eng --psm 11 2>/dev/null
       convert "$out/$name.png" -colorspace gray -negate -resize 300% png:- |
-        tesseract stdin stdout -l eng --psm 11 2>/dev/null; } > "$out/$name.txt" || return 1
+        tesseract stdin stdout -l eng --psm 11 2>/dev/null
+      # Gamertags in the profile tiles are light grey on grey: stretch that band of the middle
+      # of the screen before reading it.
+      convert "$out/$name.png" -crop 1280x420+0+200 +repage -colorspace gray -resize 300% \
+        -level 55%,80% png:- | tesseract stdin stdout -l eng --psm 11 2>/dev/null; } \
+      > "$out/$name.txt" || return 1
     printf 'live_signin_ocr frame=%s labels=%s\n' "$name" "$(paste -sd '|' "$out/$name.txt")"
   }
   settle() { local now; now="$(read_frame)"; wait_frames "$now" "$1" >/dev/null || live_failed "$2"; }

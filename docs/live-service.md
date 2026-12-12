@@ -124,8 +124,11 @@ Xam.Community.xex) that are not recompiled; the SDK now refuses to load those ex
 of attaching their raw images. Retail XAM answers a failed system module load
 (XDemUpd::ReportLoadFailure) by deleting the update and returning to firmware (run 48941132663),
 so those modules are now recompiled with the dashboard (tools/stage_system_ext_modules.py, import
-tables in analysis/sep_*_17559/). The Live Hive also carries `SOMRevision` "0": the service
-publishes no system online manifest, and retail XAM reads "0" as the running build.
+tables in analysis/sep_*_17559/). The Live Hive also carries an empty `SOMRevision`: the
+service publishes no system online manifest (it would need Microsoft's signature). XAM reads "0"
+as the running build (4497) and then asks for
+`<UpdateUriRoot1>/fffe07d1/manifests/4497/system.online.manifest`; that run (48955274566) ended
+the logon with 0x8015192A. An empty revision matches a console that has applied none.
 
 Users need one more thing after the gateway: retail 17559 asks the messenger app for a Windows
 Live ID ticket (service "MBI", XNet single-ticket step 81735CC8) for every user before the
