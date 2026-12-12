@@ -325,7 +325,7 @@ def insert(source,module,plan):
                 p+'  std::string metro_path;\n',
                 p+'  if (auto* metro_thread=rex::kernel::KernelThread::GetCallingThread()) {\n',
                 p+f'    auto metro_span=metro_thread->GetRuntime().GetGuestMemory().GetReadOnlySpan(ctx.{reg}.u32,160);\n',
-                p+'    if (metro_span) for (auto metro_byte:*metro_span) { if (!metro_byte) break; metro_path.push_back(static_cast<char>(metro_byte)); }\n',
+                p+'    if (metro_span) for (auto metro_byte:*metro_span) { if (metro_byte==std::byte{0}) break; metro_path.push_back(static_cast<char>(metro_byte)); }\n',
                 p+'  }\n',
                 p+f'  std::fprintf(stderr,"METRO_PROFILE_TRACE module={module} pc={a:08X} api={name} phase={phase} result=r3=0x%08X path=%s\\n",static_cast<unsigned>(ctx.r3.u32),metro_path.c_str());\n',
                 p+'}\n'])
@@ -339,7 +339,7 @@ def insert(source,module,plan):
             p+'}\n'])
     includes="\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"
     if any(a in FAILED_PATH_TRACES for a in hits):
-        includes+="#include <string>\n#include <rex/kernel/guest_memory.h>\n#include <rex/kernel/object/kernel_thread.h>\n#include <rex/kernel/title_runtime.h>\n"
+        includes+="#include <cstddef>\n#include <string>\n#include <rex/kernel/guest_memory.h>\n#include <rex/kernel/object/kernel_thread.h>\n#include <rex/kernel/title_runtime.h>\n"
     return (STAMP+includes+"".join(out),hits) if hits else (source,hits)
 
 
