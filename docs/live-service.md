@@ -130,6 +130,16 @@ as the running build (4497) and then asks for
 `<UpdateUriRoot1>/fffe07d1/manifests/4497/system.online.manifest`; that run (48955274566) ended
 the logon with 0x8015192A. An empty revision matches a console that has applied none.
 
+With every partition module recompiled the console keeps its update, and choosing the profile
+runs the original logon to the end of CheckStoragePackageTask (run 48961636980). The dashboard
+then shows the original "Update Failed: A system update is required to sign in to Xbox Live"
+message: XampDemandUpdateRefreshManifestDuringLogon (8168BD30, task 8168D070) needs a system
+online manifest object even when the revisions match. It loads a cached one (8168C280) or
+downloads one (8168CC38, CGenericDownloader), and validates it as a CXamUpdateManifest ("xonm"
+body, XMNP header, the same key 0 signature as system.manifest). The logon result is 0x8015192A.
+A genuine 17559 system.online.manifest (Microsoft signed) or a decision on how the project signs
+one is the next input this needs.
+
 Users need one more thing after the gateway: retail 17559 asks the messenger app for a Windows
 Live ID ticket (service "MBI", XNet single-ticket step 81735CC8) for every user before the
 user's own Kerberos logon.
