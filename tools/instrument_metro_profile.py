@@ -230,6 +230,7 @@ FILTER_TRACE={
                      # nonzero valid).
                      0x816EB868:("XamPackageManager::LocateAuthoritativeManifest","system_version",("r11","r18")),
                      0x816EB8E8:("XamPackageManager::LocateAuthoritativeManifest","packages_valid",("r3",)),
+                     0x816EDDD4:("XamUpdateManifest::ScanPackagesOnDevice","item_failed",("r3","r27")),
                      # What CheckStoragePackageTask asks: the current system software device
                      # (0xA4, r11 at 816E96E4; zero means no authoritative manifest).
                      0x816E96E4:("XamPackageManager::GetAuthoritativeManifestRevision","device",("r11",)),
@@ -281,6 +282,11 @@ def verify_storage_join(report):
             for x in items if x["linked"]}
     if not set(STORAGE_CALLS.items())<=actual:raise ValueError("original storage trace plan differs")
 
+# Sites that report every failure with the file it concerns: address -> register with the path.
+# 816EDDD4: ScanPackagesOnDevice after checking one manifest item (r3 status, r27 path).
+FAILED_PATH_TRACES={0x816EDDD4:"r27"}
+
+
 def insert(source,module,plan):
     if STAMP in source:raise ValueError("duplicate profile trace")
     out=[];hits=collections.Counter()
@@ -310,6 +316,20 @@ def insert(source,module,plan):
         guard='std::getenv("X360_METRO_PROFILE_TRACE")'
         if module=="generated_xam" and a in PROFILE_OBJECT_RESULTS:
             guard+=' && ctx.r29.u32==0xFEu && ctx.r28.u32==0x23001u'
+        if module=="generated_xam" and a in FAILED_PATH_TRACES:
+            # A failed check of a named file: the status (r3) and the guest path the named
+            # register points to, read through the guest memory (at most 160 characters).
+            reg=FAILED_PATH_TRACES[a]
+            out.extend([
+                p+f'if ({guard} && (ctx.r3.u32&0x80000000u)) {{\n',
+                p+'  std::string metro_path;\n',
+                p+'  if (auto* metro_thread=rex::kernel::KernelThread::GetCallingThread()) {\n',
+                p+f'    auto metro_span=metro_thread->GetRuntime().GetGuestMemory().GetReadOnlySpan(ctx.{reg}.u32,160);\n',
+                p+'    if (metro_span) for (auto metro_byte:*metro_span) { if (!metro_byte) break; metro_path.push_back(static_cast<char>(metro_byte)); }\n',
+                p+'  }\n',
+                p+f'  std::fprintf(stderr,"METRO_PROFILE_TRACE module={module} pc={a:08X} api={name} phase={phase} result=r3=0x%08X path=%s\\n",static_cast<unsigned>(ctx.r3.u32),metro_path.c_str());\n',
+                p+'}\n'])
+            continue
         out.extend([
             p+f'if ({guard}) {{\n',
             p+'  static std::atomic<unsigned> metro_profile_samples{0};\n',
@@ -317,7 +337,10 @@ def insert(source,module,plan):
             p+'  if (metro_profile_n<=8 || (metro_profile_n&(metro_profile_n-1))==0)\n',
             p+f'    std::fprintf(stderr,"METRO_PROFILE_TRACE module={module} pc={a:08X} api={name} phase={phase} count=%u result={fmt}\\n",metro_profile_n,{arg});\n',
             p+'}\n'])
-    return (STAMP+"\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"+"".join(out),hits) if hits else (source,hits)
+    includes="\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"
+    if any(a in FAILED_PATH_TRACES for a in hits):
+        includes+="#include <string>\n#include <rex/kernel/guest_memory.h>\n#include <rex/kernel/object/kernel_thread.h>\n#include <rex/kernel/title_runtime.h>\n"
+    return (STAMP+includes+"".join(out),hits) if hits else (source,hits)
 
 
 SERVICE_HELPER = '\n#include <charconv>\n#include <cstdio>\n#include <cstdlib>\n#include <cstring>\n#include <rex/kernel/guest_memory.h>\n#include <rex/kernel/object/kernel_thread.h>\n#include <rex/kernel/title_runtime.h>\n\nnamespace {\nvoid metro_report_local_service_profile(rex::u32 user, rex::u32 flags, rex::u32 output,\n                                        rex::u32 status) {\n    const char* configured=std::getenv("X360_METRO_SERVICE_GUEST_XUID");\n    // Only observe the unfiltered original port-zero sign-in request.\n    if (!configured || user!=0 || flags!=0 || std::strlen(configured)!=16) return;\n    rex::u64 expected=0;\n    const auto conversion=std::from_chars(configured,configured+16,expected,16);\n    if (conversion.ec!=std::errc{} || conversion.ptr!=configured+16 || !expected) return;\n\n    bool matched=false;\n    auto* thread=rex::kernel::KernelThread::GetCallingThread();\n    if (status==0 && thread && output && output<=0xfffffff0u) {\n        auto& memory=thread->GetRuntime().GetGuestMemory();\n        // Verified 17559 XamUserGetSigninInfo writes XUID at +0 and state at +12.\n        const auto xuid=memory.Load<rex::be_u64>(output);\n        const auto state=memory.Load<rex::be_u32>(output+12);\n        matched=xuid && state && static_cast<rex::u64>(*xuid)==expected &&\n                static_cast<rex::u32>(*state)==1;\n    }\n    std::fprintf(stderr,"METRO_LOCAL_SERVICE_PRESENCE=%s\\n",matched?"local":"offline");\n}\n} // namespace\n'
