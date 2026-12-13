@@ -202,3 +202,41 @@ def member_token(text: str, member: str, password: str) -> bytes | None:
                  "<wst:RequestedProofToken>"
                  f"<wst:BinarySecret>{proof}</wst:BinarySecret>"
                  "</wst:RequestedProofToken>")
+
+
+def _refresh_path() -> Path:
+    return STATE / "liveid-refresh.json"
+
+
+def oauth_token(body: bytes) -> tuple[str, bytes]:
+    """The OAuth token endpoint: a refresh_token grant for a refresh token the service issued,
+    or a password grant for an account's Windows Live ID; anything else is invalid_grant."""
+    import urllib.parse
+    import accounts
+    form = {k: v[0] for k, v in urllib.parse.parse_qs(body.decode("ascii", "replace")).items()}
+    grant, scope = form.get("grant_type", ""), form.get("scope", "")
+    with _LOCK:
+        path = _refresh_path()
+        refresh = json.loads(path.read_text()) if path.exists() else {}
+    member = None
+    if grant == "refresh_token":
+        member = refresh.get(form.get("refresh_token", ""), {}).get("member")
+    elif grant == "password":
+        account = next((a for a in accounts.load().values()
+                        if a.get("passport", "").lower() == form.get("username", "").lower()),
+                       None)
+        if account and account.get("passport_password") == form.get("password"):
+            member = account["passport"]
+    if member is None:
+        LOG.warning("Live ID OAuth %s grant refused (scope %s)", grant, scope)
+        return "400 Bad Request", json.dumps({"error": "invalid_grant"}).encode("ascii")
+    access = base64.b64encode(b"x360-decomp access " + os.urandom(48)).decode("ascii")
+    new_refresh = base64.b64encode(b"x360-decomp refresh " + os.urandom(48)).decode("ascii")
+    with _LOCK:
+        refresh[new_refresh] = {"member": member, "scope": scope}
+        STATE.mkdir(exist_ok=True)
+        _refresh_path().write_text(json.dumps(refresh, indent=2))
+    LOG.info("Live ID OAuth %s grant for %s, scope %s", grant, member, scope)
+    return "200 OK", json.dumps({"token_type": "bearer", "expires_in": 86400, "scope": scope,
+                                 "access_token": access,
+                                 "refresh_token": new_refresh}).encode("ascii")

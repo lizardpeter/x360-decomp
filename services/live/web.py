@@ -141,6 +141,9 @@ def web_request(request: bytes) -> bytes:
         if answer is not None:
             return _response("200 OK", answer, "application/soap+xml; charset=utf-8")
         return _response("501 Not Implemented", b"", "text/plain")
+    if method == b"POST" and path == liveid.TOKEN_PATH:
+        status, answer = liveid.oauth_token(body)
+        return _response(status, answer, "application/json")
     LOG.warning("web: no service implemented for this request")
     return _response("404 Not Found", b"", "text/plain")
 

@@ -6,7 +6,9 @@ import hashlib
 import struct
 import sys
 import tempfile
+import json
 import unittest
+import urllib.parse
 from pathlib import Path
 
 LIVE = Path(__file__).resolve().parents[1] / "services" / "live"
@@ -447,6 +449,19 @@ class LiveIdTest(unittest.TestCase):
                                        "</wst:BinarySecret>"))
             self.assertIsNone(liveid.request_security_token(
                 member.replace("testing123", "wrong").encode()))
+            status, answer = liveid.oauth_token(
+                b"client_id=bba26dcd-9b84-4bdf-885f-8e83bf118bab&grant_type=password"
+                b"&scope=service::user.auth.xboxlive.com::MBI_SSL"
+                b"&username=test%40xboxlivetest.com&password=testing123&XboxDeviceID=1234")
+            self.assertEqual(status, "200 OK")
+            issued = json.loads(answer)
+            status, answer = liveid.oauth_token(
+                ("client_id=x&grant_type=refresh_token&refresh_token="
+                 + urllib.parse.quote(issued["refresh_token"]) + "&scope=s").encode())
+            self.assertEqual(status, "200 OK")
+            self.assertIn("access_token", json.loads(answer))
+            status, answer = liveid.oauth_token(b"grant_type=refresh_token&refresh_token=nope")
+            self.assertEqual(json.loads(answer)["error"], "invalid_grant")
 
 
 class AccountTest(unittest.TestCase):
