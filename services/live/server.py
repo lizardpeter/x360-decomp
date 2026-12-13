@@ -25,6 +25,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import accounts  # noqa: E402
+import connsrv  # noqa: E402
 import der  # noqa: E402
 import gateway  # noqa: E402
 import liveinfo  # noqa: E402
@@ -248,9 +249,21 @@ def manifest_revision(path: str) -> int:
     return struct.unpack_from(">Q", data, 0x138 + 0x18)[0]
 
 
-def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | None:
+def connection_server(data: bytes) -> gateway.Stream:
+    try:
+        messages, consumed = connsrv.split(data)
+    except connsrv.CsError as error:
+        LOG.warning("connection server: %s: %s", error, data[:256].hex())
+        return gateway.Stream(b"", len(data))
+    out = b"".join(r for r in (connsrv.answer(h, b) for h, b in messages) if r is not None)
+    return gateway.Stream(out, consumed)
+
+
+def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | gateway.Stream | None:
     """What the console sends to a service port through the gateway, logged in full. Requests no
     service implements are refused explicitly (501)."""
+    if connection.service_port == connsrv.PORT:
+        return connection_server(data)
     head, sep, body = data.partition(b"\r\n\r\n")
     if not sep:
         LOG.info("service port %d: %d bytes so far: %r", connection.service_port, len(data),

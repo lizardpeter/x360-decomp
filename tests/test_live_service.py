@@ -15,6 +15,7 @@ LIVE = Path(__file__).resolve().parents[1] / "services" / "live"
 sys.path.insert(0, str(LIVE))
 
 import accounts  # noqa: E402
+import connsrv  # noqa: E402
 import der  # noqa: E402
 import gateway  # noqa: E402
 import kerberos  # noqa: E402
@@ -347,6 +348,29 @@ class XspTest(unittest.TestCase):
         head, _, body = packets[1].payload.partition(b"\r\n\r\n")
         self.assertTrue(head.startswith(b"POST /liveinfo/GetLiveConfig.ashx HTTP/1.0"))
         self.assertEqual(liveinfo.parse_platform(body), "xenon")
+
+
+class ConnectionServerTest(unittest.TestCase):
+    # The console's CsConnectMessage on service port 26 (run 49146589595).
+    CONNECT = bytes.fromhex("0100000064000000dd00000001000000220000000000000001"
+                            "00d7f983385bb90900")
+
+    def test_connect_is_answered_and_the_connection_stays_open(self):
+        class Connection:
+            service_port = connsrv.PORT
+        answer = server.service_request(Connection(), self.CONNECT + self.CONNECT[:10])
+        self.assertIsInstance(answer, gateway.Stream)
+        self.assertEqual(answer.consumed, len(self.CONNECT))  # the partial second one waits
+        version, kind, seq, users, size, flags = struct.unpack_from("<6I", answer.data)
+        self.assertEqual((version, kind, seq, users, size), (1, 300, 0xDD, 1, 0x1C))
+        self.assertEqual(len(answer.data), 0x1C)  # InternalReceive reads exactly 0x1C for 300
+        self.assertEqual(struct.unpack_from("<i", answer.data, 0x18)[0], 0)
+
+    def test_unknown_request_gets_no_reply(self):
+        message = connsrv.HEADER.pack(1, 101, 7, 1, 0x1C, 0) + bytes(4)
+        messages, consumed = connsrv.split(message)
+        self.assertEqual(consumed, len(message))
+        self.assertIsNone(connsrv.answer(*messages[0]))
 
 
 class LiveInfoTest(unittest.TestCase):

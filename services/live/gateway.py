@@ -173,6 +173,14 @@ class Association:
                         self.keys.key_68, self.keys.iv_78)
 
 
+@dataclass
+class Stream:
+    """A service's answer on a connection that stays open: the bytes to send back and how many
+    received bytes they answer."""
+    data: bytes
+    consumed: int
+
+
 class TcpConnection:
     """The gateway's end of a TCP connection the console opens through the association to a
     service port. It acknowledges everything in order and hands each complete request to the
@@ -219,7 +227,14 @@ class TcpConnection:
             self.receive_next = (self.receive_next + len(data)) & 0xFFFFFFFF
             self.received += data
             response = self.service(self, self.received)
-            if response is None:
+            if isinstance(response, Stream):
+                # A persistent service: send what it answered and keep the connection open.
+                self.received = self.received[response.consumed:]
+                if response.data:
+                    out += self.send(response.data)
+                else:
+                    out.append(self.segment(xsp.TCP_ACK))
+            elif response is None:
                 out.append(self.segment(xsp.TCP_ACK))
             else:
                 # HTTP/1.0: the answer ends the connection.

@@ -177,14 +177,22 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   OpenID configuration, registers the console's device credential (DeviceAddRequest) and gets a
   device token (RequestSecurityToken, UsernameToken devicesoftware). Run 49080222050 completed
   all of these against the service.
-- The next step, the member's own token request, needs the member's Windows Live credentials:
-  with none stored in the profile the client stops before it (0x80151103) and XAM starts
-  Guide.TFA, the Windows Live sign-in app, which reads those credentials and stops with
-  "hr=0x800700e8 location=tfautil.cpp:845" (STOP 0). That is the open step.
-
-Users need one more thing after the gateway: retail 17559 asks the messenger app for a Windows
-Live ID ticket (service "MBI", XNet single-ticket step 81735CC8) for every user before the
-user's own Kerberos logon.
+- The member's Windows Live credentials come from the profile's preset
+  (XamSetUserPresetWindowsLiveCreds, the test account test@xboxlivetest.com / testing123 made by
+  `services/live/accounts.py`). With them the Live ID client takes OAuth tokens for the member
+  (scopes msac.xboxlive.com MBI_SSL and XUACS.XBOXLIVE.COM MBI, run 49132478000).
+- The member's Kerberos logon (gamertag@xbox.com) is keyed with KerbComputeCompoundIdentityKey:
+  the RFC 4757 HMAC-MD5 checksum (usage 1024) of the machine TGT's session key under the
+  member's key. The AS-REQ carries the machine TGT (padata 130, a SEQUENCE OF Ticket), the
+  timestamp and the encrypted passport ticket (padata 218, usage 1206) under that key, and the
+  console opens the AS-REP with it. Run 49142802883 got the member's TGT and gateway ticket.
+- The console then adds the member to its gateway association (secure message 0x0553, the
+  member's AP-REQ, IpXmitSecMsgChangeUsers); the gateway checks the AP-REQ and acknowledges
+  with 0x0653 carrying the request id (run 49146589595).
+- Next the console opens the Connection Server (CXLiveCsConnection, service port 26, a
+  persistent binary link, services/live/connsrv.py) with CsConnectMessage (type 100). The
+  service answers it with type 300 (0x1C bytes, result 0). That is the open step: other
+  Connection Server requests have no handler yet.
 
 The service answers each step as the original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
 key (0x41) the client encrypts to; the matching private key is in `services/live/keys`. Like the
