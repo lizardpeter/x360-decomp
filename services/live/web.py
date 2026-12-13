@@ -19,6 +19,8 @@ import ssl
 import subprocess
 from pathlib import Path
 
+import liveid
+
 LOG = logging.getLogger("live")
 
 STATE = Path(__file__).resolve().parent / "state"
@@ -108,26 +110,6 @@ def tls_context(cert: Path, key: Path, ca_cert: Path) -> ssl.SSLContext:
     return context
 
 
-# The Windows Live login service the console's Live ID client (User-Agent MSMSGS) finds through
-# the federation metadata: XAM looks for <fed:Federation>, then <fed:TargetServiceEndpoint> and
-# its <wsa:Address>, the WS-Trust endpoint it sends its RequestSecurityToken envelopes to.
-LOGIN_HOST = "login.live.com"
-RST_PATH = "/RST2.srf"
-FEDERATION_METADATA_PATH = "/federationmetadata/2006-12/FederationMetaData.xml"
-
-
-def federation_metadata() -> bytes:
-    return ('<?xml version="1.0" encoding="utf-8"?>'
-            '<fed:FederationMetadata xmlns:fed="http://schemas.xmlsoap.org/ws/2006/12/federation"'
-            ' xmlns:wsa="http://www.w3.org/2005/08/addressing">'
-            '<fed:Federation>'
-            '<fed:TargetServiceEndpoint>'
-            f'<wsa:Address>https://{LOGIN_HOST}{RST_PATH}</wsa:Address>'
-            '</fed:TargetServiceEndpoint>'
-            '</fed:Federation>'
-            '</fed:FederationMetadata>').encode("ascii")
-
-
 def _response(status: str, body: bytes, content_type: str) -> bytes:
     return (f"HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\n"
             f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode() + body
@@ -141,10 +123,24 @@ def web_request(request: bytes) -> bytes:
         LOG.info("web request body (%d bytes): %r", len(body), body[:4096])
     line = head.split(b"\r\n", 1)[0].split()
     method, path = (line[0], line[1].decode("latin-1")) if len(line) >= 2 else (b"", "")
-    if method == b"GET" and path.lower() == FEDERATION_METADATA_PATH.lower():
-        answer = federation_metadata()
-        LOG.info("web: federation metadata, RST endpoint https://%s%s", LOGIN_HOST, RST_PATH)
-        return _response("200 OK", answer, "text/xml; charset=utf-8")
+    path = path.split("?", 1)[0].lower()
+    if method == b"GET" and path == liveid.FEDERATION_METADATA_PATH.lower():
+        LOG.info("web: federation metadata, RST endpoint https://%s%s", liveid.LOGIN_HOST,
+                 liveid.RST_PATH)
+        return _response("200 OK", liveid.federation_metadata(), "text/xml; charset=utf-8")
+    if method == b"GET" and path == liveid.OPENID_PATH:
+        return _response("200 OK", liveid.openid_configuration(), "application/json")
+    if method == b"POST" and path == liveid.DEVICE_ADD_PATH:
+        try:
+            return _response("200 OK", liveid.device_add(body), "text/xml; charset=utf-8")
+        except ValueError as error:
+            LOG.warning("web: DeviceAdd refused: %s", error)
+            return _response("400 Bad Request", b"", "text/plain")
+    if method == b"POST" and path == liveid.RST_PATH.lower():
+        answer = liveid.request_security_token(body)
+        if answer is not None:
+            return _response("200 OK", answer, "application/soap+xml; charset=utf-8")
+        return _response("501 Not Implemented", b"", "text/plain")
     LOG.warning("web: no service implemented for this request")
     return _response("404 Not Found", b"", "text/plain")
 

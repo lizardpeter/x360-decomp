@@ -391,6 +391,40 @@ class ValidateCertificateTest(unittest.TestCase):
             xsig.parse_certificate(b"\x05\x00abc")
 
 
+class LiveIdTest(unittest.TestCase):
+    @staticmethod
+    def token(text, starts, end):
+        """XAM's StrToken: find each start in turn, then the text up to end."""
+        at = 0
+        for start in starts:
+            at = text.index(start, at) + len(start)
+        return text[at:text.index(end, at)]
+
+    def test_device_registration_and_token(self):
+        import liveid
+        with tempfile.TemporaryDirectory() as folder:
+            liveid.STATE = Path(folder)
+            added = liveid.device_add(
+                b'<DeviceAddRequest><ClientInfo name="FE5B80E5-82FB-4060-AAFE-AC5C4605EA76" '
+                b'version="1.0"/><Authentication><Membername>11abcdef</Membername>'
+                b'<Password>secret</Password></Authentication></DeviceAddRequest>').decode()
+            self.assertEqual(self.token(added, ['<DeviceAddResponse Success="'], '">'), "true")
+            puid = self.token(added, ['<DeviceAddResponse Success="', "<puid>"], "</puid>")
+            int(puid, 16)
+            envelope = ('<s:Envelope><s:Header><wsse:Security><wsse:UsernameToken '
+                        'wsu:Id="devicesoftware"><wsse:Username>11abcdef</wsse:Username>'
+                        '<wsse:Password>secret</wsse:Password></wsse:UsernameToken>'
+                        '</wsse:Security></s:Header></s:Envelope>').encode()
+            answer = liveid.request_security_token(envelope).decode()
+            body = answer[answer.index("<S:Body>"):]
+            self.assertIn("<wst:RequestSecurityTokenResponse", body)
+            self.assertTrue(self.token(body, ["<wst:RequestedSecurityToken>"],
+                                       "</wst:RequestedSecurityToken>"))
+            self.assertTrue(self.token(body, ["<wst:Lifetime>", "<wsu:Expires>"],
+                                       "</wsu:Expires>"))
+            self.assertIsNone(liveid.request_security_token(envelope.replace(b"secret", b"x")))
+
+
 class AccountTest(unittest.TestCase):
     def test_account_record_passes_the_console_checks(self):
         with tempfile.TemporaryDirectory() as folder:
