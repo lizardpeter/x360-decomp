@@ -357,7 +357,9 @@ class WebTest(unittest.TestCase):
                 return answer
 
             answer = asyncio.run(run())
-        self.assertTrue(answer.startswith(b"HTTP/1.1 404"))
+        self.assertTrue(answer.startswith(b"HTTP/1.1 200"))
+        self.assertIn(b"<fed:TargetServiceEndpoint><wsa:Address>https://login.live.com/RST2.srf"
+                      b"</wsa:Address>", answer)
 
 
 class ValidateCertificateTest(unittest.TestCase):
