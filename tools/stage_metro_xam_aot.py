@@ -53,6 +53,12 @@ is_dll = true
 [modules.shim]
 XamSwitchToMicroFiber = 0x817F4A90
 
+# A new micro fiber's first switch lands on its saved LR, the start trampoline at 817F4A80
+# (r3 = r31, the fiber routine 817F4A08, then KeBugCheck(0xE)). Only fiber blocks point at
+# it, so it is declared for the shim to run.
+[modules.functions]
+"0x817F4A80" = { size = 0x10 }
+
 [[modules]]
 project_name = "metro_hud"
 file_path = "inputs/hud.xex"
