@@ -366,8 +366,7 @@ inline void intro_control(PPCContext& ctx,rex::u8* base) {
 namespace live_account {
 inline constexpr rex::u32 kProfileCreate=0x816DC468, kGetCreationStatus=0x816D78A0,
     kCreateEnumerator=0x816DB860, kEnumerate=0x816D7860, kSaveAccountInfo=0x816DAFC8,
-    kLoadAccountInfo=0x816DB020, kMarkAccountTrustedOnConsole=0x816DFB78,
-    kGuideReady=0x81AAC264;
+    kLoadAccountInfo=0x816DB020;
 // XamProfileGetCreationStatus answers E_PENDING until the creation task ends, then frees it.
 inline constexpr rex::u32 kInfoSize=0x17C, kPending=0x8000000A;
 
@@ -445,65 +444,11 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
     std::cout<<"METRO_LIVE save_account_info=0x"<<std::hex<<saved<<std::dec<<std::endl;
     if(saved!=0)return fail("save_account_info");
     std::cout<<"METRO_LIVE pass account_saved online_xuid="<<hex(record.data()+0x28,8)<<std::endl;
-    // The sign-up and recovery UI then sign the member in with their Windows Live ID once, which
-    // leaves the console trusted for the account: XamMarkInternalAccountTrustedOnConsole (export
-    // 0x4FD at 816DFB78: offline XUID, online XUID, member name and password as UTF-16) presets
-    // the credentials (XamSetUserPresetWindowsLiveCreds), signs the member in to Live with them
-    // (8199C630, flags 0x14B4), remembers the Windows Live sign-in
-    // (XamProfileSaveWindowsLiveCredentials), tells Live the console is trusted and signs the
-    // member out again (flags 0x28). Like that UI it runs once the dashboard is up (run
-    // 49094213712 showed the sign-in failing when made before the dashboard's entry), on its own
-    // guest thread.
-    // The account record holds the member name at 0x78 and the password at 0xEA.
-    {
-        auto ascii=[&](size_t at,size_t max){std::string t;
-            for(size_t i=at;i<at+max && record[i];++i)t+=char(record[i]);return t;};
-        const std::string member=ascii(0x78,114), password=ascii(0xEA,32);
-        if(member.empty()||password.empty()||member.size()>=0x72||password.size()>=0x11)
-            return fail("windows_live_id");
-        const rex::u64 online=be64(record.data()+0x28);
-        auto worker=std::make_unique<rex::kernel::KernelThread>(runtime,0,0,
-            [&runtime,xuid,online,member,password]() -> int {
-                auto* self=rex::kernel::KernelThread::GetCallingThread();
-                auto& guest=runtime.GetGuestMemory();
-                auto area=guest.Allocate(0x1000,16,rex::kernel::GuestProtect::kReadWrite,
-                                         rex::kernel::GuestHeap::kSystem);
-                if(!self||!area){std::cout<<"METRO_LIVE fail trust_thread"<<std::endl;return 1;}
-                const rex::u32 a=*area;
-                rex::u8* h=reinterpret_cast<rex::u8*>(guest.GetWritableSpan(a,0x1000)->data());
-                std::fill(h,h+0x1000,rex::u8{0});
-                auto run=[&](rex::u32 fn,std::initializer_list<rex::u64> list){
-                    std::vector<rex::u64> args(list);
-                    return static_cast<rex::u32>(entry.dispatcher->Execute(self->GetThreadState(),
-                        fn,args.data(),args.size()));
-                };
-                // The dashboard's Guide is up (the word XAM sets at 81AAC264), then the boot's
-                // own logon has had time to finish: run 49096568123 showed the console's Live
-                // logon itself does not complete until a member signs in, so there is no
-                // completion to wait for.
-                bool ready=false;
-                for(int i=0;i<600 && !ready;++i){
-                    const auto word=guest.Load<rex::be_u32>(kGuideReady);
-                    ready=word && static_cast<rex::u32>(*word)!=0;
-                    if(!ready)rex::kernel::KernelThread::SleepFor(std::chrono::milliseconds(500));
-                }
-                std::cout<<"METRO_LIVE guide_ready="<<ready<<std::endl;
-                if(!ready)return 1;
-                rex::kernel::KernelThread::SleepFor(std::chrono::seconds(20));
-                auto put=[&](rex::u32 at,const std::string& t){
-                    for(size_t i=0;i<=t.size();++i){const rex::u16 c=i<t.size()?rex::u8(t[i]):0;
-                        h[at+2*i]=rex::u8(c>>8);h[at+2*i+1]=rex::u8(c);}
-                };
-                put(0x100,member);put(0x400,password);
-                std::cout<<"METRO_LIVE mark_trusted begin windows_live_id="<<member<<std::endl;
-                const auto trusted=run(kMarkAccountTrustedOnConsole,{xuid,online,a+0x100,a+0x400});
-                std::cout<<"METRO_LIVE mark_trusted result=0x"<<std::hex<<trusted<<std::dec
-                         <<std::endl;
-                (void)guest.Free(a);
-                return 0;
-            },0,true);
-        if(!runtime.GetThreadRegistry().Launch(std::move(worker)))return fail("trust_thread");
-    }
+    // The member's Windows Live ID (record 0x78, 0xEA) is not handed to XAM yet. Neither
+    // XamSetUserPresetWindowsLiveCreds before the sign-in (run 49091270623: XamUserLogonEx takes
+    // a preset only from the signing-in user's own entry) nor XamMarkInternalAccountTrustedOnConsole
+    // (runs 49094213712 and 49100026110: its sign-in, flags 0x14B4, fails with 0x80151103 before
+    // any Windows Live request) gives the Live ID client the credentials.
     (void)memory.Free(b);
     return true;
 }
