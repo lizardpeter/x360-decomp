@@ -145,7 +145,7 @@ class MemberAsTest(unittest.TestCase):
                 der.ctx(7, der.integer(0x0D52300F)),
                 der.ctx(8, der.seq(der.integer(23))))
             pa = [(218, kerberos.encrypted_data(23, passport)), (2, kerberos.encrypted_data(23, sealed)),
-                  (130, tgt)]
+                  (130, der.seq(tgt))]
             request = der.app(10, der.seq(
                 der.ctx(1, der.integer(5)), der.ctx(2, der.integer(10)),
                 der.ctx(3, der.seq(*[der.seq(der.ctx(1, der.integer(t)), der.ctx(2, der.octets(v)))

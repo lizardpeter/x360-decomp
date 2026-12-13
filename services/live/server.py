@@ -157,7 +157,9 @@ def answer_as(request: kerberos.AsRequest) -> list[bytes]:
     who, key = found
     machine = request.pa(kerberos.PA_COMPOUND_IDENTITY)
     if machine is not None:
-        holder = KDC.open_ticket(der.decode(machine))
+        # A SEQUENCE OF Ticket: run 49139501014 sent 30 81 F3 61 81 F0 ...
+        tickets = der.decode(machine).children
+        holder = KDC.open_ticket(tickets[0]) if tickets else None
         if holder is None:
             LOG.warning("AS-REQ for %s: the machine ticket was not issued by this KDC", who)
             return []
