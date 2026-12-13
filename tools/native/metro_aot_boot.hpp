@@ -444,7 +444,8 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
     const auto saved=call(kSaveAccountInfo,{device_id,xuid,loaded});
     std::cout<<"METRO_LIVE save_account_info=0x"<<std::hex<<saved<<std::dec<<std::endl;
     if(saved!=0)return fail("save_account_info");
-    s    // Joining Xbox Live ends with the member signing in with their Windows Live ID once
+    std::cout<<"METRO_LIVE pass account_saved online_xuid="<<hex(record.data()+0x28,8)<<std::endl;
+    // Joining Xbox Live ends with the member signing in with their Windows Live ID once
     // (accountcore's SetWindowsLiveCreds and LogOnUser): the profile is signed in, XAM is given the
     // member's credentials for that user (XamSetUserPresetWindowsLiveCreds, export 0x70B) and the
     // user is signed in to Live, after which the Live ID client keeps its own tokens. XamUserLogonEx
