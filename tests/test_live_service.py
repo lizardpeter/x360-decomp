@@ -121,6 +121,44 @@ class TgsTest(unittest.TestCase):
         self.assertEqual(holder.session_key, part.children[0].child(0).child(1).value)
 
 
+class MemberAsTest(unittest.TestCase):
+    def test_member_logs_on_beside_the_machine_tgt(self):
+        import datetime as dt
+        now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+        machine_session = os.urandom(16)
+        tgt = server.KDC.ticket("XBOX.COM", ["krbtgt", "XBOX.COM"], machine_session,
+                                ["123456789012@xbox.com"], "XBOX.COM", now, now + dt.timedelta(hours=1))
+        with tempfile.TemporaryDirectory() as folder:
+            accounts.STATE = server.STATE = Path(folder)
+            account = accounts.create("abcdefgh", accounts.TEST_MEMBER, accounts.TEST_PASSWORD)
+            member_key = bytes.fromhex(account["key"])
+            key = kerberos.compound_identity_key(member_key, machine_session)
+            stamp = der.seq(der.ctx(0, der.generalized_time(now.strftime("%Y%m%d%H%M%SZ"))))
+            sealed = xcrypto.rc4_hmac_encrypt(key, 1, stamp, os.urandom(8))
+            passport = xcrypto.rc4_hmac_encrypt(key, 1206, bytes(69), os.urandom(8))
+            body = der.seq(
+                der.ctx(0, der.bit_string(0x40810010)),
+                der.ctx(1, kerberos.principal_name(1, ["abcdefgh@xbox.com"])),
+                der.ctx(2, der.general_string("XBOX.COM")),
+                der.ctx(3, kerberos.principal_name(2, ["krbtgt", "XBOX.COM"])),
+                der.ctx(5, der.generalized_time("20370913024805Z")),
+                der.ctx(7, der.integer(0x0D52300F)),
+                der.ctx(8, der.seq(der.integer(23))))
+            pa = [(218, kerberos.encrypted_data(23, passport)), (2, kerberos.encrypted_data(23, sealed)),
+                  (130, tgt)]
+            request = der.app(10, der.seq(
+                der.ctx(1, der.integer(5)), der.ctx(2, der.integer(10)),
+                der.ctx(3, der.seq(*[der.seq(der.ctx(1, der.integer(t)), der.ctx(2, der.octets(v)))
+                                     for t, v in pa])),
+                der.ctx(4, body)))
+            replies = server.handle_kerberos(request)
+            self.assertEqual(len(replies), 1)
+            enc = der.decode(replies[0]).children[0].child(6).child(2).value
+            self.assertIsNone(xcrypto.rc4_hmac_decrypt(member_key, 8, enc))
+            part = der.decode(xcrypto.rc4_hmac_decrypt(key, 8, enc))
+            self.assertEqual((part.cls, part.tag), (der.APPLICATION, 25))
+
+
 class GatewayTest(unittest.TestCase):
     """The gateway's answer, checked the way IpRecvKeyExSgToXb and SecRegSetKey read it."""
 

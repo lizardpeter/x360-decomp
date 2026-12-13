@@ -155,10 +155,20 @@ def answer_as(request: kerberos.AsRequest) -> list[bytes]:
         LOG.warning("AS-REQ for unknown principal %s@%s has no reply", request.cname, request.realm)
         return []
     who, key = found
-    for kind, value in request.padata:
-        if kind not in (kerberos.PA_ENC_TIMESTAMP, 206):
-            LOG.info("AS-REQ for %s: padata %d (%d bytes) %s", who, kind, len(value),
-                     value.hex())
+    machine = request.pa(kerberos.PA_COMPOUND_IDENTITY)
+    if machine is not None:
+        holder = KDC.open_ticket(der.decode(machine))
+        if holder is None:
+            LOG.warning("AS-REQ for %s: the machine ticket was not issued by this KDC", who)
+            return []
+        LOG.info("AS-REQ for %s beside the machine TGT of %s", who, holder.cname)
+        key = kerberos.compound_identity_key(key, holder.session_key)
+    passport = request.pa(kerberos.PA_ENCRYPTED_PASSPORT_TICKET)
+    if passport is not None:
+        sealed = der.decode(passport).child(2).value
+        plain = xcrypto.rc4_hmac_decrypt(key, kerberos.USAGE_PASSPORT_TICKET, sealed)
+        LOG.info("AS-REQ for %s: passport ticket %s", who,
+                 plain.hex() if plain is not None else "does not decrypt")
     stamp = request.pa(kerberos.PA_ENC_TIMESTAMP)
     if stamp is not None:
         sealed = der.decode(stamp).child(2).value

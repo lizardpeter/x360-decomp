@@ -32,6 +32,8 @@ PA_TGS_REQ = 1
 PA_XBOX_ACCOUNT_CREATION = 203
 PA_XENON_SERVICE_REQUEST = 214  # KerbAddServiceRequestPreAuth
 PA_XENON_SERVICE_ADDRESS = 215  # KerbVerifyXenonServiceAddressPreAuth
+PA_COMPOUND_IDENTITY = 130  # KerbAddCompoundIdentityPreAuth: the machine's TGT
+PA_ENCRYPTED_PASSPORT_TICKET = 218  # KerbAddEncryptedPassportTicketPreAuth
 USAGE_PA_ENC_TIMESTAMP = 1
 USAGE_TICKET = 2
 USAGE_TGS_AUTHENTICATOR = 7
@@ -40,6 +42,8 @@ USAGE_TGS_REP_ENC_PART = 8  # RFC 4757 uses 8 for both KDC reply parts
 USAGE_SERVICE_REQUEST = 1201
 USAGE_SERVICE_ADDRESS = 1202
 USAGE_ACCOUNT_CREATION = 1203
+USAGE_COMPOUND_IDENTITY = 1024  # bytes 00 04 00 00 in KerbComputeCompoundIdentityKey
+USAGE_PASSPORT_TICKET = 1206
 USAGE_NONCE_CHECKSUM = 1026  # bytes 02 04 00 00 in KerbComputeKdcRequestNonceHmacKey
 NT_PRINCIPAL = 1
 NT_SRV_INST = 2
@@ -170,6 +174,16 @@ def nonce_key(client_key: bytes, nonce: int) -> bytes:
     """KerbComputeKdcRequestNonceHmacKey: the RFC 4757 HMAC-MD5 checksum of the nonce."""
     sign = hmac.new(client_key, b"signaturekey\0", hashlib.md5).digest()
     digest = hashlib.md5(struct.pack("<I", USAGE_NONCE_CHECKSUM) + struct.pack("<I", nonce)).digest()
+    return hmac.new(sign, digest, hashlib.md5).digest()
+
+
+def compound_identity_key(client_key: bytes, machine_session_key: bytes) -> bytes:
+    """KerbComputeCompoundIdentityKey: the RFC 4757 HMAC-MD5 checksum of the machine TGT's
+    session key (XKERB_TGT_CONTEXT +0xA8) under the user's key. XkerbBuildAsRequest uses it
+    for a user who logs on beside a machine TGT, in place of the user's key: for the timestamp,
+    the passport ticket and the AS-REP (it overwrites the context's key at +0x540)."""
+    sign = hmac.new(client_key, b"signaturekey\0", hashlib.md5).digest()
+    digest = hashlib.md5(struct.pack("<I", USAGE_COMPOUND_IDENTITY) + machine_session_key).digest()
     return hmac.new(sign, digest, hashlib.md5).digest()
 
 
