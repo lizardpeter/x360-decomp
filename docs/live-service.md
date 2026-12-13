@@ -195,7 +195,13 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   connected; other Connection Server requests have no handler yet.
 - Then presence: Alive, POST /xpnfront/xpresence.srf (schema ordinal 2, service 1,
   services/live/presence.py). The service answers S_OK with empty friends and block lists.
-  That is the open step.
+- With the logon answered, XAM's CoroutineScheduler runs coroutines on micro fibers. Their
+  context switch (817F4A90) ends in KeSetCurrentStackPointers, continuing on another fiber's
+  call stack, which recompiled code cannot do; it faulted in RunCycleInFiber with another
+  fiber's registers (run 49167250517). The SDK now runs each micro fiber on a host fiber
+  (shim XamSwitchToMicroFiber, bound in the XAM module manifest), implements
+  MmDoubleMapMemory and MmUnmapMemory, which map a coroutine's stack pages, and page-aligns
+  guest stack bases and limits as the console's are. That is the open step.
 
 The service answers each step as the original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
 key (0x41) the client encrypts to; the matching private key is in `services/live/keys`. Like the

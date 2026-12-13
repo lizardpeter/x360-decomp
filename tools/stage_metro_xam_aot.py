@@ -47,6 +47,12 @@ guest_path = "xam.xex"
 out_directory_path = "generated_xam"
 is_dll = true
 
+# XAM's micro fiber context switch (817F4A90, the CoroutineScheduler's fibers) moves to another
+# fiber's call stack through KeSetCurrentStackPointers; recompiled code cannot, so each micro
+# fiber runs on a host fiber (SDK shim XamSwitchToMicroFiber).
+[modules.shim]
+XamSwitchToMicroFiber = 0x817F4A90
+
 [[modules]]
 project_name = "metro_hud"
 file_path = "inputs/hud.xex"
