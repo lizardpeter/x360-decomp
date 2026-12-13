@@ -147,5 +147,58 @@ def request_security_token(body: bytes) -> bytes | None:
             _save_devices(devices)
         LOG.info("Live ID device token issued to %s", username)
         return _rstr(f"<wst:RequestedSecurityToken>{token}</wst:RequestedSecurityToken>")
-    LOG.warning("Live ID RequestSecurityToken for %s (%s) is not answered yet", kind, username)
+    if kind == "user":
+        return member_token(text, username or "", password or "")
+    LOG.warning("Live ID RequestSecurityToken for %s (%s) is not answered", kind, username)
     return None
+
+
+def _tickets_path() -> Path:
+    return STATE / "liveid-tickets.json"
+
+
+def member_token(text: str, member: str, password: str) -> bytes | None:
+    """The member's ticket for the service the request applies to, with its proof key."""
+    import accounts  # the Live accounts and their Windows Live IDs
+    account = next((a for a in accounts.load().values()
+                    if a.get("passport", "").lower() == member.lower()), None)
+    if account is None or account.get("passport_password") != password:
+        LOG.warning("Live ID member token refused: no account with member name %s and that "
+                    "password", member)
+        return None
+    device_token = re.search(r'<wsse:BinarySecurityToken ValueType="urn:liveid:device"[^>]*>'
+                             r'(.*?)</wsse:BinarySecurityToken>', text, re.S)
+    with _LOCK:
+        devices = _load_devices()
+    if not device_token or not any(d.get("token") == device_token.group(1)
+                                   for d in devices.values()):
+        LOG.warning("Live ID member token refused: the device token is not one the service "
+                    "issued")
+        return None
+    body = text[text.find("<s:Body>"):]
+    target = re.search(r"<wsa:Address>(.*?)</wsa:Address>", body, re.S)
+    policy = re.search(r'<wsp:PolicyReference URI="([^"]*)"', body)
+    ticket = "t=" + base64.b64encode(b"x360-decomp member " + os.urandom(48)).decode("ascii")
+    proof = base64.b64encode(os.urandom(32)).decode("ascii")
+    with _LOCK:
+        path = _tickets_path()
+        tickets = json.loads(path.read_text()) if path.exists() else {}
+        tickets[ticket] = {"member": member, "xuid": account["xuid"], "proof": proof,
+                           "target": target.group(1) if target else "",
+                           "policy": policy.group(1) if policy else ""}
+        STATE.mkdir(exist_ok=True)
+        path.write_text(json.dumps(tickets, indent=2))
+    LOG.info("Live ID member token issued to %s (XUID %s) for %s, policy %s", member,
+             account["xuid"], target.group(1) if target else None,
+             policy.group(1) if policy else None)
+    return _rstr("<wst:TokenType>urn:passport:compact</wst:TokenType>"
+                 "<wsp:AppliesTo xmlns:wsp=\"http://schemas.xmlsoap.org/ws/2004/09/policy\">"
+                 "<wsa:EndpointReference xmlns:wsa=\"http://www.w3.org/2005/08/addressing\">"
+                 f"<wsa:Address>{target.group(1) if target else ''}</wsa:Address>"
+                 "</wsa:EndpointReference></wsp:AppliesTo>"
+                 "<wst:RequestedSecurityToken>"
+                 f'<wsse:BinarySecurityToken Id="Compact0">{ticket}</wsse:BinarySecurityToken>'
+                 "</wst:RequestedSecurityToken>"
+                 "<wst:RequestedProofToken>"
+                 f"<wst:BinarySecret>{proof}</wst:BinarySecret>"
+                 "</wst:RequestedProofToken>")

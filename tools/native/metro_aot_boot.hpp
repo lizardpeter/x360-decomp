@@ -366,7 +366,7 @@ inline void intro_control(PPCContext& ctx,rex::u8* base) {
 namespace live_account {
 inline constexpr rex::u32 kProfileCreate=0x816DC468, kGetCreationStatus=0x816D78A0,
     kCreateEnumerator=0x816DB860, kEnumerate=0x816D7860, kSaveAccountInfo=0x816DAFC8,
-    kLoadAccountInfo=0x816DB020;
+    kLoadAccountInfo=0x816DB020, kSetUserPresetWindowsLiveCreds=0x816DD1F0;
 // XamProfileGetCreationStatus answers E_PENDING until the creation task ends, then frees it.
 inline constexpr rex::u32 kInfoSize=0x17C, kPending=0x8000000A;
 
@@ -444,6 +444,30 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
     std::cout<<"METRO_LIVE save_account_info=0x"<<std::hex<<saved<<std::dec<<std::endl;
     if(saved!=0)return fail("save_account_info");
     std::cout<<"METRO_LIVE pass account_saved online_xuid="<<hex(record.data()+0x28,8)<<std::endl;
+    // The sign-up UI then hands XAM the member's Windows Live ID for the sign-in that follows:
+    // XamSetUserPresetWindowsLiveCreds (export 0x70B: user index, online XUID, member name and
+    // password as UTF-16, under 0x72 and 0x11 characters). XamUserLogonEx carries these preset
+    // credentials to the signed-in user (8199E8E8) and the Live ID client reads them there.
+    // The account record holds the member name at 0x78 and the password at 0xEA.
+    {
+        auto ascii=[&](size_t at,size_t max){std::string t;
+            for(size_t i=at;i<at+max && record[i];++i)t+=char(record[i]);return t;};
+        const std::string member=ascii(0x78,114), password=ascii(0xEA,32);
+        if(member.empty()||password.empty()||member.size()>=0x72||password.size()>=0x11)
+            return fail("windows_live_id");
+        const rex::u32 member_at=b+0x1800, password_at=b+0x1900;
+        auto put=[&](rex::u32 at,const std::string& t){
+            rex::u8* p=host+(at-b);
+            for(size_t i=0;i<=t.size();++i){const rex::u16 c=i<t.size()?rex::u8(t[i]):0;
+                p[2*i]=rex::u8(c>>8);p[2*i+1]=rex::u8(c);}
+        };
+        put(member_at,member);put(password_at,password);
+        const auto preset=call(kSetUserPresetWindowsLiveCreds,
+                               {0,be64(record.data()+0x28),member_at,password_at});
+        std::cout<<"METRO_LIVE preset_windows_live_id="<<member<<" result=0x"<<std::hex<<preset
+                 <<std::dec<<std::endl;
+        if(preset!=0)return fail("preset_windows_live_id");
+    }
     (void)memory.Free(b);
     return true;
 }

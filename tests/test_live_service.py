@@ -423,6 +423,30 @@ class LiveIdTest(unittest.TestCase):
             self.assertTrue(self.token(body, ["<wst:Lifetime>", "<wsu:Expires>"],
                                        "</wsu:Expires>"))
             self.assertIsNone(liveid.request_security_token(envelope.replace(b"secret", b"x")))
+            device_token = self.token(body, ["<wst:RequestedSecurityToken>"],
+                                      "</wst:RequestedSecurityToken>")
+            accounts.STATE = Path(folder)
+            accounts.create("Lizard 360")
+            member = ('<s:Envelope><s:Header><wsse:Security><wsse:UsernameToken wsu:Id="user">'
+                      '<wsse:Username>test@xboxlivetest.com</wsse:Username>'
+                      '<wsse:Password>testing123</wsse:Password></wsse:UsernameToken>'
+                      '<wsse:BinarySecurityToken ValueType="urn:liveid:device" '
+                      f'id="DeviceDAToken">{device_token}</wsse:BinarySecurityToken>'
+                      '</wsse:Security></s:Header><s:Body><wst:RequestSecurityToken Id="RST0">'
+                      '<wsp:AppliesTo><wsa:EndpointReference><wsa:Address>xboxlive.com'
+                      '</wsa:Address></wsa:EndpointReference></wsp:AppliesTo>'
+                      '<wsp:PolicyReference URI="MBI_SSL"></wsp:PolicyReference>'
+                      '</wst:RequestSecurityToken></s:Body></s:Envelope>')
+            answer = liveid.request_security_token(member.encode()).decode()
+            body = answer[answer.index("<S:Body>"):]
+            ticket = self.token(body, ["<wst:RequestedSecurityToken>",
+                                       '<wsse:BinarySecurityToken Id="Compact0">'],
+                                "</wsse:BinarySecurityToken>")
+            self.assertTrue(ticket.startswith("t="))
+            self.assertTrue(self.token(body, ["<wst:RequestedProofToken>", "<wst:BinarySecret>"],
+                                       "</wst:BinarySecret>"))
+            self.assertIsNone(liveid.request_security_token(
+                member.replace("testing123", "wrong").encode()))
 
 
 class AccountTest(unittest.TestCase):
