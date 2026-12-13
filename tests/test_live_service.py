@@ -332,6 +332,34 @@ class LiveInfoTest(unittest.TestCase):
         self.assertIn(b"SMRevision=126D69EB6CF3737C;", body)
 
 
+class WebTest(unittest.TestCase):
+    def test_tls10_client_reaches_the_web_service(self):
+        import asyncio
+        import ssl
+        import web
+        with tempfile.TemporaryDirectory() as folder:
+            web.STATE = Path(folder)
+
+            async def run():
+                server = await web.serve("127.0.0.1", 0)
+                port = server.sockets[0].getsockname()[1]
+                client = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                client.minimum_version = client.maximum_version = ssl.TLSVersion.TLSv1
+                client.set_ciphers("AES128-SHA:@SECLEVEL=0")
+                client.load_verify_locations(Path(folder) / "web-ca.pem")
+                reader, writer = await asyncio.open_connection(
+                    "127.0.0.1", port, ssl=client, server_hostname="nexus.passport.com")
+                writer.write(b"GET /federationmetadata/2006-12/FederationMetaData.xml "
+                             b"HTTP/1.1\r\nHost: nexus.passport.com\r\n\r\n")
+                answer = await reader.read()
+                writer.close()
+                server.close()
+                return answer
+
+            answer = asyncio.run(run())
+        self.assertTrue(answer.startswith(b"HTTP/1.1 404"))
+
+
 class AccountTest(unittest.TestCase):
     def test_account_record_passes_the_console_checks(self):
         with tempfile.TemporaryDirectory() as folder:

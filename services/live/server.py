@@ -28,6 +28,7 @@ import accounts  # noqa: E402
 import der  # noqa: E402
 import gateway  # noqa: E402
 import liveinfo  # noqa: E402
+import web  # noqa: E402
 import kerberos  # noqa: E402
 import xcrypto  # noqa: E402
 
@@ -350,6 +351,7 @@ async def main() -> int:
         LOG.info("serving Live port %d on %s:%d", port, args.host, bound)
     await asyncio.start_server(handle_update, args.host, 80 + args.port_offset)
     LOG.info("serving update downloads (TCP port 80) on %s:%d", args.host, 80 + args.port_offset)
+    await web.serve(args.host, 443 + args.port_offset)
     await asyncio.Event().wait()
     return 0
 

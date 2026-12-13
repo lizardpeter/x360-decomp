@@ -271,6 +271,13 @@ FILTER_TRACE={
                      # waits), the wait's answer (r3 at 8199C488) and the status taken when it
                      # does not end (r3 at 8199C4A8), the per-user XUID query (r3 at 8199C42C)
                      # and the logon request (8199BB18, r3 at 8199C528).
+                     # The TLS client's server-certificate check (81955E38): the chain walk's
+                     # answer (r3 at 81955EAC), whether it reached a trusted root and whether the
+                     # certificates are in date (the words at r1+0x50, r1+0x54 read at the same
+                     # point), and the check's result (r31 at 81955F84; 0x80090325 untrusted
+                     # root, 0x80090328 expired, 0x80090322 wrong name).
+                     0x81955EAC:("Schannel::VerifyServerCertificate","chain",("r3",)),
+                     0x81955F84:("Schannel::VerifyServerCertificate","result",("r31",)),
                      0x8199C3B0:("XamUserLogonTaskProc::Prelogon","state",("r3",)),
                      0x8199C488:("XamUserLogonTaskProc::Prelogon","wait",("r3",)),
                      0x8199C4A8:("XamUserLogonTaskProc::Prelogon","wait_status",("r3",)),

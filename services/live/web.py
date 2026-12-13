@@ -1,0 +1,140 @@
+"""The Windows Live web services the Live logon reaches over HTTPS, answered by the project.
+
+Before a member's Xbox Live Kerberos logon, retail 17559 asks for a Windows Live ticket: it reads
+https://nexus.passport.com/federationmetadata/2006-12/FederationMetaData.xml (hard-coded in XAM at
+8199A778) and then talks to the login service. The hosted router resolves those names to the
+service address and carries TCP port 443 to this server at 443 + offset.
+
+The server speaks TLS with a certificate issued by a certificate authority the project makes for
+each install (`state/web-ca.pem`, `state/web.pem`); nothing of it is kept in git. Every handshake,
+TLS alert and request is logged in full, so the console's side can be followed. Requests the
+service does not implement get 404.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import ssl
+import subprocess
+from pathlib import Path
+
+LOG = logging.getLogger("live")
+
+STATE = Path(__file__).resolve().parent / "state"
+
+# The names the console's TLS client asks for.
+SERVER_NAMES = ("nexus.passport.com", "login.live.com", "login.passport.com", "*.passport.com",
+                "*.live.com", "*.passport-int.com", "*.live-int.com", "*.xboxlive.com")
+
+
+def _openssl(*args: str) -> None:
+    subprocess.run(["openssl", *args], check=True, capture_output=True)
+
+
+def ensure_certificates(state: Path | None = None) -> tuple[Path, Path, Path]:
+    """The install's CA certificate and the server's certificate chain and key, made once."""
+    state = state or STATE
+    state.mkdir(exist_ok=True)
+    ca_key, ca_cert = state / "web-ca.key", state / "web-ca.pem"
+    key, cert = state / "web.key", state / "web.pem"
+    if not ca_cert.exists():
+        # RSA 2048 with SHA-1 signatures: what the 17559 TLS client verifies
+        # (CryptpX509VerifyCertificateSignature).
+        _openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha1", "-days", "7300",
+                 "-keyout", str(ca_key), "-out", str(ca_cert),
+                 "-subj", "/CN=x360-decomp Live Root CA",
+                 "-addext", "basicConstraints=critical,CA:TRUE",
+                 "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+    if not cert.exists():
+        csr = state / "web.csr"
+        _openssl("req", "-newkey", "rsa:2048", "-nodes", "-sha1", "-keyout", str(key),
+                 "-out", str(csr), "-subj", f"/CN={SERVER_NAMES[0]}")
+        extensions = state / "web.ext"
+        extensions.write_text("basicConstraints=CA:FALSE\n"
+                              "keyUsage=digitalSignature,keyEncipherment\n"
+                              "extendedKeyUsage=serverAuth\n"
+                              "subjectAltName=" + ",".join(f"DNS:{n}" for n in SERVER_NAMES) +
+                              "\n")
+        _openssl("x509", "-req", "-in", str(csr), "-CA", str(ca_cert), "-CAkey", str(ca_key),
+                 "-CAcreateserial", "-sha1", "-days", "7300", "-extfile", str(extensions),
+                 "-out", str(cert))
+        csr.unlink()
+    return ca_cert, cert, key
+
+
+def tls_context(cert: Path, key: Path, ca_cert: Path) -> ssl.SSLContext:
+    """A server context the 17559 client can complete: TLS 1.0 and its RSA key exchange."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1
+    context.set_ciphers("ALL:@SECLEVEL=0")
+    # The server sends its certificate and the CA, as a web server sends its chain.
+    chain = cert.parent / "web-chain.pem"
+    chain.write_bytes(cert.read_bytes() + ca_cert.read_bytes())
+    context.load_cert_chain(chain, key)
+
+    def trace(connection, direction, version, content_type, msg_type, data):
+        # Handshake messages and alerts, as the console sends and receives them.
+        if content_type in (21, 22):
+            LOG.info("web tls %s %s type %s/%s %d bytes %s", direction, version, content_type,
+                     msg_type, len(data), bytes(data[:64]).hex())
+
+    context._msg_callback = trace  # noqa: SLF001 - the only hook OpenSSL's tracing has here
+    return context
+
+
+def web_request(request: bytes) -> bytes:
+    """The answer to one HTTPS request, logged in full."""
+    head, _, body = request.partition(b"\r\n\r\n")
+    LOG.info("web request: %r", head.decode("latin-1"))
+    if body:
+        LOG.info("web request body (%d bytes): %r", len(body), body[:2048])
+    LOG.warning("web: no service implemented for this request")
+    return (b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+
+
+async def handle_web(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    peer = writer.get_extra_info("peername")
+    tls = writer.get_extra_info("ssl_object")
+    LOG.info("web connection from %s: %s %s server name %s", peer, tls.version() if tls else None,
+             tls.cipher() if tls else None, getattr(tls, "server_hostname", None))
+    request = b""
+    try:
+        while b"\r\n\r\n" not in request:
+            chunk = await reader.read(4096)
+            if not chunk:
+                break
+            request += chunk
+        head = request.split(b"\r\n\r\n", 1)[0].lower()
+        for line in head.split(b"\r\n"):
+            if line.startswith(b"content-length:"):
+                length = int(line.split(b":", 1)[1])
+                while len(request.split(b"\r\n\r\n", 1)[1]) < length:
+                    chunk = await reader.read(4096)
+                    if not chunk:
+                        break
+                    request += chunk
+        if request:
+            writer.write(web_request(request))
+            await writer.drain()
+        else:
+            LOG.info("web connection from %s closed without a request", peer)
+    except (ssl.SSLError, ConnectionError) as error:
+        LOG.warning("web connection from %s failed: %s", peer, error)
+    finally:
+        writer.close()
+
+
+async def serve(host: str, port: int) -> asyncio.Server:
+    ca_cert, cert, key = ensure_certificates()
+    context = tls_context(cert, key, ca_cert)
+
+    async def accept(reader, writer):
+        await handle_web(reader, writer)
+
+    server = await asyncio.start_server(accept, host, port, ssl=context,
+                                        ssl_handshake_timeout=30)
+    # asyncio logs a failed handshake itself; also log it as a web event.
+    LOG.info("serving Windows Live web services (TCP port 443, TLS) on %s:%d, CA %s", host, port,
+             ca_cert)
+    return server
