@@ -89,7 +89,10 @@ def tls_context(cert: Path, key: Path, ca_cert: Path) -> ssl.SSLContext:
     """A server context the 17559 client can complete: TLS 1.0 and its RSA key exchange."""
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1
-    context.set_ciphers("ALL:@SECLEVEL=0")
+    # The console offers TLS 1.2 with RSA key exchange, AES-GCM and AES-CBC (run 49071872427)
+    # and closed the connection when the server chose AES256-GCM-SHA384 after accepting its
+    # certificate. AES-CBC with SHA-1 is the oldest suite it offers, as its servers used.
+    context.set_ciphers("AES128-SHA:AES256-SHA:@SECLEVEL=0")
     # The server sends its certificate and the CA, as a web server sends its chain.
     chain = cert.parent / "web-chain.pem"
     chain.write_bytes(cert.read_bytes() + ca_cert.read_bytes())
@@ -99,7 +102,7 @@ def tls_context(cert: Path, key: Path, ca_cert: Path) -> ssl.SSLContext:
         # Handshake messages and alerts, as the console sends and receives them.
         if content_type in (21, 22):
             LOG.info("web tls %s %s type %s/%s %d bytes %s", direction, version, content_type,
-                     msg_type, len(data), bytes(data[:512 if msg_type == 1 else 64]).hex())
+                     msg_type, len(data), bytes(data[:512 if msg_type in (1, 2) else 64]).hex())
 
     context._msg_callback = trace  # noqa: SLF001 - the only hook OpenSSL's tracing has here
     return context
