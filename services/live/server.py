@@ -29,6 +29,7 @@ import der  # noqa: E402
 import gateway  # noqa: E402
 import liveinfo  # noqa: E402
 import web  # noqa: E402
+import xsig  # noqa: E402
 import kerberos  # noqa: E402
 import xcrypto  # noqa: E402
 
@@ -255,6 +256,14 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | N
             return liveinfo.http_response("400 Bad Request", b"")
         LOG.info("GetLiveConfig for %s: %s", platform, LIVE_HIVE)
         return liveinfo.http_response("200 OK", answer)
+    if request_line[:2] == [b"POST", xsig.VALIDATE_CERTIFICATE]:
+        try:
+            status, answer, headers = xsig.validate_certificate_response(
+                body[:length], web.ensure_certificates()[0])
+        except xsig.XsigError as error:
+            LOG.warning("ValidateCertificate refused: %s", error)
+            return xsig.http_response("400 Bad Request", b"", {})
+        return xsig.http_response(status, answer, headers)
     LOG.warning("service port %d: no service implemented for this request", connection.service_port)
     message = b"no service implemented for this request\n"
     return (b"HTTP/1.0 501 Not Implemented\r\nContent-Type: text/plain\r\n"
