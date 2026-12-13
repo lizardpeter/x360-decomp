@@ -9,6 +9,7 @@ on:
       - 'tools/instrument_metro_profile.py'
       - 'tools/instrument_metro_guide.py'
       - 'tools/verify_metro_entries.py'
+      - 'tools/stage_metro_xam_aot.py'
       - 'tools/metro_guide_evidence.py'
       - 'tests/test_metro_guide_evidence.py'
       - 'tools/capture_metro_boot.sh'
