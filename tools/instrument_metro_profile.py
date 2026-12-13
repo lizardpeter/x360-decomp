@@ -318,7 +318,14 @@ FILTER_TRACE={
                      0x8199C558:("XamUserLogonPrelogon","check",("r3","r30")),
                      0x8199C248:("XamUserLogonPrelogon","lookup",("r3",)),
                      0x8199C2A0:("XamUserLogonPrelogon","state",("r3",)),
-                     0x8199C5D0:("XamUserLogonPrelogon","user_error",("r31","r30"))},
+                     0x8199C5D0:("XamUserLogonPrelogon","user_error",("r31","r30")),
+                     # XAM's coroutine scheduler (run 49156647997 faulted in RunCycleInFiber
+                     # with a null scheduler): the handle CoSchedulerCreate returns as it is
+                     # stored (r3 at 816E6F7C), and the handle CoSchedulerRunCycle (817F42F8)
+                     # and RunCycleFiberProc (r6 at 817F42A0) receive.
+                     0x816E6F7C:("CoSchedulerCreate","stored",("r3",)),
+                     0x817F42F8:("CoSchedulerRunCycle","entry",("r3",)),
+                     0x817F42A0:("CoroutineScheduler::RunCycleFiberProc","entry",("r3","r6"))},
 }
 
 def points():
