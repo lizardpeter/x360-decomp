@@ -141,7 +141,10 @@ def principal_key(request: kerberos.AsRequest) -> tuple[str, bytes] | None:
         if name.lower() in (account.lower(), f"{account}@{saved['domain']}".lower()):
             return f"machine {saved['xuid']}", bytes.fromhex(saved["key"])
     for account in accounts.load().values():
-        if name.lower() in (account["gamertag"].lower(), account["xuid"].lower()):
+        # A member logs on as gamertag@domain (run 49132478000: "bavmfpyp@xbox.com").
+        names = (account["gamertag"].lower(), account["xuid"].lower(),
+                 f"{account['gamertag']}@{account['domain']}".lower())
+        if name.lower() in names:
             return f"member {account['gamertag']}", bytes.fromhex(account["key"])
     return None
 
@@ -152,6 +155,10 @@ def answer_as(request: kerberos.AsRequest) -> list[bytes]:
         LOG.warning("AS-REQ for unknown principal %s@%s has no reply", request.cname, request.realm)
         return []
     who, key = found
+    for kind, value in request.padata:
+        if kind not in (kerberos.PA_ENC_TIMESTAMP, 206):
+            LOG.info("AS-REQ for %s: padata %d (%d bytes) %s", who, kind, len(value),
+                     value.hex())
     stamp = request.pa(kerberos.PA_ENC_TIMESTAMP)
     if stamp is not None:
         sealed = der.decode(stamp).child(2).value
