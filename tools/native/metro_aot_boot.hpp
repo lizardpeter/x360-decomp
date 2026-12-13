@@ -505,8 +505,6 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
             },0,true);
         if(!runtime.GetThreadRegistry().Launch(std::move(worker)))return fail("join_thread");
     }
- 0x80151103 before
-    // any Windows Live request) gives the Live ID client the credentials.
     (void)memory.Free(b);
     return true;
 }
