@@ -508,6 +508,17 @@ if [[ "$variant" == live-signin ]]; then
   # The software-rendered CI host presents as few as two frames a second while the sign-in UI and
   # Live logon load, so the live steps allow a minute for their frames.
   settle() { local now; now="$(read_frame)"; wait_frames "$now" "$1" 60 >/dev/null || live_failed "$2"; }
+  # Provisioning's one sign-in with the member's Windows Live ID (the end of joining Xbox Live)
+  # runs once the dashboard is up; wait for it before using the Guide.
+  joined=""
+  for _ in $(seq 1 300); do
+    kill -0 "$pid" 2>/dev/null || live_failed runtime_exited
+    joined="$(grep -m1 -E '^METRO_LIVE join live_signin=|^METRO_LIVE guide_ready=0' "$out/boot.log" || true)"
+    [ -n "$joined" ] && break
+    sleep 1
+  done
+  [ -n "$joined" ] || live_failed join_timeout
+  grep -E '^METRO_LIVE join ' "$out/boot.log" | sed 's/^METRO_LIVE /live_/; s/ /_/g' >> "$out/receipt.txt"
   # The signed-out Guide offers Sign In on X; the sign-in UI lists the one profile, chosen with A.
   pulse_key F9 0400 || live_failed guide_input_failed
   settle 20 guide_frames_stalled
