@@ -528,7 +528,12 @@ def distance(a, b):
             prev, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev + (x != y))
     return row[-1]
 want = sys.argv[1].lower()
-words = [w.lower() for path in sys.argv[2:] for w in open(path, errors="replace").read().split()]
+words = []
+for path in sys.argv[2:]:
+    for line in open(path, errors="replace").read().lower().splitlines():
+        words += line.split()
+        # OCR sometimes splits the gamertag ("nyvtx pbf"): also try each line without spaces.
+        words.append("".join(line.split()))
 sys.exit(0 if any(distance(w, want) <= 2 for w in words) else 1)
 PY
   }
