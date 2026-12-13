@@ -266,6 +266,16 @@ FILTER_TRACE={
                      0x8199D248:("XamUserLogonTaskProc","status",("r3",)),
                      0x8199D2D8:("XamUserLogonTaskProc","go",("r17","r14")),
                      0x8199D480:("XamUserLogonTaskProc","prelogon",("r3",)),
+                     # Inside the prelogon check 8199C310 (E_FAIL until a step succeeds): the
+                     # Live service object's state (r3 at 8199C3B0; below zero or 0x001510F1
+                     # waits), the wait's answer (r3 at 8199C488) and the status taken when it
+                     # does not end (r3 at 8199C4A8), the per-user XUID query (r3 at 8199C42C)
+                     # and the logon request (8199BB18, r3 at 8199C528).
+                     0x8199C3B0:("XamUserLogonTaskProc::Prelogon","state",("r3",)),
+                     0x8199C488:("XamUserLogonTaskProc::Prelogon","wait",("r3",)),
+                     0x8199C4A8:("XamUserLogonTaskProc::Prelogon","wait_status",("r3",)),
+                     0x8199C42C:("XamUserLogonTaskProc::Prelogon","xuid",("r3",)),
+                     0x8199C528:("XamUserLogonTaskProc::Prelogon","request",("r3",)),
                      0x8199D7B8:("XamUserLogonTaskProc","untrusted",("r31",)),
                      # The per-user loop that counts users needing a Live logon: the user's
                      # XUID against the guest base (r11, r19 at 8199CF80), the user flags

@@ -14,6 +14,13 @@ XAMACCOUNTINFO, as XamUserValidateAccountInfo (2015 reference 817A8A20) checks i
   +0x34 service network ID ('PROD')
   +0x3C online domain, 20 bytes;  +0x50 Kerberos realm, 24 bytes
   +0x68 online key, 16 bytes, not all zero
+  +0x78 Windows Live ID member name, 114 bytes;  +0xEA its password, 32 bytes
+  +0x10A the owner's member name (a child account's parent), 114 bytes
+
+Every Live account of this dashboard has a Windows Live ID. When the Live logon cannot get a
+Windows Live ticket, XAM starts Guide.TFA, which reads the stored member name and password with
+XamProfileLoadWindowsLiveCredentials and fails (ERROR_NO_DATA) when they are empty. The service
+gives each account its own member name on the project's domain and a random password.
 
 Usage: accounts.py create GAMERTAG OUT.bin    accounts.py show GAMERTAG
 """
@@ -24,6 +31,7 @@ import argparse
 import json
 import os
 import re
+import secrets
 import struct
 import sys
 from pathlib import Path
@@ -35,6 +43,7 @@ ONLINE_XUID_BASE = 0x0009000000000000
 DOMAIN = "xbox.com"
 REALM = "XBOX.COM"
 NETWORK_ID = 0x50524F44  # 'PROD'
+PASSPORT_DOMAIN = "houseofkublai.com"
 GAMERTAG = re.compile(r"[A-Za-z][A-Za-z0-9 ]{0,14}")
 
 
@@ -59,8 +68,10 @@ def create(gamertag: str) -> dict:
     if any(a["gamertag"].lower() == gamertag.lower() for a in accounts.values()):
         raise ValueError(f"the gamertag {gamertag} is taken")
     xuid = ONLINE_XUID_BASE | (int.from_bytes(os.urandom(6), "big") & 0xFFFFFFFFFFFF)
+    member = "".join(gamertag.split()).lower() + "@" + PASSPORT_DOMAIN
     account = {"gamertag": gamertag, "xuid": f"{xuid:016X}", "domain": DOMAIN, "realm": REALM,
-               "key": os.urandom(16).hex()}
+               "key": os.urandom(16).hex(), "passport": member,
+               "passport_password": secrets.token_urlsafe(12)}
     accounts[account["xuid"]] = account
     save(accounts)
     return account
@@ -80,6 +91,12 @@ def account_info(account: dict) -> bytes:
     record[0x3C:0x3C + len(account["domain"])] = account["domain"].encode("ascii")
     record[0x50:0x50 + len(account["realm"])] = account["realm"].encode("ascii")
     record[0x68:0x78] = bytes.fromhex(account["key"])
+    member = account.get("passport", "").encode("ascii")
+    password = account.get("passport_password", "").encode("ascii")
+    if len(member) > 113 or len(password) > 31:
+        raise ValueError("the Windows Live ID member name or password is too long")
+    record[0x78:0x78 + len(member)] = member
+    record[0xEA:0xEA + len(password)] = password
     return bytes(record)
 
 

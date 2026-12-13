@@ -351,6 +351,13 @@ class AccountTest(unittest.TestCase):
         self.assertEqual(record[0x4F], 0)
         self.assertEqual(record[0x67], 0)
         self.assertNotEqual(record[0x68:0x78], bytes(16))
+        member = record[0x78:0xEA].rstrip(b"\0")
+        self.assertEqual(member, b"lizard360@houseofkublai.com")
+        self.assertEqual(record[0xE9], 0)
+        password = record[0xEA:0x10A].rstrip(b"\0")
+        self.assertGreaterEqual(len(password), 12)
+        self.assertEqual(record[0x109], 0)
+        self.assertEqual(record[0x10A:0x17C], bytes(0x72))  # no owner: an adult account
 
 
 if __name__ == "__main__":
