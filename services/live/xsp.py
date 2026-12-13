@@ -48,6 +48,8 @@ BLOCK = 16
 
 SECMSG_DELETE = 0x0053
 SECMSG_PULSE = 0x0153
+SECMSG_CHANGE_USERS = 0x0553      # IpXmitSecMsgChangeUsers
+SECMSG_CHANGE_USERS_ACK = 0x0653  # IpRecvSecMsg: 12 bytes, the request's 8-byte id
 
 
 class XspError(Exception):
@@ -163,6 +165,11 @@ def seal(packet: Packet, spi: int, hmac_key: bytes, key: bytes, iv_base: bytes) 
 
 
 def secmsg(kind: int, payload: bytes = b"") -> bytes:
+    return struct.pack(">H", kind) + struct.pack("<H", 4 + len(payload)) + payload
+
+
+def secmsg(kind: int, payload: bytes) -> bytes:
+    """CSecMsgHdr: the type big-endian, then the whole length (header included) little-endian."""
     return struct.pack(">H", kind) + struct.pack("<H", 4 + len(payload)) + payload
 
 

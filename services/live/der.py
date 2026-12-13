@@ -79,6 +79,11 @@ def decode(data: bytes) -> Node:
     return node
 
 
+def decode_prefix(data: bytes) -> tuple[Node, int]:
+    """The first DER value in data and the length it takes; trailing bytes are allowed."""
+    return _read(data, 0)
+
+
 def dump(node: Node, indent: int = 0) -> str:
     pad = "  " * indent
     name = UNIVERSAL_NAMES.get(node.tag, str(node.tag)) if node.cls == UNIVERSAL else \

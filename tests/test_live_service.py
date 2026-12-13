@@ -302,6 +302,34 @@ class XspTest(unittest.TestCase):
         fin = xsp.open_datagram(replies[1], *inbound)  # HTTP/1.0: the answer closes
         self.assertEqual(fin.tcp_flags, xsp.TCP_FIN | xsp.TCP_ACK)
 
+    def test_change_users_is_acknowledged_with_its_id(self):
+        import datetime as dt
+        keys = gateway.GatewayKeys(*(os.urandom(16) for _ in range(6)))
+        gw = gateway.Gateway(server.KDC, bytes(4))
+        gw.associations[0x82D695] = gateway.Association(bytes.fromhex("00112233"), 0x82D695, keys,
+                                                         bytes(16), None)
+        now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+        session = os.urandom(16)
+        ticket = server.KDC.ticket("XBOX.COM", ["sg", "S0"], session, ["abcdefgh@xbox.com"],
+                                   "XBOX.COM", now, now + dt.timedelta(hours=1))
+        authenticator = der.app(2, der.seq(der.ctx(0, der.integer(5)),
+                                           der.ctx(1, der.general_string("XBOX.COM"))))
+        ap_req = der.app(14, der.seq(
+            der.ctx(0, der.integer(5)), der.ctx(1, der.integer(14)),
+            der.ctx(2, der.bit_string(0x20000000)), der.ctx(3, ticket),
+            der.ctx(4, kerberos.encrypted_data(
+                23, xcrypto.rc4_hmac_encrypt(session, 11, authenticator, os.urandom(8))))))
+        # The console's shape (run 49142802883): 00000020, the id, the AP-REQ, then more.
+        ident = bytes.fromhex("7a9ab5392d8bdd01")
+        payload = bytes.fromhex("00000020") + ident + ap_req + os.urandom(0x9C)
+        datagram = xsp.seal(xsp.Packet(xsp.KIND_SECMSG, 5,
+                                       xsp.secmsg(xsp.SECMSG_CHANGE_USERS, payload)),
+                            0x82D695, keys.hmac_88, keys.key_98, keys.iv_a8)
+        replies = gw.secure(datagram)
+        self.assertEqual(len(replies), 1)
+        ack = xsp.open_datagram(replies[0], keys.hmac_58, keys.key_68, keys.iv_78)
+        self.assertEqual(ack.payload, bytes.fromhex("0653") + struct.pack("<H", 12) + ident)
+
     def test_console_request_datagrams(self):
         """Datagrams whose clear remainder is the whole header (pad 0) and 13 bytes (pad 3)."""
         path = Path(__file__).with_name("data") / "live_xsp_request.txt"

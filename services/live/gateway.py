@@ -333,6 +333,26 @@ class Gateway:
                  " ".join(f"{name}={value.hex()}" for name, value in vars(keys).items()))
         return header + dh_entry + ap_entry
 
+    def change_users(self, association: Association, payload: bytes) -> list[bytes]:
+        """IpXmitSecMsgChangeUsers: a u32, the request's 8-byte id (two little-endian words) and
+        an AP-REQ for the gateway's service ticket of the user who signs in. The console keeps
+        resending (each with a new id) until a 0x0653 carries one of its ids back; IpRecvSecMsg
+        then moves the association from state 8 to 7."""
+        if len(payload) < 16:
+            LOG.warning("gateway: change-users message too short: %s", payload.hex())
+            return []
+        ident, ap_req = payload[4:12], payload[12:]
+        try:
+            _, length = der.decode_prefix(ap_req)
+            holder, _ = self.open_ap_req(ap_req[:length])
+        except (KeyExchangeError, der.DerError) as error:
+            LOG.warning("gateway: change-users AP-REQ refused (%s)", error)
+            return []
+        LOG.info("gateway: association %06X users now include %s@%s (request %s)",
+                 association.gateway_spi, holder.cname, holder.crealm, ident.hex())
+        return [association.seal(xsp.Packet(
+            xsp.KIND_SECMSG, 0, xsp.secmsg(xsp.SECMSG_CHANGE_USERS_ACK, ident)))]
+
     def secure(self, datagram: bytes) -> list[bytes]:
         """A datagram on an open association: a secure message or a TCP segment."""
         spi = int.from_bytes(datagram[1:4], "big")
@@ -353,6 +373,8 @@ class Gateway:
             if kind == xsp.SECMSG_DELETE:
                 LOG.info("gateway: the console deleted association %06X", spi)
                 del self.associations[spi]
+            elif kind == xsp.SECMSG_CHANGE_USERS:
+                return self.change_users(association, payload)
             elif kind != xsp.SECMSG_PULSE:
                 LOG.warning("gateway: secure message %04X has no handler yet", kind)
             return []
