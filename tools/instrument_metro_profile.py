@@ -276,6 +276,14 @@ FILTER_TRACE={
                      # certificates are in date (the words at r1+0x50, r1+0x54 read at the same
                      # point), and the check's result (r31 at 81955F84; 0x80090325 untrusted
                      # root, 0x80090328 expired, 0x80090322 wrong name).
+                     # The handshake's Certificate handler (8195FB40): the credential flags
+                     # (r11 at 8195FC14; 0x2000/0x8000 walk the chain to a root in the store),
+                     # the root walk's answer (r3 at 8195FC30), the name-only check's answer
+                     # (r3 at 8195FC60) and the handler's result (r29 at 8195FDF8).
+                     0x8195FC14:("Schannel::ServerCertificate","flags",("r11",)),
+                     0x8195FC30:("Schannel::ServerCertificate","root_walk",("r3",)),
+                     0x8195FC60:("Schannel::ServerCertificate","name_check",("r3",)),
+                     0x8195FDF8:("Schannel::ServerCertificate","result",("r29",)),
                      0x81955EAC:("Schannel::VerifyServerCertificate","chain",("r3",)),
                      0x81955F84:("Schannel::VerifyServerCertificate","result",("r31",)),
                      0x8199C3B0:("XamUserLogonTaskProc::Prelogon","state",("r3",)),
