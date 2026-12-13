@@ -191,7 +191,7 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   with 0x0653 carrying the request id (run 49146589595).
 - Next the console opens the Connection Server (CXLiveCsConnection, service port 26, a
   persistent binary link, services/live/connsrv.py) with CsConnectMessage (type 100). The
-  service answers it with type 300 (0x1C bytes, result 0). That is the open step: other
+  service answers it with type 301, the connect reply (0x1C bytes, result 0). That is the open step: other
   Connection Server requests have no handler yet.
 
 The service answers each step as the original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public

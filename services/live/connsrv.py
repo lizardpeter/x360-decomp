@@ -5,9 +5,11 @@ Every message starts with CsBaseMessageHeader, six little-endian u32s: a version
 message type, the sequence number, the user-index flags, the whole message size and header
 flags. Requests are types 100-105; the console's first is CsConnectMessage (100): a u16 user
 count at +0x18 and each user's XUID (little-endian) from +0x1A. CXLiveCsConnection::
-InternalReceive needs a reply larger than the header; for type 300 it reads exactly 0x1C bytes,
-takes the request with the same sequence number off its queue and, when the u32 at +0x18 is
-not negative, marks the link connected.
+InternalReceive needs a reply larger than the header and the request's sequence number. Type 301
+is the connect reply: exactly 0x1C bytes; receive state 3 (81AAA51C) takes the connect off the
+queue and, when the u32 at +0x18 is not negative, marks the link connected (state 4). Type 300 is
+the generic reply (receive state 2), which completes whatever request is queued; answering the
+connect with it fails the logon with 0x80158203 (run 49150114110).
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ PORT = 26
 HEADER = struct.Struct("<6I")
 VERSION = 1
 CONNECT = 100
-CONNECT_REPLY = 300
+CONNECT_REPLY = 301
 
 
 class CsError(Exception):

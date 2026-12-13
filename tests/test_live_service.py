@@ -362,8 +362,8 @@ class ConnectionServerTest(unittest.TestCase):
         self.assertIsInstance(answer, gateway.Stream)
         self.assertEqual(answer.consumed, len(self.CONNECT))  # the partial second one waits
         version, kind, seq, users, size, flags = struct.unpack_from("<6I", answer.data)
-        self.assertEqual((version, kind, seq, users, size), (1, 300, 0xDD, 1, 0x1C))
-        self.assertEqual(len(answer.data), 0x1C)  # InternalReceive reads exactly 0x1C for 300
+        self.assertEqual((version, kind, seq, users, size), (1, 301, 0xDD, 1, 0x1C))
+        self.assertEqual(len(answer.data), 0x1C)  # InternalReceive reads exactly 0x1C for 301
         self.assertEqual(struct.unpack_from("<i", answer.data, 0x18)[0], 0)
 
     def test_unknown_request_gets_no_reply(self):
