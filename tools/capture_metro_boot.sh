@@ -537,14 +537,20 @@ PY
   pulse_key x 4000 || live_failed signin_input_failed
   # The sign-in UI (signin.xex) can take many seconds to load after X is taken: look again until
   # it lists the profile.
+  # The Guide can also miss the press while it is busy (run 49066555319: the pad packet reached
+  # the guest, the Guide stayed): when it still shows its Home list, press X again.
   listed=false
-  for attempt in 1 2 3 4 5 6 7 8; do
+  for attempt in 1 2 3 4 5 6; do
     settle 20 signin_frames_stalled
     full_screen live-signin-ui || live_failed signin_capture_failed
     if grep -qx 'Sign In' "$out/live-signin-ui.txt" && lists_gamertag "$out/live-signin-ui.txt"; then
       listed=true
       printf 'live_signin_ui_attempt=%d\n' "$attempt" >> "$out/receipt.txt"
       break
+    fi
+    if grep -q '^Sign In (1 Profile)' "$out/live-signin-ui.txt"; then
+      printf 'live_signin_repress=%d\n' "$attempt" >> "$out/receipt.txt"
+      pulse_key x 4000 || live_failed signin_input_failed
     fi
   done
   "$listed" || live_failed profile_not_listed
