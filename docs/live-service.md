@@ -191,8 +191,11 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   with 0x0653 carrying the request id (run 49146589595).
 - Next the console opens the Connection Server (CXLiveCsConnection, service port 26, a
   persistent binary link, services/live/connsrv.py) with CsConnectMessage (type 100). The
-  service answers it with type 301, the connect reply (0x1C bytes, result 0). That is the open step: other
-  Connection Server requests have no handler yet.
+  service answers it with type 301, the connect reply (0x1C bytes, result 0). Run 49153462007
+  connected; other Connection Server requests have no handler yet.
+- Then presence: Alive, POST /xpnfront/xpresence.srf (schema ordinal 2, service 1,
+  services/live/presence.py). The service answers S_OK with empty friends and block lists.
+  That is the open step.
 
 The service answers each step as the original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
 key (0x41) the client encrypts to; the matching private key is in `services/live/keys`. Like the

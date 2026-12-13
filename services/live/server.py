@@ -29,6 +29,7 @@ import connsrv  # noqa: E402
 import der  # noqa: E402
 import gateway  # noqa: E402
 import liveinfo  # noqa: E402
+import presence  # noqa: E402
 import web  # noqa: E402
 import xsig  # noqa: E402
 import kerberos  # noqa: E402
@@ -296,6 +297,14 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
             LOG.warning("ValidateCertificate refused: %s", error)
             return xsig.http_response("400 Bad Request", b"", {})
         return xsig.http_response(status, answer, headers)
+    if request_line[:2] == [b"POST", presence.PATH]:
+        try:
+            alive = presence.parse_alive(body[:length])
+        except presence.PresenceError as error:
+            LOG.warning("presence refused: %s", error)
+            return presence.http_response("400 Bad Request", b"")
+        LOG.info("presence Alive from %s (%016X), seq %d", alive.gamertag, alive.xuid, alive.seq)
+        return presence.http_response("200 OK", presence.alive_response(alive))
     LOG.warning("service port %d: no service implemented for this request", connection.service_port)
     message = b"no service implemented for this request\n"
     return (b"HTTP/1.0 501 Not Implemented\r\nContent-Type: text/plain\r\n"

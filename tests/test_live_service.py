@@ -23,6 +23,7 @@ import server  # noqa: E402
 import xcrypto  # noqa: E402
 import xsp  # noqa: E402
 import liveinfo  # noqa: E402
+import presence  # noqa: E402
 from cryptography.hazmat.primitives import hashes  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import padding  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402
@@ -371,6 +372,30 @@ class ConnectionServerTest(unittest.TestCase):
         messages, consumed = connsrv.split(message)
         self.assertEqual(consumed, len(message))
         self.assertIsNone(connsrv.answer(*messages[0]))
+
+
+class PresenceTest(unittest.TestCase):
+    # The console's Alive (run 49153462007).
+    ALIVE = bytes.fromhex(
+        "0104000081000000020000000000000000000000000000000000000000000000b5a3a85446d40900"
+        "09000a2400640a240064020c024e901b9a7f0000000000000000000000000000000000000000882f"
+        "0dd5c2473d3f5f696ce7e4ad48c7d01c9f8669a9fb7e00000000000000000000000000000100000000"
+        "000000000000000000000000000000000000000000000000000000000000007079686b7279736e00")
+
+    def test_alive_is_read_and_answered(self):
+        alive = presence.parse_alive(self.ALIVE)
+        self.assertEqual((alive.kind, alive.seq, alive.xuid, alive.gamertag),
+                         (0x401, 2, 0x0009D44654A8A3B5, "pyhkrysn"))
+        self.assertEqual(alive.ina, bytes([10, 36, 0, 100]))
+        answer = presence.alive_response(alive)
+        kind, length, seq, _ = presence.HEADER.unpack_from(answer)
+        self.assertEqual((kind, length, seq, len(answer)), (0x401, 16, 2, 48))
+        # result S_OK, friends version, no friends, blocks version, no blocks
+        self.assertEqual(struct.unpack_from("<iIHIH", answer, 32), (0, 0, 0, 0, 0))
+
+    def test_a_truncated_alive_is_refused(self):
+        with self.assertRaises(presence.PresenceError):
+            presence.parse_alive(self.ALIVE[:-1])
 
 
 class LiveInfoTest(unittest.TestCase):
