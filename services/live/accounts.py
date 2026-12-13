@@ -17,8 +17,9 @@ XAMACCOUNTINFO, as XamUserValidateAccountInfo (2015 reference 817A8A20) checks i
   +0x78 Windows Live ID member name, 114 bytes;  +0xEA its password, 32 bytes
   +0x10A the owner's member name (a child account's parent), 114 bytes
 
-Every Live account of this dashboard has a Windows Live ID, so the service gives each account
-its own member name on the project's domain and a random password. (Guide.TFA's
+Every Live account of this dashboard has a Windows Live ID. The project's test identity is
+test@xboxlivetest.com with the password testing123 (TEST_MEMBER, TEST_PASSWORD; override with
+--member and --password). Only the project's own Live service ever checks it. (Guide.TFA's
 XamProfileLoadWindowsLiveCredentials does not read these fields: run 49059101469 still found
 no stored credentials. Those are saved separately when a member signs in to Windows Live.)
 
@@ -31,7 +32,6 @@ import argparse
 import json
 import os
 import re
-import secrets
 import struct
 import sys
 from pathlib import Path
@@ -43,7 +43,8 @@ ONLINE_XUID_BASE = 0x0009000000000000
 DOMAIN = "xbox.com"
 REALM = "XBOX.COM"
 NETWORK_ID = 0x50524F44  # 'PROD'
-PASSPORT_DOMAIN = "houseofkublai.com"
+TEST_MEMBER = "test@xboxlivetest.com"
+TEST_PASSWORD = "testing123"
 GAMERTAG = re.compile(r"[A-Za-z][A-Za-z0-9 ]{0,14}")
 
 
@@ -61,17 +62,16 @@ def save(accounts: dict) -> None:
     accounts_path().write_text(json.dumps(accounts, indent=2))
 
 
-def create(gamertag: str) -> dict:
+def create(gamertag: str, member: str = TEST_MEMBER, password: str = TEST_PASSWORD) -> dict:
     if GAMERTAG.fullmatch(gamertag) is None or gamertag != gamertag.strip():
         raise ValueError("a gamertag is 1 to 15 letters, digits or spaces, starting with a letter")
     accounts = load()
     if any(a["gamertag"].lower() == gamertag.lower() for a in accounts.values()):
         raise ValueError(f"the gamertag {gamertag} is taken")
     xuid = ONLINE_XUID_BASE | (int.from_bytes(os.urandom(6), "big") & 0xFFFFFFFFFFFF)
-    member = "".join(gamertag.split()).lower() + "@" + PASSPORT_DOMAIN
     account = {"gamertag": gamertag, "xuid": f"{xuid:016X}", "domain": DOMAIN, "realm": REALM,
                "key": os.urandom(16).hex(), "passport": member,
-               "passport_password": secrets.token_urlsafe(12)}
+               "passport_password": password}
     accounts[account["xuid"]] = account
     save(accounts)
     return account
@@ -106,17 +106,21 @@ def main() -> int:
     made = commands.add_parser("create", help="create an account and write the console's record")
     made.add_argument("gamertag")
     made.add_argument("out", type=Path)
+    made.add_argument("--member", default=TEST_MEMBER, help="the Windows Live ID member name")
+    made.add_argument("--password", default=TEST_PASSWORD, help="the Windows Live ID password")
     shown = commands.add_parser("show", help="print an account")
     shown.add_argument("gamertag")
     args = parser.parse_args()
     if args.command == "create":
-        account = create(args.gamertag)
+        account = create(args.gamertag, args.member, args.password)
         args.out.write_bytes(account_info(account))
-        print(f"created {account['gamertag']} online XUID {account['xuid']}")
+        print(f"created {account['gamertag']} online XUID {account['xuid']} "
+              f"Windows Live ID {account['passport']}")
         return 0
     for account in load().values():
         if account["gamertag"].lower() == args.gamertag.lower():
-            print(json.dumps({k: v for k, v in account.items() if k != "key"}, indent=2))
+            print(json.dumps({k: v for k, v in account.items()
+                              if k not in ("key", "passport_password")}, indent=2))
             return 0
     print(f"no account {args.gamertag}", file=sys.stderr)
     return 1
