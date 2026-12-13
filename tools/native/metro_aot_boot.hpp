@@ -367,7 +367,7 @@ namespace live_account {
 inline constexpr rex::u32 kProfileCreate=0x816DC468, kGetCreationStatus=0x816D78A0,
     kCreateEnumerator=0x816DB860, kEnumerate=0x816D7860, kSaveAccountInfo=0x816DAFC8,
     kLoadAccountInfo=0x816DB020, kMarkAccountTrustedOnConsole=0x816DFB78,
-    kNetLogonGetMachineId=0x81735880;
+    kGuideReady=0x81AAC264;
 // XamProfileGetCreationStatus answers E_PENDING until the creation task ends, then frees it.
 inline constexpr rex::u32 kInfoSize=0x17C, kPending=0x8000000A;
 
@@ -451,9 +451,9 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
     // the credentials (XamSetUserPresetWindowsLiveCreds), signs the member in to Live with them
     // (8199C630, flags 0x14B4), remembers the Windows Live sign-in
     // (XamProfileSaveWindowsLiveCredentials), tells Live the console is trusted and signs the
-    // member out again (flags 0x28). Like that UI it runs once the dashboard is up and the
-    // console's own Live logon is done (XNetLogonGetMachineID answers 0; run 49094213712 showed
-    // the sign-in failing when made before the dashboard's entry), on its own guest thread.
+    // member out again (flags 0x28). Like that UI it runs once the dashboard is up (run
+    // 49094213712 showed the sign-in failing when made before the dashboard's entry), on its own
+    // guest thread.
     // The account record holds the member name at 0x78 and the password at 0xEA.
     {
         auto ascii=[&](size_t at,size_t max){std::string t;
@@ -477,13 +477,19 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
                     return static_cast<rex::u32>(entry.dispatcher->Execute(self->GetThreadState(),
                         fn,args.data(),args.size()));
                 };
-                rex::u32 status=1;
-                for(int i=0;i<360 && status!=0;++i){
-                    status=run(kNetLogonGetMachineId,{a});
-                    if(status!=0)rex::kernel::KernelThread::SleepFor(std::chrono::milliseconds(500));
+                // The dashboard's Guide is up (the word XAM sets at 81AAC264), then the boot's
+                // own logon has had time to finish: run 49096568123 showed the console's Live
+                // logon itself does not complete until a member signs in, so there is no
+                // completion to wait for.
+                bool ready=false;
+                for(int i=0;i<600 && !ready;++i){
+                    const auto word=guest.Load<rex::be_u32>(kGuideReady);
+                    ready=word && static_cast<rex::u32>(*word)!=0;
+                    if(!ready)rex::kernel::KernelThread::SleepFor(std::chrono::milliseconds(500));
                 }
-                std::cout<<"METRO_LIVE machine_logon=0x"<<std::hex<<status<<std::dec<<std::endl;
-                if(status!=0)return 1;
+                std::cout<<"METRO_LIVE guide_ready="<<ready<<std::endl;
+                if(!ready)return 1;
+                rex::kernel::KernelThread::SleepFor(std::chrono::seconds(20));
                 auto put=[&](rex::u32 at,const std::string& t){
                     for(size_t i=0;i<=t.size();++i){const rex::u16 c=i<t.size()?rex::u8(t[i]):0;
                         h[at+2*i]=rex::u8(c>>8);h[at+2*i+1]=rex::u8(c);}
