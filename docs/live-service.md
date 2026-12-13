@@ -164,12 +164,23 @@ them, and XAM's one vavguw recompiled, its scripts run (run 49056494616). It loa
 stored Windows Live credentials (XamProfileLoadWindowsLiveCredentials) and, finding none,
 stops with "hr=0x800700e8 location=tfautil.cpp:845" and Lua's panic (STOP 0).
 
-So the original 17559 logon needs a Windows Live ticket, and both ways it gets one go over
-HTTPS: the logon's own request to https://nexus.passport.com (federation metadata, hard-coded
-in XAM at 8199A778, then the login service) and Guide.TFA's sign-in. Nothing in the original
-code lets a member reach the Xbox Live Kerberos logon without it, so a signed-in dashboard
-needs the service to answer those HTTPS requests itself, under a certificate the console's
-TLS accepts.
+So the original 17559 logon needs a Windows Live ticket, and it gets one over HTTPS.
+
+The service now answers it (services/live/web.py, liveid.py, xsig.py):
+
+- Port 443 (+ offset) speaks TLS under a certificate from a CA the service makes for each
+  install (services/live/state, not in git). The console's TLS client keeps no web roots: when a
+  handshake reaches the server certificate, XHttp (81773940) sends it to Xbox Live,
+  POST /xsig/ValidateCertificate.ashx (service 12), and continues only if Live accepts it. The
+  service accepts exactly the certificates its CA issued, so the console needs no patch.
+- The Live ID client (MSMSGS, state machine 8199AA88) then reads the federation metadata and the
+  OpenID configuration, registers the console's device credential (DeviceAddRequest) and gets a
+  device token (RequestSecurityToken, UsernameToken devicesoftware). Run 49080222050 completed
+  all of these against the service.
+- The next step, the member's own token request, needs the member's Windows Live credentials:
+  with none stored in the profile the client stops before it (0x80151103) and XAM starts
+  Guide.TFA, the Windows Live sign-in app, which reads those credentials and stops with
+  "hr=0x800700e8 location=tfautil.cpp:845" (STOP 0). That is the open step.
 
 Users need one more thing after the gateway: retail 17559 asks the messenger app for a Windows
 Live ID ticket (service "MBI", XNet single-ticket step 81735CC8) for every user before the
