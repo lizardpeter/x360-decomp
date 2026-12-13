@@ -158,6 +158,19 @@ logon the revisions match and CheckStoragePackageTask passes. The logon then loo
 nexus.passport.com (the Windows Live ID step, 0x80151103 without it) and XAM loads
 Guide.TFA.xex from the partition, which now joins the recompiled partition modules.
 
+Guide.TFA is the Windows Live sign-in app (accountcreation\tfa). Its Lua chunks are stored
+LZX-compressed and read through the kernel's LDI exports, which the SDK now implements; with
+them, and XAM's one vavguw recompiled, its scripts run (run 49056494616). It loads the member's
+stored Windows Live credentials (XamProfileLoadWindowsLiveCredentials) and, finding none,
+stops with "hr=0x800700e8 location=tfautil.cpp:845" and Lua's panic (STOP 0).
+
+So the original 17559 logon needs a Windows Live ticket, and both ways it gets one go over
+HTTPS: the logon's own request to https://nexus.passport.com (federation metadata, hard-coded
+in XAM at 8199A778, then the login service) and Guide.TFA's sign-in. Nothing in the original
+code lets a member reach the Xbox Live Kerberos logon without it, so a signed-in dashboard
+needs the service to answer those HTTPS requests itself, under a certificate the console's
+TLS accepts.
+
 Users need one more thing after the gateway: retail 17559 asks the messenger app for a Windows
 Live ID ticket (service "MBI", XNet single-ticket step 81735CC8) for every user before the
 user's own Kerberos logon.

@@ -17,10 +17,10 @@ XAMACCOUNTINFO, as XamUserValidateAccountInfo (2015 reference 817A8A20) checks i
   +0x78 Windows Live ID member name, 114 bytes;  +0xEA its password, 32 bytes
   +0x10A the owner's member name (a child account's parent), 114 bytes
 
-Every Live account of this dashboard has a Windows Live ID. When the Live logon cannot get a
-Windows Live ticket, XAM starts Guide.TFA, which reads the stored member name and password with
-XamProfileLoadWindowsLiveCredentials and fails (ERROR_NO_DATA) when they are empty. The service
-gives each account its own member name on the project's domain and a random password.
+Every Live account of this dashboard has a Windows Live ID, so the service gives each account
+its own member name on the project's domain and a random password. (Guide.TFA's
+XamProfileLoadWindowsLiveCredentials does not read these fields: run 49059101469 still found
+no stored credentials. Those are saved separately when a member signs in to Windows Live.)
 
 Usage: accounts.py create GAMERTAG OUT.bin    accounts.py show GAMERTAG
 """
