@@ -825,9 +825,9 @@ xboxkrnl	00B1	KfAcquireSpinLock	host	bootanim,createprofile,dash,gamerprofile,xa
 xboxkrnl	00B2	KfRaiseIrql	host	xam
 xboxkrnl	00B3	KfLowerIrql	host	bootanim,dash,xam
 xboxkrnl	00B4	KfReleaseSpinLock	host	bootanim,createprofile,dash,gamerprofile,xam
-xboxkrnl	00B6	LDICreateDecompression	host_stub	dash,xam
-xboxkrnl	00B7	LDIDecompress	host_stub	dash,xam
-xboxkrnl	00B8	LDIDestroyDecompression	host_stub	dash,xam
+xboxkrnl	00B6	LDICreateDecompression	host	dash,xam
+xboxkrnl	00B7	LDIDecompress	host	dash,xam
+xboxkrnl	00B8	LDIDestroyDecompression	host	dash,xam
 xboxkrnl	00B9	MmAllocatePhysicalMemory	host	dash,xam
 xboxkrnl	00BA	MmAllocatePhysicalMemoryEx	host	bootanim,dash,xam
 xboxkrnl	00BD	MmFreePhysicalMemory	host	bootanim,dash,xam
@@ -1177,7 +1177,7 @@ xboxkrnl	02DD	ExTryToAcquireReadWriteLockExclusive	host	dash,xam
 xboxkrnl	02DE	ExTryToAcquireReadWriteLockShared	host	dash,signin,xam
 xboxkrnl	02DF	XexSetLastKdcTime	host	xam
 xboxkrnl	02E0	XInputdControl	host_stub	xam
-xboxkrnl	02E2	LDIResetDecompression	host_stub	dash,xam
+xboxkrnl	02E2	LDIResetDecompression	host	dash,xam
 xboxkrnl	02F1	UsbdDriverLoadRequiredEvent	host	xam
 xboxkrnl	02F2	UsbdGetRequiredDrivers	host_stub	xam
 xboxkrnl	02F6	UsbdResetDevice	host_stub	xam
