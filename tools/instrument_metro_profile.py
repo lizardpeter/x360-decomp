@@ -280,6 +280,14 @@ FILTER_TRACE={
                      # (r11 at 8195FC14; 0x2000/0x8000 walk the chain to a root in the store),
                      # the root walk's answer (r3 at 8195FC30), the name-only check's answer
                      # (r3 at 8195FC60) and the handler's result (r29 at 8195FDF8).
+                     # The member's Windows Live credentials: the load handler's user index
+                     # and in-memory flags (r10 at 816DF1A8, r11 at 816DF1B0; 0x8 preset
+                     # credentials), and XamUserLogonEx's view of the preset (r9 at 8199E8EC)
+                     # and its check of the preset XUID (r3 at 8199E914).
+                     0x816DF1A8:("XamProfileLoadWindowsLiveCredentials","user",("r10",)),
+                     0x816DF1B0:("XamProfileLoadWindowsLiveCredentials","flags",("r11",)),
+                     0x8199E8EC:("XamUserLogonEx","preset_flags",("r9",)),
+                     0x8199E914:("XamUserLogonEx","preset_check",("r3",)),
                      0x8195FC14:("Schannel::ServerCertificate","flags",("r11",)),
                      0x8195FC30:("Schannel::ServerCertificate","root_walk",("r3",)),
                      0x8195FC60:("Schannel::ServerCertificate","name_check",("r3",)),
