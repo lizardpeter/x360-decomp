@@ -512,9 +512,6 @@ if [[ "$variant" == live-signin ]]; then
   pulse_key F9 0400 || live_failed guide_input_failed
   settle 20 guide_frames_stalled
   full_screen live-guide || live_failed guide_capture_failed
-  pulse_key x 4000 || live_failed signin_input_failed
-  settle 20 signin_frames_stalled
-  full_screen live-signin-ui || live_failed signin_capture_failed
   # OCR of the thin grey gamertag font drops or doubles a letter now and then: a word within two
   # edits of the gamertag counts.
   lists_gamertag() {
@@ -537,7 +534,20 @@ for path in sys.argv[2:]:
 sys.exit(0 if any(distance(w, want) <= 2 for w in words) else 1)
 PY
   }
-  lists_gamertag "$out/live-signin-ui.txt" || live_failed profile_not_listed
+  pulse_key x 4000 || live_failed signin_input_failed
+  # The sign-in UI (signin.xex) can take many seconds to load after X is taken: look again until
+  # it lists the profile.
+  listed=false
+  for attempt in 1 2 3 4 5 6 7 8; do
+    settle 20 signin_frames_stalled
+    full_screen live-signin-ui || live_failed signin_capture_failed
+    if grep -qx 'Sign In' "$out/live-signin-ui.txt" && lists_gamertag "$out/live-signin-ui.txt"; then
+      listed=true
+      printf 'live_signin_ui_attempt=%d\n' "$attempt" >> "$out/receipt.txt"
+      break
+    fi
+  done
+  "$listed" || live_failed profile_not_listed
   pulse_key space 1000 || live_failed profile_select_input_failed
   # A first connection asks for consent ("Do you want to connect, then check for and apply
   # updates?") with No focused: Up to Yes, then A. Then the original Live logon runs against
