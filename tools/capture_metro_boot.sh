@@ -209,10 +209,11 @@ fi
 read_frame() {
   grep -E '^METRO_BOOT frames [1-9][0-9]*$' "$out/boot.log" | tail -n 1 | awk '{print $3}' || true
 }
+# Waits up to seconds (third argument, default 6) for delta more guest-presented frames.
 wait_frames() {
-  local before="$1" delta="$2" after
+  local before="$1" delta="$2" seconds="${3:-6}" after
   [[ "$before" =~ ^[0-9]+$ ]] || return 1
-  for _ in $(seq 1 12); do
+  for _ in $(seq 1 $((seconds*2))); do
     kill -0 "$pid" 2>/dev/null || return 1
     after="$(read_frame)"
     if [[ "$after" =~ ^[0-9]+$ ]] && ((after>=before+delta)); then
@@ -504,7 +505,9 @@ if [[ "$variant" == live-signin ]]; then
       done; } > "$out/$name.txt" || return 1
     printf 'live_signin_ocr frame=%s labels=%s\n' "$name" "$(paste -sd '|' "$out/$name.txt")"
   }
-  settle() { local now; now="$(read_frame)"; wait_frames "$now" "$1" >/dev/null || live_failed "$2"; }
+  # The software-rendered CI host presents as few as two frames a second while the sign-in UI and
+  # Live logon load, so the live steps allow a minute for their frames.
+  settle() { local now; now="$(read_frame)"; wait_frames "$now" "$1" 60 >/dev/null || live_failed "$2"; }
   # The signed-out Guide offers Sign In on X; the sign-in UI lists the one profile, chosen with A.
   pulse_key F9 0400 || live_failed guide_input_failed
   settle 20 guide_frames_stalled
