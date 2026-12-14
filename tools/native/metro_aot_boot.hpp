@@ -11,6 +11,9 @@
 #include <atomic>
 #include <iostream>
 #include <iomanip>
+#include <cstdio>
+#include <sstream>
+#include <string>
 #include <rex/kernel/guest_memory.h>
 #include <rex/ppc/context.h>
 #include <rex/kernel/module.h>
@@ -28,6 +31,27 @@
 #include <vector>
 
 namespace metro_boot {
+// Status lines are written whole. The Live join thread reports while the boot thread does, and
+// operator<< pieces from two threads interleaved into "METRO_BOOT pass dashboard_entryMETRO_LIVE
+// guide_ready=" (run 49401854581), a line the capture never matched. Each MetroLine buffers one
+// statement and writes it with a single stdio call, which holds the stream's lock.
+struct MetroLine {
+    std::ostringstream text;
+    template <typename T> MetroLine& operator<<(const T& value) { text << value; return *this; }
+    MetroLine& operator<<(std::ostream& (*manipulator)(std::ostream&)) {
+        text << manipulator;
+        return *this;
+    }
+    MetroLine& operator<<(std::ios_base& (*manipulator)(std::ios_base&)) {
+        text << manipulator;
+        return *this;
+    }
+    ~MetroLine() {
+        const std::string line = text.str();
+        std::fwrite(line.data(), 1, line.size(), stdout);
+        std::fflush(stdout);
+    }
+};
 inline constexpr char kXamPath[] = "game:\\xam.xex";
 
 // LoadFromFile stores the canonical filesystem path rather than the input
@@ -143,7 +167,7 @@ inline bool verify_live_binding(rex::kernel::TitleRuntime& title,
     auto& memory = title.GetGuestMemory();
     const auto current = memory.Load<rex::be_u32>(binding.value_slot);
     const auto expected = data ? binding.target : binding.thunk;
-    std::cout << "METRO_BINDING ordinal=0x" << std::hex << binding.ordinal
+    MetroLine{} << "METRO_BINDING ordinal=0x" << std::hex << binding.ordinal
               << " slot=0x" << binding.value_slot
               << " expected=0x" << expected
               << " actual=0x" << (current ? static_cast<rex::u32>(*current) : 0u)
@@ -151,7 +175,7 @@ inline bool verify_live_binding(rex::kernel::TitleRuntime& title,
               << std::dec << " readable=" << static_cast<bool>(current)
               << " records=" << matches << " data=" << data << std::endl;
     if (!current) {
-        std::cout << "METRO_BINDING read_error " << current.error().GetDescription()
+        MetroLine{} << "METRO_BINDING read_error " << current.error().GetDescription()
                   << std::endl;
         return false;
     }
@@ -176,7 +200,7 @@ inline bool verify_live_binding(rex::kernel::TitleRuntime& title,
     const bool data_marker = data &&
         old == (0xD000BEEFu | (static_cast<rex::u32>(binding.ordinal) & 0xFFFu) << 16);
     if (!unbound && !raw_record && !data_marker) return false;
-    std::cout << "METRO_BINDING pending_relocation ordinal=0x" << std::hex
+    MetroLine{} << "METRO_BINDING pending_relocation ordinal=0x" << std::hex
               << binding.ordinal << " old=0x" << old
               << " target=0x" << expected << std::dec << std::endl;
     const bool writable = bool(memory.GetWritableSpan(binding.value_slot, sizeof(rex::u32)));
@@ -189,7 +213,7 @@ inline bool verify_live_binding(rex::kernel::TitleRuntime& title,
     if (!stored || !restored) return false;
     const auto reread = memory.Load<rex::be_u32>(binding.value_slot);
     if (!reread || static_cast<rex::u32>(*reread) != expected) return false;
-    std::cout << "METRO_BINDING relocated ordinal=0x" << std::hex << binding.ordinal
+    MetroLine{} << "METRO_BINDING relocated ordinal=0x" << std::hex << binding.ordinal
               << std::dec << std::endl;
     return true;
 }
@@ -207,7 +231,7 @@ inline bool verify_retail_routes(rex::kernel::TitleRuntime& title,
         if (!thunk || !target) {
             missing_thunk += !thunk;
             missing_target += !target;
-            std::cout << "METRO_RETAIL_MISSING ordinal=0x" << std::hex << binding.ordinal
+            MetroLine{} << "METRO_RETAIL_MISSING ordinal=0x" << std::hex << binding.ordinal
                       << " thunk=0x" << binding.thunk << " target=0x" << binding.target
                       << std::dec << " thunk_mapped=" << thunk << " target_mapped=" << target << std::endl;
             continue;
@@ -215,7 +239,7 @@ inline bool verify_retail_routes(rex::kernel::TitleRuntime& title,
         if (verify_live_binding(title, dash, xam, binding, false)) ++passed;
         else ++failed_binding;
     }
-    std::cout << "METRO_RETAIL_ROUTES passed=" << passed << " expected="
+    MetroLine{} << "METRO_RETAIL_ROUTES passed=" << passed << " expected="
               << kRetailFunctionBindings.size() << " missing_thunk=" << missing_thunk
               << " missing_target=" << missing_target << " failed_binding=" << failed_binding << std::endl;
     return passed == kRetailFunctionBindings.size();
@@ -262,14 +286,14 @@ inline bool verify_kernel_variables(rex::kernel::TitleRuntime& title,
         // The original base-version value is not known. Keep its missing
         // state explicit, rather than treating it as a successful binding.
         const bool unresolved=matches==1 && !target && binding.ordinal==0x157 && unresolved_value;
-        std::cout<<"METRO_KERNEL_VAR module="<<module<<" ordinal=0x"<<std::hex<<binding.ordinal
+        MetroLine{}<<"METRO_KERNEL_VAR module="<<module<<" ordinal=0x"<<std::hex<<binding.ordinal
                  <<" slot=0x"<<binding.slot<<" target=0x"<<target
                  <<" actual=0x"<<(actual?static_cast<rex::u32>(*actual):0u)<<std::dec
                  <<" records="<<matches<<" state="<<(valid?"mapped":unresolved?"unknown_base_version":"invalid")
                  <<std::endl;
         if(valid)++passed;else if(unresolved)++unknown;else ++failures;
     }
-    std::cout<<"METRO_KERNEL_VARS module="<<module<<" mapped="<<passed
+    MetroLine{}<<"METRO_KERNEL_VARS module="<<module<<" mapped="<<passed
              <<" unresolved="<<unknown<<" invalid="<<failures<<" expected="<<N<<std::endl;
     return failures==0 && passed+unknown==N;
 }
@@ -293,7 +317,7 @@ inline bool guide_hardware_experiment(rex::kernel::TitleRuntime& title) {
     if (!memory.Store(target,rex::be_u32(0x220u))) return false;
     const auto after=memory.Load<rex::be_u32>(target);
     if (!after || static_cast<rex::u32>(*after)!=0x220u) return false;
-    std::cout<<"METRO_GUIDE_HW original=0x20 hosted=0x220 diagnostic=1"<<std::endl;
+    MetroLine{}<<"METRO_GUIDE_HW original=0x20 hosted=0x220 diagnostic=1"<<std::endl;
     return true;
 }
 
@@ -306,7 +330,7 @@ inline bool prepare_hosted_heap_flag(rex::kernel::TitleRuntime& title) {
     ctx.r3.u64=0xFFFFFFFFu;
     (*leaf)(ctx,title.GetMembase().GetBase());
     if (ctx.r3.u32!=0) return false;
-    std::cout<<"METRO_HOSTED_HEAP_FLAG native_original_leaf=8168AF28 result=0"<<std::endl;
+    MetroLine{}<<"METRO_HOSTED_HEAP_FLAG native_original_leaf=8168AF28 result=0"<<std::endl;
     return true;
 }
 
@@ -335,7 +359,7 @@ inline void finish_intro_control(unsigned state) {
 inline void intro_control(PPCContext& ctx,rex::u8* base) {
     auto* thread=rex::kernel::KernelThread::GetCallingThread();
     if (!thread || !entry.intro_control || ctx.r3.u32!=0) {
-        std::cout<<"METRO_INTRO fail control_binding"<<std::endl;
+        MetroLine{}<<"METRO_INTRO fail control_binding"<<std::endl;
         finish_intro_control(3);
         if (thread)thread->Exit(1);
         return;
@@ -345,12 +369,12 @@ inline void intro_control(PPCContext& ctx,rex::u8* base) {
     entry.intro_control(ctx,base);
     const auto after=mem.Load<rex::u8>(metro_intro::kControlFlagB);
     if (!before || !after || *after!=1) {
-        std::cout<<"METRO_INTRO fail original_control_flag"<<std::endl;
+        MetroLine{}<<"METRO_INTRO fail original_control_flag"<<std::endl;
         finish_intro_control(3);
         thread->Exit(1);
         return;
     }
-    std::cout<<"METRO_INTRO pass control_return argument=0 flag_b="
+    MetroLine{}<<"METRO_INTRO pass control_return argument=0 flag_b="
              <<unsigned(*after)<<std::endl;
     finish_intro_control(2);
     ctx.r3.u64=0;
@@ -379,7 +403,7 @@ inline std::string hex(const rex::u8* p,size_t n){
 
 inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
     namespace fs=std::filesystem;
-    auto fail=[](const char* why){std::cout<<"METRO_LIVE fail "<<why<<std::endl;return false;};
+    auto fail=[](const char* why){MetroLine{}<<"METRO_LIVE fail "<<why<<std::endl;return false;};
     std::ifstream in(path,std::ios::binary);
     std::vector<rex::u8> record((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
     if(record.size()!=kInfoSize)return fail("account_record_size");
@@ -406,19 +430,19 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
         // A new account record carries only the gamertag; XAM sets its flags.
         std::copy(record.begin()+0x08,record.begin()+0x28,host+0x08);
         const auto created=call(kProfileCreate,{1,device,0,info,settings,0,0,handle});
-        std::cout<<"METRO_LIVE profile_create result=0x"<<std::hex<<created<<std::dec<<std::endl;
+        MetroLine{}<<"METRO_LIVE profile_create result=0x"<<std::hex<<created<<std::dec<<std::endl;
         if(created!=0)return fail("profile_create");
         rex::u32 status=kPending;
         for(int i=0;i<600 && status==kPending;++i){
             status=call(kGetCreationStatus,{be32(host+0x1A0),xuid_out});
             if(status==kPending)std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
-        std::cout<<"METRO_LIVE profile_creation_status=0x"<<std::hex<<status<<std::dec<<std::endl;
+        MetroLine{}<<"METRO_LIVE profile_creation_status=0x"<<std::hex<<status<<std::dec<<std::endl;
         if(status!=0)return fail("profile_creation");
         xuid=be64(host+0x1A8);
         std::ofstream(marker)<<std::hex<<xuid<<std::endl;
     }
-    std::cout<<"METRO_LIVE profile_xuid="<<std::hex<<xuid<<std::dec<<std::endl;
+    MetroLine{}<<"METRO_LIVE profile_xuid="<<std::hex<<xuid<<std::dec<<std::endl;
     // The profile's device comes from the original profile enumeration.
     if(call(kCreateEnumerator,{0,enum_handle})!=0)return fail("profile_enumerator");
     rex::u32 device_id=0;
@@ -426,14 +450,14 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
         std::fill(host+0x1C0,host+0x1C0+0x28,rex::u8{0});
         const auto r=call(kEnumerate,{be32(host+0x1B0),0,item,0});
         if(r!=0)break;
-        std::cout<<"METRO_LIVE profile_item="<<hex(host+0x1C0,0x28)<<std::endl;
+        MetroLine{}<<"METRO_LIVE profile_item="<<hex(host+0x1C0,0x28)<<std::endl;
         if(be64(host+0x1C0)==xuid)device_id=be32(host+0x1C8);
     }
     rex::kernel::CloseOwned(runtime.GetObjectTable(),be32(host+0x1B0));
-    std::cout<<"METRO_LIVE profile_device=0x"<<std::hex<<device_id<<std::dec<<std::endl;
+    MetroLine{}<<"METRO_LIVE profile_device=0x"<<std::hex<<device_id<<std::dec<<std::endl;
     if(!device_id)return fail("profile_not_enumerated");
     const auto read=call(kLoadAccountInfo,{device_id,xuid,loaded});
-    std::cout<<"METRO_LIVE load_account_info=0x"<<std::hex<<read<<" flags=0x"<<be32(host+0xC00)
+    MetroLine{}<<"METRO_LIVE load_account_info=0x"<<std::hex<<read<<" flags=0x"<<be32(host+0xC00)
              <<std::dec<<std::endl;
     if(read!=0)return fail("load_account_info");
     // Keep the console's own flag bits and add the Live account.
@@ -442,9 +466,9 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
     host[0xC00]=rex::u8(flags>>24);host[0xC01]=rex::u8(flags>>16);
     host[0xC02]=rex::u8(flags>>8);host[0xC03]=rex::u8(flags);
     const auto saved=call(kSaveAccountInfo,{device_id,xuid,loaded});
-    std::cout<<"METRO_LIVE save_account_info=0x"<<std::hex<<saved<<std::dec<<std::endl;
+    MetroLine{}<<"METRO_LIVE save_account_info=0x"<<std::hex<<saved<<std::dec<<std::endl;
     if(saved!=0)return fail("save_account_info");
-    std::cout<<"METRO_LIVE pass account_saved online_xuid="<<hex(record.data()+0x28,8)<<std::endl;
+    MetroLine{}<<"METRO_LIVE pass account_saved online_xuid="<<hex(record.data()+0x28,8)<<std::endl;
     // Joining Xbox Live ends with the member signing in with their Windows Live ID once
     // (accountcore's SetWindowsLiveCreds and LogOnUser): the profile is signed in, XAM is given the
     // member's credentials for that user (XamSetUserPresetWindowsLiveCreds, export 0x70B) and the
@@ -468,7 +492,7 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
                 auto& guest=runtime.GetGuestMemory();
                 auto area=guest.Allocate(0x1000,16,rex::kernel::GuestProtect::kReadWrite,
                                          rex::kernel::GuestHeap::kSystem);
-                if(!self||!area){std::cout<<"METRO_LIVE fail join_thread"<<std::endl;return 1;}
+                if(!self||!area){MetroLine{}<<"METRO_LIVE fail join_thread"<<std::endl;return 1;}
                 const rex::u32 a=*area;
                 rex::u8* h=reinterpret_cast<rex::u8*>(guest.GetWritableSpan(a,0x1000)->data());
                 std::fill(h,h+0x1000,rex::u8{0});
@@ -483,7 +507,7 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
                     ready=word && static_cast<rex::u32>(*word)!=0;
                     if(!ready)rex::kernel::KernelThread::SleepFor(std::chrono::milliseconds(500));
                 }
-                std::cout<<"METRO_LIVE guide_ready="<<ready<<std::endl;
+                MetroLine{}<<"METRO_LIVE guide_ready="<<ready<<std::endl;
                 if(!ready)return 1;
                 // The boot's own logon attempt has to have ended first.
                 rex::kernel::KernelThread::SleepFor(std::chrono::seconds(20));
@@ -494,12 +518,12 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
                 };
                 put(0x100,member);put(0x400,password);
                 const auto local=run(kUserLogon,{a,0x120420,0});
-                std::cout<<"METRO_LIVE join local_signin=0x"<<std::hex<<local<<std::dec<<std::endl;
+                MetroLine{}<<"METRO_LIVE join local_signin=0x"<<std::hex<<local<<std::dec<<std::endl;
                 const auto preset=run(kSetUserPresetWindowsLiveCreds,{0,online,a+0x100,a+0x400});
-                std::cout<<"METRO_LIVE join preset_windows_live_id="<<member<<" result=0x"
+                MetroLine{}<<"METRO_LIVE join preset_windows_live_id="<<member<<" result=0x"
                          <<std::hex<<preset<<std::dec<<std::endl;
                 const auto live=run(kUserLogon,{a,0x120424,0});
-                std::cout<<"METRO_LIVE join live_signin=0x"<<std::hex<<live<<std::dec<<std::endl;
+                MetroLine{}<<"METRO_LIVE join live_signin=0x"<<std::hex<<live<<std::dec<<std::endl;
                 (void)guest.Free(a);
                 return 0;
             },0,true);
@@ -515,18 +539,18 @@ inline void startup(PPCContext& ctx, rex::u8* base) {
     if (!thread || !thread->IsMainThread() || !entry.dashboard ||
         !entry.dispatcher || !entry.xam_handle)
         throw std::runtime_error("missing Metro guest startup binding");
-    std::cout << "METRO_BOOT pass guest_thread" << std::endl;
+    MetroLine{} << "METRO_BOOT pass guest_thread" << std::endl;
     if (entry.intro_handle) {
         // Execute saves and restores the caller's full guest register context.
         // Original animation and dashboard use the SAME runtime and graphics
         // device. Keep the entryless module mapped until normal runtime unload.
         rex::u64 args[]={entry.intro_handle,0};
         intro_entered.store(true,std::memory_order_release);
-        std::cout<<"METRO_INTRO original_entry flags=0"<<std::endl;
+        MetroLine{}<<"METRO_INTRO original_entry flags=0"<<std::endl;
         const auto result=entry.dispatcher->Execute(thread->GetThreadState(),
             metro_intro::kStart,args,2);
         intro_returned.store(true,std::memory_order_release);
-        std::cout<<"METRO_INTRO original_return result=0x"<<std::hex<<result<<std::dec<<std::endl;
+        MetroLine{}<<"METRO_INTRO original_return result=0x"<<std::hex<<result<<std::dec<<std::endl;
         // Join the actual control publication, not a timed sleep loop.
         // A naturally completed original run need not have a control task.
         unsigned idle=0;
@@ -541,50 +565,50 @@ inline void startup(PPCContext& ctx, rex::u8* base) {
             if (wait!=rex::platform::WaitResult::kSuccess || state!=2) state=3;
         }
         if (result!=0 || state==3) {
-            std::cout<<"METRO_INTRO fail original_completion"<<std::endl;
+            MetroLine{}<<"METRO_INTRO fail original_completion"<<std::endl;
             thread->Exit(1);
         }
-        std::cout<<"METRO_INTRO pass original_completion"<<std::endl;
+        MetroLine{}<<"METRO_INTRO pass original_completion"<<std::endl;
     }
     // XAM is a system DLL. Its original initializer explicitly chooses
     // a different heap for system and title threads. Run attach with the
     // actual system KPROCESS/TLS, not a forced return from a kernel export.
-    std::cout << "METRO_BOOT xam_attach_begin" << std::endl;
+    MetroLine{} << "METRO_BOOT xam_attach_begin" << std::endl;
     auto attached_xam=thread->GetRuntime().AttachHostedSystemModule(kXamEntry,entry.xam_handle);
     if (!attached_xam) {
-        std::cout << "METRO_BOOT fail system_attach " << attached_xam.error().GetDescription() << std::endl;
+        MetroLine{} << "METRO_BOOT fail system_attach " << attached_xam.error().GetDescription() << std::endl;
         thread->Exit(1);
     }
     const auto result=attached_xam->entry_result;
     auto& memory=thread->GetRuntime().GetGuestMemory();
     auto object=memory.Load<rex::be_u32>(0x81A9F850);
-    std::cout << "METRO_BOOT system_object=0x" << std::hex
+    MetroLine{} << "METRO_BOOT system_object=0x" << std::hex
               << (object ? static_cast<rex::u32>(*object) : 0u)
               << " readable=" << static_cast<bool>(object) << std::dec << std::endl;
-    std::cout << "METRO_BOOT xam_attach_result=0x" << std::hex << result << std::dec << std::endl;
+    MetroLine{} << "METRO_BOOT xam_attach_result=0x" << std::hex << result << std::dec << std::endl;
     if (static_cast<std::uint32_t>(result) == 0 || result == 0xDEADBABE) {
-        std::cout << "METRO_BOOT fail xam_attach" << std::endl;
+        MetroLine{} << "METRO_BOOT fail xam_attach" << std::endl;
         thread->Exit(1);
     }
     const auto bound_pads=attached_xam->bound_pads;
-    std::cout << "METRO_BOOT hosted_pads=" << bound_pads << std::endl;
+    MetroLine{} << "METRO_BOOT hosted_pads=" << bound_pads << std::endl;
     const char* launch = std::getenv("X360_METRO_GUIDE_LAUNCH");
     if (launch && std::string_view(launch) == "1") {
-        std::cout << "METRO_GUIDE_LAUNCH begin" << std::endl;
+        MetroLine{} << "METRO_GUIDE_LAUNCH begin" << std::endl;
         auto handshake = thread->GetRuntime().RunHostedXamLaunchHandshake();
         if (!handshake) {
-            std::cout << "METRO_GUIDE_LAUNCH fail " << handshake.error().GetDescription() << std::endl;
+            MetroLine{} << "METRO_GUIDE_LAUNCH fail " << handshake.error().GetDescription() << std::endl;
             thread->Exit(1);
         }
         const auto ready = memory.Load<rex::be_u32>(0x81AAC264);
-        std::cout << "METRO_GUIDE_LAUNCH complete ready="
+        MetroLine{} << "METRO_GUIDE_LAUNCH complete ready="
                   << (ready && static_cast<rex::u32>(*ready) != 0) << std::endl;
     }
     if (const char* account=std::getenv("X360_METRO_LIVE_ACCOUNT"); account && *account) {
         if (!live_account::provision(thread,account)) thread->Exit(1);
     }
     attached.store(true, std::memory_order_release);
-    std::cout << "METRO_BOOT pass xam_attach\nMETRO_BOOT pass dashboard_entry" << std::endl;
+    MetroLine{} << "METRO_BOOT pass xam_attach\nMETRO_BOOT pass dashboard_entry" << std::endl;
     entry.dashboard(ctx, base);
 }
 
@@ -594,7 +618,7 @@ public:
 protected:
     rex::Result<void> OnTitleLaunch(rex::kernel::TitleRuntime& title) override {
         auto fail = [](const char* stage) -> rex::Result<void> {
-            std::cout << "METRO_BOOT fail " << stage << std::endl;
+            MetroLine{} << "METRO_BOOT fail " << stage << std::endl;
             return rex::Err(rex::ErrorCategory::kRuntime, stage);
         };
         entry = {};
@@ -611,17 +635,17 @@ protected:
         if (paths.game_root.Get().empty() || paths.entry.Get() != "dash.xex" ||
             paths.game_writable.Get()) return fail("input_settings");
         if (!mount_flash(title)) return fail("flash_mount");
-        std::cout << "METRO_BOOT pass flash_mount" << std::endl;
+        MetroLine{} << "METRO_BOOT pass flash_mount" << std::endl;
         if (!mount_hdd_cache(title)) return fail("hdd_cache_mount");
-        std::cout << "METRO_BOOT pass hdd_cache_mount" << std::endl;
+        MetroLine{} << "METRO_BOOT pass hdd_cache_mount" << std::endl;
         if (!mount_dashboard_user(title)) return fail("dashboard_user_mount");
-        std::cout << "METRO_BOOT pass dashboard_user_mount" << std::endl;
+        MetroLine{} << "METRO_BOOT pass dashboard_user_mount" << std::endl;
         if(!mount_offline_device_auth(title))return fail("offline_device_endpoint");
-        std::cout<<"METRO_BOOT pass offline_device_endpoint auth_available=0"<<std::endl;
+        MetroLine{}<<"METRO_BOOT pass offline_device_endpoint auth_available=0"<<std::endl;
         const char* profiles=std::getenv("X360_METRO_LOCAL_PROFILES");
         if(!profiles || std::string_view(profiles)!="0") {
             if(!mount_local_profiles(title))return fail("local_profile_content_mount");
-            std::cout<<"METRO_PROFILE content_mount=ready signin_verified=0"<<std::endl;
+            MetroLine{}<<"METRO_PROFILE content_mount=ready signin_verified=0"<<std::endl;
         }
         auto& registry = title.GetModuleRegistry();
         const auto executable = registry.GetExecutable();
@@ -655,7 +679,7 @@ protected:
             title.FindGuestModule("xam.xex") != *loaded ||
             title.FindGuestModule("flash:\\xam.xex") != *loaded ||
             registry.FindKernelModule("xam") != kernel) return fail("dynamic_xam_identity");
-        std::cout << "METRO_BOOT pass dynamic_xam_identity" << std::endl;
+        MetroLine{} << "METRO_BOOT pass dynamic_xam_identity" << std::endl;
         const auto original = title.FindFunction(kDashEntry);
         auto* dispatcher = dx->GetFunctionDispatcher();
         if (!original || !dispatcher || *original == &startup) return fail("entry_binding");
@@ -672,10 +696,10 @@ protected:
             // Hosted diagnostic reserves the minimum tested intro stack.
             // Never alter the on-disk dashboard XEX or its actual entry.
             if (dash->user.stack_size<256u*1024u)dash->user.stack_size=256u*1024u;
-            std::cout<<"METRO_INTRO pass prepared diagnostic_flags=0"<<std::endl;
+            MetroLine{}<<"METRO_INTRO pass prepared diagnostic_flags=0"<<std::endl;
         }
         if (!dispatcher->SetFunction(kDashEntry, &startup)) return fail("entry_install");
-        std::cout << "METRO_BOOT pass mapped" << std::endl;
+        MetroLine{} << "METRO_BOOT pass mapped" << std::endl;
         return rex::Ok();
     }
     void OnRun() override {
@@ -689,7 +713,7 @@ protected:
                 const auto intro_frames=frames>=intro_baseline?frames-intro_baseline:0;
                 if (intro_frames>intro_reported) {
                     intro_reported=intro_frames;
-                    std::cout<<"METRO_INTRO frames "<<intro_frames<<std::endl;
+                    MetroLine{}<<"METRO_INTRO frames "<<intro_frames<<std::endl;
                 }
                 // Observe only an existing original notification event.
                 // Do not create, reset or consume a synchronization event.
@@ -704,11 +728,11 @@ protected:
                     unsigned expected=0;
                     if (signaled && !intro_returned.load(std::memory_order_acquire) &&
                         intro_control_state.compare_exchange_strong(expected,1,std::memory_order_acq_rel)) {
-                        std::cout<<"METRO_INTRO original_initial_update_event signaled"<<std::endl;
+                        MetroLine{}<<"METRO_INTRO original_initial_update_event signaled"<<std::endl;
                         auto control=runtime.GetThreadRegistry().CreateTaskThread(metro_intro::kControl,0);
                         if (!control) {
                             finish_intro_control(3);
-                            std::cout<<"METRO_INTRO fail control_thread_launch"<<std::endl;
+                            MetroLine{}<<"METRO_INTRO fail control_thread_launch"<<std::endl;
                             rex::app::RequestShutdown(1);
                         } else rex::kernel::CloseOwned(runtime.GetObjectTable(),*control);
                     }
@@ -716,21 +740,21 @@ protected:
             }
             if (attached.load(std::memory_order_acquire) && !dash_seen) {
                 dash_seen=true;dash_baseline=frames;
-                std::cout<<"METRO_BOOT dashboard_frame_baseline "<<dash_baseline<<std::endl;
+                MetroLine{}<<"METRO_BOOT dashboard_frame_baseline "<<dash_baseline<<std::endl;
             }
             if (dash_seen && frames<dash_baseline) {
                 // A driver reset creates a new counter generation. Do not
                 // subtract across generations or recycle the intro count.
                 dash_baseline=frames;dash_reported=0;
-                std::cout<<"METRO_BOOT dashboard_frame_reset "<<frames<<std::endl;
+                MetroLine{}<<"METRO_BOOT dashboard_frame_reset "<<frames<<std::endl;
             }
             if (dash_seen) {
                 const auto dash_frames=frames-dash_baseline;
                 if (dash_frames>0 && (dash_reported==0 || dash_frames>=dash_reported+5)) {
                     dash_reported=dash_frames;
                     if(entry.intro_handle)
-                        std::cout<<"METRO_INTRO post_handoff_frames "<<dash_frames<<std::endl;
-                    std::cout<<"METRO_BOOT frames "<<dash_frames<<std::endl;
+                        MetroLine{}<<"METRO_INTRO post_handoff_frames "<<dash_frames<<std::endl;
+                    MetroLine{}<<"METRO_BOOT frames "<<dash_frames<<std::endl;
                 }
             }
         }
@@ -744,8 +768,8 @@ protected:
             case Reason::kTitleDataError: category="title_data_error"; break;
             case Reason::kBugCheck: category="bugcheck"; break;
         }
-        std::cout << "METRO_BOOT exit_reason=" << category << std::endl;
-        std::cout << "METRO_BOOT guest_exit" << std::endl;
+        MetroLine{} << "METRO_BOOT exit_reason=" << category << std::endl;
+        MetroLine{} << "METRO_BOOT guest_exit" << std::endl;
         rex::app::RequestShutdown(1);
     }
 };
