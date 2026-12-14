@@ -264,6 +264,12 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   layout (epix_2012) is a 2012 hub from Elijiahwrapper/metro.early.io with the 136 of its 164
   assets epix.xbox.com/shaXam still serves; its video and apps channels use templates (template11,
   19) 17559 no longer carries. The live-signin capture shows `2012`.
+- Run 49326286621: the `2012` hub shows (bing, home with its 2012 tiles and images). It is a
+  Microsoft test manifest, not the retail one: its channel names carry test markers ("[B]
+  social", "[C] tv", "[B][C] tv", "[H] playgrounds") and its home shows "Culture: [en-US]".
+- In the classic and 2012 hubs the console downloads luaext.xex, Dash.Search.lex and
+  Dash.Social.lex, then sets them delete-on-close; the social channel does not appear. These are
+  code modules, and this runtime runs only modules recompiled ahead of time.
 - Run 49307987022: the classic hub shows (home, games, movies & tv, apps, settings; the Gold
   promotion image, Search, Need Help?, Microsoft Movies & TV, My Apps, My Games). Its bing
   channel needs Dash.Search.lex, now pinned too.
