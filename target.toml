@@ -67,6 +67,16 @@ bytes = 1024000
 sha256 = "289730c13ee8e49e383caa45c0ecdbae2360c0be6a4531c4c45737a20ffdb426"
 
 [[source]]
+# A 2012 launch-era Epix hub (bing, home, social, TV providers, video, games, music, apps,
+# settings; epix.xbox.com and epix-preview.xbox.com assets): Elijiahwrapper/metro.early.io.
+# Served as the "2012" layout. Its layout templates (template1, 11, 15, 19, 24 and TV_Template6)
+# predate 17559, which carries only Template1-6 of them.
+id = "epix_dashhome_2012"
+key = "x360/Xbox360-Metro-V2-17559/live/epix/2012/dashhome.xml"
+bytes = 201755
+sha256 = "99c04386bb50a38b16844b85e1b59cac7d5195cdd94fdbd40b3c4bcfffbeafe4"
+
+[[source]]
 # System online extensions the 17559 home asks download.xbox.com for, by the SHA-1 the system
 # online manifest names; as download.xbox.com still served them in December 2026.
 id = "system_online_luaext"

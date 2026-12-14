@@ -88,7 +88,7 @@ jobs:
             python tools/fetch_originals.py --only system_update
             python tools/stage_system_ext_partition.py --output build/system-ext-partition --receipt build/receipts/system-ext-partition.json
             python tools/fetch_originals.py --only system_online_manifest
-            for id in epix_dashhome_en_us epix_classic system_online_luaext system_online_dash_social; do
+            for id in epix_dashhome_en_us epix_dashhome_2012 epix_classic system_online_luaext system_online_dash_social; do
               python tools/fetch_originals.py --only "$id"
             done
             python tools/stage_live_content.py

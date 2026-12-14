@@ -6,6 +6,7 @@ From verified originals (target.toml):
   epix/classic/...            epix_classic: the classic hub (bing, home, social, games,
                               movies & tv, apps, settings), its other Epix XML and its images
                               (konroi/XboxArchive, dashboard/)
+  epix/2012/dashhome.xml      epix_dashhome_2012: a 2012 launch-era hub (Elijiahwrapper/metro.early.io)
   system-online/<SHA-1>/<name>  the system online extensions the console downloads by hash
 """
 from __future__ import annotations
@@ -20,7 +21,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prepare_recompilation import ROOT, config, original  # noqa: E402
 
-LAYOUT_FILES = {"epix_dashhome_en_us": ("current", "dashhome.xml")}
+LAYOUT_FILES = {"epix_dashhome_en_us": ("current", "dashhome.xml"),
+                "epix_dashhome_2012": ("2012", "dashhome.xml")}
 LAYOUT_ARCHIVES = {"epix_classic": "classic"}
 SYSTEM_ONLINE = ("system_online_luaext", "system_online_dash_social")
 

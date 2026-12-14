@@ -260,9 +260,9 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   bing/home/social/games/movies & tv/apps/settings hub with its images, from
   konroi/XboxArchive). `--epix-layout` picks the default; `python3 services/live/epix.py
   --content build/live-content <layout>` writes state/epix-layout, which the service reads on
-  each request, so a running console switches at its next poll (about a minute). The 2012
-  launch-era manifests found online use layout templates (template11, 15, 19, 24) the 17559
-  dashboard no longer carries.
+  each request, so a running console switches at its next poll (about a minute). A `2012`
+  layout (epix_dashhome_2012, a launch-era hub from Elijiahwrapper/metro.early.io) is staged too;
+  it uses layout templates (template11, 15, 19, 24) the 17559 dashboard no longer carries.
 - System online extensions: download.xbox.com still serves luaext.xex and Dash.Social.lex by
   the SHA-1 the system online manifest names; they are pinned originals, staged under
   system-online/<SHA-1>/<name>, and served unchanged (the service checks the SHA-1, the console
