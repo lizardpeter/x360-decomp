@@ -103,9 +103,13 @@ if [ "${X360_METRO_PROFILE_PROBE:-0}" = 1 ]; then
   export X360_METRO_GUIDE_UI="${X360_METRO_GUIDE_UI:-1}"
   profile_args=(--hid.guide_button=true --hid.keybind_guide=F9)
 fi
-# A genuine Epix home (target.toml epix_dashhome_en_us), when the run has one.
-if [ -n "${X360_METRO_EPIX_HOME:-}" ]; then
-  live_args+=(--epix-home "$X360_METRO_EPIX_HOME")
+# Genuine Live content (tools/stage_live_content.py) and the Epix layout to show, when the run
+# has them.
+if [ -n "${X360_METRO_LIVE_CONTENT:-}" ]; then
+  live_args+=(--live-content "$X360_METRO_LIVE_CONTENT")
+fi
+if [ -n "${X360_METRO_EPIX_LAYOUT:-}" ]; then
+  live_args+=(--epix-layout "$X360_METRO_EPIX_LAYOUT")
 fi
 # The project's own Live service, reached through the hosted router at port + offset.
 live_offset=20000

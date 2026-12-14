@@ -6,6 +6,7 @@ import hashlib
 import struct
 from xml.etree import ElementTree
 import sys
+import shutil
 import tempfile
 import json
 import unittest
@@ -748,23 +749,64 @@ class EpixHomeTest(unittest.TestCase):
         self.assertIn(b"404 Not Found", answer.split(b"\r\n", 1)[0])
 
 
-class GenuineEpixHomeTest(unittest.TestCase):
+class EpixLayoutTest(unittest.TestCase):
     XML = b'\xef\xbb\xbf<?xml version="1.0" encoding="utf-8"?>\r\n<manifest><id>dashhome</id></manifest>'
 
-    def test_a_blank_signature_header_is_dropped(self):
-        self.assertEqual(epix.genuine_home(bytes(0x130) + self.XML), self.XML)
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.saved = epix.CONTENT, epix.STATE, epix.DEFAULT_LAYOUT
+        self.addCleanup(self.restore)
+        current = self.dir / "content" / "epix" / "current"
+        (current / "assets").mkdir(parents=True)
+        (current / "dashhome.xml").write_bytes(bytes(0x130) + self.XML)
+        classic = self.dir / "content" / "epix" / "classic"
+        (classic / "assets").mkdir(parents=True)
+        (classic / "dashhome.xml").write_bytes(b"<manifest><id>classic</id></manifest>")
+        (classic / "exl-HELP-on-360.xml").write_bytes(b"<manifest><id>help</id></manifest>")
+        (classic / "assets" / "44ff20d8-3e50-4620-868f-a27522bc2c9f.jpg").write_bytes(b"\xff\xd8jpeg")
+        epix.CONTENT, epix.STATE, epix.DEFAULT_LAYOUT = self.dir / "content", self.dir / "state", "current"
 
-    def test_a_signed_home_is_served_unchanged(self):
+    def restore(self):
+        epix.CONTENT, epix.STATE, epix.DEFAULT_LAYOUT = self.saved
+
+    def test_a_blank_signature_header_is_dropped(self):
+        self.assertEqual(epix.genuine_file(bytes(0x130) + self.XML), self.XML)
+        self.assertEqual(epix.lookup("/epix/en-US/dashhome.xml"), self.XML)
+
+    def test_a_signed_file_is_served_unchanged(self):
         signed = b"YTGR" + bytes(0x12C) + self.XML
-        self.assertEqual(epix.genuine_home(signed), signed)
+        self.assertEqual(epix.genuine_file(signed), signed)
 
     def test_other_files_are_refused(self):
         with self.assertRaises(ValueError):
-            epix.genuine_home(b"\x01" * 0x200)
+            epix.genuine_file(b"\x01" * 0x200)
 
-    def test_the_console_gets_the_genuine_home(self):
-        epix.GENUINE_HOME = self.XML
-        try:
-            self.assertEqual(epix.lookup("/epix/en-US/dashhome.xml"), self.XML)
-        finally:
-            epix.GENUINE_HOME = None
+    def test_switching_layouts(self):
+        self.assertEqual(epix.layouts(), ["service", "classic", "current"])
+        epix.use_layout("classic")
+        self.assertEqual(epix.lookup("/epix/en-US/dashhome.xml"), b"<manifest><id>classic</id></manifest>")
+        self.assertEqual(epix.lookup("/epix/en-US/exl-HELP-on-360.xml"), b"<manifest><id>help</id></manifest>")
+        self.assertIsNone(epix.lookup("/epix/en-US/missing.xml"))
+        self.assertIsNone(epix.lookup("/epix/en-US/../dashhome.xml"))
+        self.assertEqual(epix.asset("/assets/44/ff/44ff20d8-3e50-4620-868f-a27522bc2c9f.jpg?n=slot.jpg"),
+                         (b"\xff\xd8jpeg", "image/jpeg"))
+        self.assertEqual(epix.asset("/shaXam/0201/44/ff/44ff20d8-3e50-4620-868f-a27522bc2c9f.JPG?v=1"),
+                         (b"\xff\xd8jpeg", "image/jpeg"))
+        epix.use_layout("service")
+        self.assertIn(b"<id>nuihub</id>", epix.lookup("/epix/en-US/dashhome.xml"))
+        self.assertIsNone(epix.asset("/assets/44/ff/44ff20d8-3e50-4620-868f-a27522bc2c9f.jpg"))
+        with self.assertRaises(LookupError):
+            epix.use_layout("2012")
+
+    def test_system_online_files_are_checked(self):
+        data = b"an extension"
+        sha = hashlib.sha1(data).hexdigest().upper()
+        folder = self.dir / "content" / "system-online" / sha
+        folder.mkdir(parents=True)
+        (folder / "luaext.xex").write_bytes(data)
+        self.assertEqual(server.system_online_file(f"/content/fffe07d1/files/{sha}/luaext.xex"), data)
+        self.assertIsNone(server.system_online_file(f"/content/fffe07d1/files/{sha}/other.xex"))
+        (folder / "luaext.xex").write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            server.system_online_file(f"/content/fffe07d1/files/{sha}/luaext.xex")

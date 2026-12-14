@@ -19,6 +19,7 @@ import ssl
 import subprocess
 from pathlib import Path
 
+import epix
 import liveid
 
 LOG = logging.getLogger("live")
@@ -123,6 +124,8 @@ def web_request(request: bytes) -> bytes:
         LOG.info("web request body (%d bytes): %r", len(body), body[:4096])
     line = head.split(b"\r\n", 1)[0].split()
     method, path = (line[0], line[1].decode("latin-1")) if len(line) >= 2 else (b"", "")
+    if method == b"GET" and (image := epix.asset(path)) is not None:
+        return _response("200 OK", *image)
     path = path.split("?", 1)[0].lower()
     if method == b"GET" and path == liveid.FEDERATION_METADATA_PATH.lower():
         LOG.info("web: federation metadata, RST endpoint https://%s%s", liveid.LOGIN_HOST,

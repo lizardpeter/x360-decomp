@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import logging
 import os
+import re
 import struct
 import sys
 from pathlib import Path
@@ -362,6 +364,25 @@ UPDATE_ROOT = "http://download.xbox.com/content"
 UPDATE_FILES: dict[str, bytes] = {}
 
 
+# The system online extensions the system online manifest names (luaext.xex, Dash.Social.lex,
+# Guide.*.xex ...): the console downloads each from download.xbox.com/content/<title>/files/
+# <SHA-1>/<name> and checks it itself. Staged as <content>/system-online/<SHA-1>/<name>.
+SYSTEM_ONLINE_FILE = re.compile(r"/content/[0-9a-fA-F]{8}/files/([0-9A-Fa-f]{40})/([A-Za-z0-9_.]+)")
+
+
+def system_online_file(path: str) -> bytes | None:
+    match = SYSTEM_ONLINE_FILE.fullmatch(path)
+    if not match or epix.CONTENT is None:
+        return None
+    file = epix.CONTENT / "system-online" / match[1].upper() / match[2]
+    if not file.is_file():
+        return None
+    data = file.read_bytes()
+    if hashlib.sha1(data).hexdigest().upper() != match[1].upper():
+        raise ValueError(f"{file} does not have the SHA-1 its path names")
+    return data
+
+
 def update_request(request: bytes) -> bytes:
     """The answer to one HTTP request for an update file, logged in full."""
     head = request.split(b"\r\n\r\n", 1)[0].decode("latin-1")
@@ -375,6 +396,10 @@ def update_request(request: bytes) -> bytes:
         status, body = "200 OK", UPDATE_FILES[path]
     elif (page := epix.lookup(path)) is not None:
         status, body, content_type = "200 OK", page, "text/xml"
+    elif (image := epix.asset(path)) is not None:
+        (body, content_type), status = image, "200 OK"
+    elif (extension := system_online_file(path)) is not None:
+        status, body = "200 OK", extension
     else:
         LOG.warning("update request for a file the service does not have: %s", path)
         status, body = "404 Not Found", b""
@@ -433,8 +458,10 @@ async def main() -> int:
                         help="the console's system.manifest, for the Live Hive's SMRevision")
     parser.add_argument("--system-online-manifest",
                         help="the system online manifest the console caches, for SOMRevision")
-    parser.add_argument("--epix-home",
-                        help="a genuine Epix dashhome.xml to serve instead of the service's own")
+    parser.add_argument("--live-content", type=Path,
+                        help="staged genuine Live content: epix/<layout>/ and system-online/")
+    parser.add_argument("--epix-layout", default=epix.SERVICE_LAYOUT,
+                        help="the Epix layout to serve until state/epix-layout chooses one")
     args = parser.parse_args()
     handlers = [logging.StreamHandler()]
     if args.log:
@@ -451,11 +478,8 @@ async def main() -> int:
                      "system.online.manifest"] = open(args.system_online_manifest, "rb").read()
         LOG.info("Live Hive SOMRevision %s from %s, served under %s", LIVE_HIVE["SOMRevision"],
                  args.system_online_manifest, UPDATE_ROOT)
-    if args.epix_home:
-        epix.GENUINE_HOME = epix.genuine_home(open(args.epix_home, "rb").read())
-        LOG.info("Epix home: %s (%d bytes served)", args.epix_home, len(epix.GENUINE_HOME))
-    else:
-        LOG.info("Epix home: the service's own")
+    epix.CONTENT, epix.STATE, epix.DEFAULT_LAYOUT = args.live_content, STATE, args.epix_layout
+    LOG.info("Epix layouts: %s; serving %s", ", ".join(epix.layouts()), epix.current_layout())
     loop = asyncio.get_running_loop()
     services = {}
     for port, handler in ((88, handle_kerberos), (3074, handle_gateway)):

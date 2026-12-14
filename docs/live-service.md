@@ -254,6 +254,19 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   /content/fffe07d1/files/060704740E5A28EBA145EAAAF9EC6B427F9D430D/luaext.xex and
   /content/fffe07d1/files/908E27CB2FDD32E63A41A4A062048F8522D27C8D/Dash.Social.lex (the social
   channel). The service does not have them; both are answered 404.
+- Layouts: the service stages genuine Live content (tools/stage_live_content.py ->
+  build/live-content, `--live-content`) and serves one Epix layout at a time:
+  `service` (its own home), `current` (epix_dashhome_en_us) and `classic` (epix_classic, the
+  bing/home/social/games/movies & tv/apps/settings hub with its images, from
+  konroi/XboxArchive). `--epix-layout` picks the default; `python3 services/live/epix.py
+  --content build/live-content <layout>` writes state/epix-layout, which the service reads on
+  each request, so a running console switches at its next poll (about a minute). The 2012
+  launch-era manifests found online use layout templates (template11, 15, 19, 24) the 17559
+  dashboard no longer carries.
+- System online extensions: download.xbox.com still serves luaext.xex and Dash.Social.lex by
+  the SHA-1 the system online manifest names; they are pinned originals, staged under
+  system-online/<SHA-1>/<name>, and served unchanged (the service checks the SHA-1, the console
+  its signature).
 
 The service answers each step as the original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
 key (0x41) the client encrypts to; the matching private key is in `services/live/keys`. Like the

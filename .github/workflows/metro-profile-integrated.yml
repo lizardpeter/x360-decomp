@@ -31,6 +31,7 @@ on:
       - 'services/live/**'
       - 'tools/stage_system_ext_partition.py'
       - 'tools/stage_system_aux_partition.py'
+      - 'tools/stage_live_content.py'
       - 'tools/stage_system_ext_modules.py'
 permissions:
   contents: read

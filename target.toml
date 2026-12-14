@@ -58,6 +58,29 @@ bytes = 18898
 sha256 = "c461c68edd63ab177c0062f90c9c807c9c4be589ee19a418a14df1042ad34194"
 
 [[source]]
+# The classic Epix hub (bing, home, social, games, movies & tv, apps, settings) with the other Epix
+# XML it names and the images it shows, by asset id: konroi/XboxArchive dashboard/ (2024),
+# packed as a tar by the project. Served by services/live as the "classic" layout.
+id = "epix_classic"
+key = "x360/Xbox360-Metro-V2-17559/live/epix/classic.tar"
+bytes = 1024000
+sha256 = "289730c13ee8e49e383caa45c0ecdbae2360c0be6a4531c4c45737a20ffdb426"
+
+[[source]]
+# System online extensions the 17559 home asks download.xbox.com for, by the SHA-1 the system
+# online manifest names; as download.xbox.com still served them in December 2026.
+id = "system_online_luaext"
+key = "x360/Xbox360-Metro-V2-17559/live/system-online/060704740E5A28EBA145EAAAF9EC6B427F9D430D/luaext.xex"
+bytes = 270336
+sha256 = "3941cf2b71d147ebc3345afbbf658ef56fa65ae272740674158a089bab916aca"
+
+[[source]]
+id = "system_online_dash_social"
+key = "x360/Xbox360-Metro-V2-17559/live/system-online/908E27CB2FDD32E63A41A4A062048F8522D27C8D/Dash.Social.lex"
+bytes = 925696
+sha256 = "42c18026e9ec24ae54e1749f54fe327a91b4a9704ccbd1a31b74de5ad49dfa73"
+
+[[source]]
 id = "xebuild"
 key = "x360/Xbox360-Metro-V2-17559/xeBuild_1.21.zip"
 bytes = 1296437

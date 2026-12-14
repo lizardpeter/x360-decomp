@@ -12,13 +12,16 @@ slotgroup, slot, deepasset, onclick, condition, metadata ...): channel ids HOME,
 VIDEO, APPS and SETTINGS, the layout templates and icons the dashboard carries (epix://,
 common://), its own command names (EcNavToURI, EcShowGamerCard ...) and its own resource strings
 (%EvResStr(id)%). Microsoft's own home pages, with their marketplace promotions, are gone; this is
-the service's own home, served unless it is given a genuine one (--epix-home). It offers what the console and this service can do: the disc tray, pins,
+the service's own home (layout "service"); genuine homes can be staged beside it and
+switched between (see layouts below). It offers what the console and this service can do: the disc tray, pins,
 recently played, the member's profile, the libraries and the settings. Marketplace browsing and
 search, which this service does not provide, are shown disabled, as the offline home shows them.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from xml.sax.saxutils import escape
 
 PATH_PREFIX = "/epix/"
@@ -187,33 +190,113 @@ def home_manifest() -> bytes:
             f"<defaultchannelid>HOME</defaultchannelid>{body}</manifest>").encode("utf-8")
 
 
-# A genuine home the service was given (--epix-home), served instead of its own.
-GENUINE_HOME: bytes | None = None
 XSIGNER_HEADER = 0x130
 XSIGNER_MAGIC = b"YTGR"
+SERVICE_LAYOUT = "service"
 
 
-def genuine_home(data: bytes) -> bytes:
-    """The bytes to serve for a genuine dashhome.xml. A signed one (an XSigner header, "YTGR",
+def genuine_file(data: bytes) -> bytes:
+    """The bytes to serve for a genuine Epix file. A signed one (an XSigner header, "YTGR",
     0x130 bytes, before the XML; XamVerifyXSignerSignatureHelper) is served unchanged, and the
     original dashboard verifies it. A copy whose header is all zero carries no signature: the
     header is dropped and the XML served alone, which the dashboard takes only with the opt-in
-    unsigned-home override (enhanced/metro_unsigned_epix.hpp)."""
+    unsigned-home override (enhanced/metro_unsigned_epix.hpp). Unsigned XML is served as it is,
+    under the same override."""
     if data[:4] == XSIGNER_MAGIC:
         return data
     if len(data) > XSIGNER_HEADER and not any(data[:XSIGNER_HEADER]):
         data = data[XSIGNER_HEADER:]
-    if not data.lstrip(b"\xef\xbb\xbf").startswith(b"<?xml"):
-        raise ValueError("not a dashhome.xml")
+    if not data.lstrip(b"\xef\xbb\xbf").lstrip().startswith((b"<?xml", b"<manifest")):
+        raise ValueError("not an Epix XML file")
     return data
 
 
+# Layouts: the service's own home, and genuine homes staged under <content>/epix/<name>/ (their
+# dashhome.xml, the other Epix XML they name, and assets/ with the images they show, by asset
+# id). Which one the console gets is <state>/epix-layout (one line, a layout name), read on each
+# request, so a switch reaches a running console at its next poll (about a minute); without it,
+# the service's default (--epix-layout).
+CONTENT: Path | None = None
+STATE: Path | None = None
+DEFAULT_LAYOUT = SERVICE_LAYOUT
+
+
+def layouts() -> list[str]:
+    staged = sorted(d.name for d in (CONTENT / "epix").iterdir()
+                    if (d / HOME_MANIFEST).is_file()) if CONTENT and (CONTENT / "epix").is_dir() else []
+    return [SERVICE_LAYOUT] + staged
+
+
+def current_layout() -> str:
+    chosen = DEFAULT_LAYOUT
+    if STATE is not None and (STATE / "epix-layout").is_file():
+        chosen = (STATE / "epix-layout").read_text().strip()
+    if chosen not in layouts():
+        raise LookupError(f"Epix layout {chosen!r} is not staged (have {', '.join(layouts())})")
+    return chosen
+
+
+def use_layout(name: str) -> None:
+    if name not in layouts():
+        raise LookupError(f"Epix layout {name!r} is not staged (have {', '.join(layouts())})")
+    STATE.mkdir(parents=True, exist_ok=True)
+    (STATE / "epix-layout").write_text(name + "\n")
+
+
 def lookup(path: str) -> bytes | None:
-    """The file for a request under PATH_PREFIX: <locale>/<name>. One home serves every locale;
-    the dashboard's own resource strings are localized on the console."""
+    """The file for a request under PATH_PREFIX: <locale>/<name>. One layout serves every
+    locale; the dashboard's own resource strings are localized on the console."""
     if not path.startswith(PATH_PREFIX):
         return None
     parts = path[len(PATH_PREFIX):].split("/")
-    if len(parts) == 2 and parts[0] and parts[1] == HOME_MANIFEST:
-        return GENUINE_HOME if GENUINE_HOME is not None else home_manifest()
-    return None
+    if len(parts) != 2 or not parts[0] or not re.fullmatch(r"[A-Za-z0-9_.\-]+\.xml", parts[1]):
+        return None
+    layout = current_layout()
+    if layout == SERVICE_LAYOUT:
+        return home_manifest() if parts[1] == HOME_MANIFEST else None
+    file = CONTENT / "epix" / layout / parts[1]
+    return genuine_file(file.read_bytes()) if file.is_file() else None
+
+
+ASSET = re.compile(r"(?:/assets|/shaxam/[0-9]{4})/[0-9a-f]{2}/[0-9a-f]{2}/([0-9a-f\-]{36})\."
+                   r"(jpg|jpeg|png)")
+
+
+def asset(path: str) -> tuple[bytes, str] | None:
+    """An image a genuine layout shows, asked for as its asset path
+    (compass.xboxlive.com/assets/44/ff/44ff20d8-....jpg?n=..., or epix.xbox.com/shaXam/0201/a2/78/
+    a2784c69-....PNG?v=1), from the current layout's
+    assets/, by asset id."""
+    match = ASSET.fullmatch(path.split("?", 1)[0].lower())
+    if not match or CONTENT is None:
+        return None
+    layout = current_layout()
+    if layout == SERVICE_LAYOUT:
+        return None
+    file = CONTENT / "epix" / layout / "assets" / f"{match[1]}.{match[2]}"
+    if not file.is_file():
+        return None
+    return file.read_bytes(), "image/png" if match[2] == "png" else "image/jpeg"
+
+
+def main() -> int:
+    import argparse
+    parser = argparse.ArgumentParser(description="List or choose the Epix layout the Live "
+                                     "service gives the console.")
+    parser.add_argument("--content", type=Path, required=True)
+    parser.add_argument("--state", type=Path,
+                        default=Path(__file__).resolve().parent / "state")
+    parser.add_argument("layout", nargs="?", help="the layout to use from now on")
+    args = parser.parse_args()
+    global CONTENT, STATE
+    CONTENT, STATE = args.content, args.state
+    if args.layout:
+        use_layout(args.layout)
+    current = current_layout()
+    for name in layouts():
+        print(("* " if name == current else "  ") + name)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
