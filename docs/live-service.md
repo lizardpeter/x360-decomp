@@ -276,6 +276,11 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   data. cms-assets.xboxservices.com now resolves to the service too. The live-signin capture
   shows `2012`, then switches the running service to each layout in X360_METRO_EPIX_SHOWCASE
   and captures the home after the console's next poll (live-layout-<name>.png).
+- Run 49338020705: the service switched (it answered the console's polls with 18,594, 42,970,
+  43,734 and 15,762 bytes in turn), but the home kept showing the 2012 hub. The re-polls of the
+  2012 manifest (201,755 bytes) ended 80072EE2 (internet timeout) in the dashboard's
+  downloader although the service answered at once; the reader's status is now traced on every
+  poll to see how the later ones end.
 - Run 49307987022: the classic hub shows (home, games, movies & tv, apps, settings; the Gold
   promotion image, Search, Need Help?, Microsoft Movies & TV, My Apps, My Games). Its bing
   channel needs Dash.Search.lex, now pinned too.

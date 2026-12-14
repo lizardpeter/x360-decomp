@@ -452,7 +452,8 @@ def insert(source,module,plan):
             p+f'if ({guard}) {{\n',
             p+'  static std::atomic<unsigned> metro_profile_samples{0};\n',
             p+'  const auto metro_profile_n=metro_profile_samples.fetch_add(1,std::memory_order_relaxed)+1;\n',
-            p+'  if (metro_profile_n<=8 || (metro_profile_n&(metro_profile_n-1))==0)\n',
+            p+('  if (true)\n' if name in UNSAMPLED else
+               '  if (metro_profile_n<=8 || (metro_profile_n&(metro_profile_n-1))==0)\n'),
             p+f'    std::fprintf(stderr,"METRO_PROFILE_TRACE module={module} pc={a:08X} api={name} phase={phase} count=%u result={fmt}\\n",metro_profile_n,{arg});\n',
             p+'}\n'])
     includes="\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"
@@ -481,6 +482,9 @@ def insert_service_observer(source):
         "\t                                   metro_service_output,ctx.r27.u32);\n",1)
     return SERVICE_HELPER+"\n"+source
 
+
+# Traces reported on every call: the Epix reader returns once per manifest poll (about a minute).
+UNSAMPLED={"EpixReadManifest"}
 
 UNSIGNED_EPIX_SOURCE=ROOT/"enhanced"/"metro_unsigned_epix.hpp"
 UNSIGNED_EPIX_MARKER="// METRO_GUEST_PC 9231E864"
