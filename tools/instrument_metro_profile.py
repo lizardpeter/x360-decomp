@@ -513,7 +513,8 @@ def insert_unsigned_epix(source):
                        'metro_mode && metro_mode[0]==\'1\' && !metro_mode[1]) '
                        f'{hook}(ctx);\n')
     return ("\n#include <array>\n#include <atomic>\n#include <cstdint>\n#include <cstdio>\n"
-            "#include <cstdlib>\n#include <cstring>\n#include <span>\n"+
+            "#include <cstdlib>\n#include <cstring>\n#include <span>\n"
+            "#include <rex/kernel/guest_memory.h>\n#include <rex/kernel/title_runtime.h>\n"+
             UNSIGNED_EPIX_SOURCE.read_text()+"\n"+"".join(out))
 
 
