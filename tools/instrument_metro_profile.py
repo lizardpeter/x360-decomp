@@ -344,6 +344,10 @@ def points():
     # The Live Hive lookup both XamQueryLiveHiveA and W reach (8169AA48, the key in r3): which
     # keys the signed-in dashboard asks GetLiveConfig's hive for.
     xam[0x8169AA48]=("LiveHiveLookup","entry")
+    # XDemUpd::ReportLoadFailure (817F4ED0): an online extension (luaext.xex, Dash.*.lex) that
+    # the demand-update fetcher could not load; its name (r3) and status (r4).
+    xam[0x817F4ED0]=("DemUpdLoadFailure","entry")
+    xam[0x817F4ED4]=("DemUpdLoadFailure","status",("r4","r5"))
     # The dashboard's Epix manifest reader (dash 9232F518): its status as it returns (r30 at
     # 9232F748; 8B01000D is a digest mismatch, 8B010007 a manifest with no channels) and the
     # homepage manager's offline fallback (9232BA40, its result r26 at 9232BBD4).
@@ -366,7 +370,7 @@ def verify_storage_join(report):
 # Sites that report guest strings: address -> ("failed" or "always", registers holding strings).
 # 816EDDD4: ScanPackagesOnDevice after checking one manifest item (r3 status, r27 name).
 # 816EF870: XamContentOpenPackageFile entry (r3 and r4, the paths it is given).
-PATH_TRACES={"generated_xam":{0x8169AA48:("always",("r3",)),0x816E9950:("always",("r4",)),0x816EDDD4:("failed",("r27",)),
+PATH_TRACES={"generated_xam":{0x8169AA48:("always",("r3",)),0x817F4ED0:("always",("r3",)),0x816E9950:("always",("r4",)),0x816EDDD4:("failed",("r27",)),
                                0x8168BFE0:("always",("r3","r30")),0x816EF870:("always",("r3","r4"))},
              # Guide.TFA's Lua runtime: luaG_runerror (901231E8, the format in r4 and the operand
              # and type names in r5-r8) and luaL_error (9011E1C0, the format in r4 and its first
