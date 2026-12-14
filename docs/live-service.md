@@ -201,7 +201,12 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   fiber's registers (run 49167250517). The SDK now runs each micro fiber on a host fiber
   (shim XamSwitchToMicroFiber, bound in the XAM module manifest), implements
   MmDoubleMapMemory and MmUnmapMemory, which map a coroutine's stack pages, and page-aligns
-  guest stack bases and limits as the console's are. That is the open step.
+  guest stack bases and limits as the console's are.
+- Run 49178968145: the member signs in to Xbox Live on the project's service (XamUserLogon with
+  the Live flags returns 0) and the dashboard shows the gamertag. The dashboard then asks for
+  services the project does not answer yet (/xstats/enumtitles.ashx, /xstats/syncsettings.ashx,
+  /xuacs/XeUserGetAgeGroup.ashx, /xsts/xsts.svc/IWSTrust13) and shows "Some Xbox Live content is
+  temporarily unavailable" (8b010002). Those services are the open step.
 
 The service answers each step as the original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
 key (0x41) the client encrypts to; the matching private key is in `services/live/keys`. Like the

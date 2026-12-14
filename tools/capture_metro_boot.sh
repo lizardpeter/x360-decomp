@@ -519,10 +519,6 @@ if [[ "$variant" == live-signin ]]; then
   done
   [ -n "$joined" ] || live_failed join_timeout
   grep -E '^METRO_LIVE join ' "$out/boot.log" | sed 's/^METRO_LIVE /live_/; s/ /_/g' >> "$out/receipt.txt"
-  # The signed-out Guide offers Sign In on X; the sign-in UI lists the one profile, chosen with A.
-  pulse_key F9 0400 || live_failed guide_input_failed
-  settle 20 guide_frames_stalled
-  full_screen live-guide || live_failed guide_capture_failed
   # OCR of the thin grey gamertag font drops or doubles a letter now and then: a word within two
   # edits of the gamertag counts.
   lists_gamertag() {
@@ -545,6 +541,45 @@ for path in sys.argv[2:]:
 sys.exit(0 if any(distance(w, want) <= 2 for w in words) else 1)
 PY
   }
+  # When provisioning's join already signed the member in to Live (XamUserLogon with the Live
+  # flags returned 0), the profile is on Live without the Guide's Sign In list: check the
+  # dashboard and the Guide show the gamertag, and record what the service saw of the logon.
+  if [[ "$joined" == "METRO_LIVE join live_signin=0x0" ]]; then
+    settle 30 joined_frames_stalled
+    full_screen live-joined-home || live_failed joined_capture_failed
+    # A Live service the project does not answer yet makes the dashboard show a status popup
+    # (8b010002, "Some Xbox Live content is temporarily unavailable"): note its code, take OK.
+    for popup in 1 2 3; do
+      code="$(grep -oiE 'status code:? *[0-9a-f]{8}' "$out/live-joined-home.txt" | head -n1 |
+              grep -oiE '[0-9a-f]{8}$' || true)"
+      [ -n "$code" ] || break
+      printf 'live_status_popup_%d=%s\n' "$popup" "$code" >> "$out/receipt.txt"
+      pulse_key space 1000 || live_failed popup_input_failed
+      settle 10 popup_frames_stalled
+      full_screen live-joined-home || live_failed joined_capture_failed
+    done
+    pulse_key F9 0400 || live_failed guide_input_failed
+    settle 20 guide_frames_stalled
+    full_screen live-joined-guide || live_failed guide_capture_failed
+    shown=false
+    lists_gamertag "$out/live-joined-home.txt" "$out/live-joined-guide.txt" && shown=true
+    printf 'live_signin_gamertag_shown=%s\n' "$shown" >> "$out/receipt.txt"
+    if [ -f "$out/live.log" ]; then
+      printf 'live_member_as_rep=%s\n' "$(grep -c 'AS-REP for member' "$out/live.log" || true)" >> "$out/receipt.txt"
+      printf 'live_gateway_user_join=%s\n' "$(grep -c 'users now include' "$out/live.log" || true)" >> "$out/receipt.txt"
+      printf 'live_presence_alive=%s\n' "$(grep -c 'presence Alive from' "$out/live.log" || true)" >> "$out/receipt.txt"
+      printf 'live_service_requests=%s\n' "$(grep -c ' <- ' "$out/live.log" || true)" >> "$out/receipt.txt"
+      grep -E 'no service implemented|has no handler yet' "$out/live.log" | sed -E 's/^.* (WARNING) /live_unanswered=/' |
+        sort -u >> "$out/receipt.txt" || true
+    fi
+    [[ "$shown" == true ]] || live_failed gamertag_not_shown
+    printf 'live_signin_result=signed_in_by_join\n' | tee -a "$out/receipt.txt"
+    exit 0
+  fi
+  # The signed-out Guide offers Sign In on X; the sign-in UI lists the one profile, chosen with A.
+  pulse_key F9 0400 || live_failed guide_input_failed
+  settle 20 guide_frames_stalled
+  full_screen live-guide || live_failed guide_capture_failed
   pulse_key x 4000 || live_failed signin_input_failed
   # The sign-in UI (signin.xex) can take many seconds to load after X is taken: look again until
   # it lists the profile.
