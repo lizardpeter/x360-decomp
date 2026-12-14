@@ -48,6 +48,7 @@ BLOCK = 16
 
 SECMSG_DELETE = 0x0053
 SECMSG_PULSE = 0x0153
+SECMSG_XB_TO_SG_PULSE = 0x0253  # IpXmitSecMsgXbToSgPulse: the users' states, one way
 SECMSG_CHANGE_USERS = 0x0553      # IpXmitSecMsgChangeUsers
 SECMSG_CHANGE_USERS_ACK = 0x0653  # IpRecvSecMsg: 12 bytes, the request's 8-byte id
 

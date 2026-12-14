@@ -206,7 +206,13 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   the Live flags returns 0) and the dashboard shows the gamertag. The dashboard then asks for
   services the project does not answer yet (/xstats/enumtitles.ashx, /xstats/syncsettings.ashx,
   /xuacs/XeUserGetAgeGroup.ashx, /xsts/xsts.svc/IWSTrust13) and shows "Some Xbox Live content is
-  temporarily unavailable" (8b010002). Those services are the open step.
+  temporarily unavailable" (8b010002).
+- The dashboard asks for them only for a user XamUserGetSigninState reports as signed in to
+  Live (2). The service now answers them (services/live/userservices.py, xsts.py): the age group
+  (adult, the group the dashboard does not restrict), the titles played (none for a new
+  account), profile settings sync (kept per member and title in services/live/state), and XSTS
+  tokens: a WS-Trust 1.3 response whose RequestedSecurityToken, the part XAM keeps, is a SAML 2.0
+  assertion the service issues and records for the relying party.
 
 The service answers each step as the original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
 key (0x41) the client encrypts to; the matching private key is in `services/live/keys`. Like the

@@ -24,6 +24,8 @@ import xcrypto  # noqa: E402
 import xsp  # noqa: E402
 import liveinfo  # noqa: E402
 import presence  # noqa: E402
+import userservices  # noqa: E402
+import xsts  # noqa: E402
 from cryptography.hazmat.primitives import hashes  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import padding  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402
@@ -396,6 +398,96 @@ class PresenceTest(unittest.TestCase):
     def test_a_truncated_alive_is_refused(self):
         with self.assertRaises(presence.PresenceError):
             presence.parse_alive(self.ALIVE[:-1])
+
+
+class UserServicesTest(unittest.TestCase):
+    # The console's requests after the member's Live logon (run 49178968145).
+    AGE = bytes.fromhex("022348deff950900f522f3b0df0000fa00000000")
+    TITLES = bytes.fromhex("022348deff950900022348deff950900000000000001")
+    SYNC = bytes.fromhex("d107feff022348deff95090000000000000000000000010001000000"
+                         "022348deff95090005000410040067000000")
+
+    def test_age_group_is_adult(self):
+        xuid, answer = userservices.age_group(self.AGE)
+        self.assertEqual(xuid, 0x000995FFDE482302)
+        self.assertEqual(struct.unpack("<I", answer)[0], 2)
+
+    def test_a_new_account_has_played_no_titles(self):
+        self.assertEqual(userservices.enum_titles(self.TITLES), struct.pack("<H", 0))
+
+    def test_settings_are_kept_and_returned(self):
+        with tempfile.TemporaryDirectory() as folder:
+            answer = userservices.sync_settings(self.SYNC, Path(folder))
+            version, _, count = struct.unpack_from("<QHH", answer)
+            self.assertEqual((version, count), (1, 1))
+            entry, xuid, setting_id, length = struct.unpack_from("<IQIH", answer, 12)
+            self.assertEqual((entry, xuid, setting_id), (1, 0x000995FFDE482302, 0x10040005))
+            self.assertEqual(answer[30:30 + length], bytes.fromhex("67000000"))
+            self.assertEqual(len(answer), 30 + length)
+            # A later sync that sends nothing still gets the held setting, at a new version.
+            empty = self.SYNC[:22] + struct.pack("<H", 0)
+            answer = userservices.sync_settings(empty, Path(folder))
+            self.assertEqual(struct.unpack_from("<QHH", answer), (2, 0, 1))
+
+    def test_server_routes_the_requests(self):
+        class Connection:
+            service_port = 5
+        with tempfile.TemporaryDirectory() as folder:
+            server.STATE = Path(folder)
+            for path, body in ((b"/xuacs/XeUserGetAgeGroup.ashx", self.AGE),
+                               (b"/xstats/enumtitles.ashx", self.TITLES),
+                               (b"/xstats/syncsettings.ashx", self.SYNC)):
+                request = (b"POST " + path + b" HTTP/1.0\r\nContent-Length: " +
+                           str(len(body)).encode() + b"\r\n\r\n" + body)
+                answer = server.service_request(Connection(), request)
+                self.assertTrue(answer.startswith(b"HTTP/1.0 200 OK"), answer[:40])
+
+
+class XstsTest(unittest.TestCase):
+    # The console's RequestSecurityToken for http://xam.xboxlive.com (run 49178968145).
+    REQUEST = (Path(__file__).with_name("data") / "live_xsts_request.xml").read_bytes()
+
+    def test_request_is_read(self):
+        request = xsts.parse_request(self.REQUEST)
+        self.assertEqual(request.applies_to, "http://xam.xboxlive.com")
+        self.assertEqual(request.token_type, xsts.SAML2)
+        self.assertEqual(request.key_type, xsts.BEARER)
+        self.assertEqual(request.context[xsts.CLAIMS + "/device/id"], "fa0000dfb0f322f5")
+
+    def test_token_is_what_token_request_keeps(self):
+        import re
+        with tempfile.TemporaryDirectory() as folder:
+            token_id, answer = xsts.issue(xsts.parse_request(self.REQUEST), ["abcdefgh"],
+                                          Path(folder))
+            saved = json.loads((Path(folder) / "xsts-tokens.json").read_text())
+        self.assertEqual(saved[token_id]["applies_to"], "http://xam.xboxlive.com")
+        # TokenRequest::EndMessage keeps what lies between the tags, compared without case.
+        text = answer.decode()
+        kept = re.search(r"<trust:requestedsecuritytoken>(.*)</trust:requestedsecuritytoken>",
+                         text, re.I | re.S).group(1)
+        self.assertTrue(kept.startswith("<saml:Assertion") and kept.endswith("</saml:Assertion>"))
+        self.assertIn(f'ID="{token_id}"', kept)
+        self.assertIn("<saml:Audience>http://xam.xboxlive.com</saml:Audience>", kept)
+        self.assertIn("<saml:AttributeValue>abcdefgh</saml:AttributeValue>", kept)
+        self.assertIn("<saml:AttributeValue>fa0000dfb0f322f5</saml:AttributeValue>", kept)
+        import xml.dom.minidom
+        xml.dom.minidom.parseString(answer)  # well formed
+
+    def test_server_answers_the_request(self):
+        class Association:
+            users = ["abcdefgh@xbox.com"]
+
+        class Connection:
+            service_port = 33
+            association = Association()
+        with tempfile.TemporaryDirectory() as folder:
+            server.STATE = Path(folder)
+            request = (b"POST /xsts/xsts.svc/IWSTrust13 HTTP/1.1\r\nContent-Type:application/soap+xml"
+                       b"\r\nContent-Length: " + str(len(self.REQUEST)).encode() + b"\r\n\r\n" +
+                       self.REQUEST)
+            answer = server.service_request(Connection(), request)
+        self.assertTrue(answer.startswith(b"HTTP/1.1 200 OK"), answer[:60])
+        self.assertIn(b"<saml:AttributeValue>abcdefgh</saml:AttributeValue>", answer)
 
 
 class LiveInfoTest(unittest.TestCase):

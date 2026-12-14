@@ -163,6 +163,7 @@ class Association:
     holder: kerberos.TicketHolder
     send_seq: int = 0
     connections: dict = field(default_factory=dict)
+    users: list = field(default_factory=list)  # principals the console added (0x0553)
 
     def seal(self, packet: xsp.Packet) -> bytes:
         self.send_seq += 1
@@ -363,6 +364,9 @@ class Gateway:
         except (KeyExchangeError, der.DerError) as error:
             LOG.warning("gateway: change-users AP-REQ refused (%s)", error)
             return []
+        name = holder.cname[0] if holder.cname else ""
+        if name and name not in association.users:
+            association.users.append(name)
         LOG.info("gateway: association %06X users now include %s@%s (request %s)",
                  association.gateway_spi, holder.cname, holder.crealm, ident.hex())
         return [association.seal(xsp.Packet(
@@ -390,6 +394,10 @@ class Gateway:
                 del self.associations[spi]
             elif kind == xsp.SECMSG_CHANGE_USERS:
                 return self.change_users(association, payload)
+            elif kind == xsp.SECMSG_XB_TO_SG_PULSE:
+                # The console reports its users' states to the gateway; it waits for no answer
+                # (the gateway's own messages, such as 0x0953, are unsolicited).
+                LOG.info("gateway: association %06X presence pulse %s", spi, payload.hex())
             elif kind != xsp.SECMSG_PULSE:
                 LOG.warning("gateway: secure message %04X has no handler yet", kind)
             return []

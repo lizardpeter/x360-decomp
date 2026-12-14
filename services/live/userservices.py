@@ -1,0 +1,118 @@
+"""User services the 17559 dashboard calls once a member is on Live (XON over HTTP through the
+gateway). Layouts read from the original 2015 XAM's schemas, with CSchemaAccess's descriptor
+encoding: values little-endian, in schema order, a count field before the array it sizes.
+
+  POST /xuacs/XeUserGetAgeGroup.ashx (schema ordinal 0x063C, "xon/5")
+    request   u64 user XUID, u64 machine id, u32
+    response  u32 age group. The dashboard asks only for a user signed in to Live
+              (XamUserGetSigninState 2) and treats group 2 as the unrestricted one
+              (dash 92810230 returns 0 for it, 1 otherwise).
+
+  POST /xstats/enumtitles.ashx (ordinal 0x0708, "xon/23")
+    request   u64 requesting XUID, u64 XUID whose titles are listed, u16, u16, u16 count wanted
+    response  u16 count, then per title: u32 title id, u16 name length and the name (UTF-16),
+              u64, u32, u16, u16, u32, u32, u32. A new account has played no titles.
+
+  POST /xstats/syncsettings.ashx (ordinal 0x0710, "xon/22")
+    request   u32 title id, u64 XUID, u64 the version the console last synced, u16, u16 count,
+              then per setting: u32, u64 XUID, u32 setting id, u16 length, the value bytes
+    response  u64 the new version, u16, u16 count, then the settings in the same form
+
+The service keeps each member's settings per title (services/live/state, not in git): a sync
+stores what the console sent and returns every setting the service holds for that member and
+title, with a version one past the highest it has given.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import struct
+from dataclasses import dataclass
+from pathlib import Path
+
+LOG = logging.getLogger("live.userservices")
+
+AGE_GROUP = b"/xuacs/XeUserGetAgeGroup.ashx"
+ENUM_TITLES = b"/xstats/enumtitles.ashx"
+SYNC_SETTINGS = b"/xstats/syncsettings.ashx"
+SERVICES = {AGE_GROUP: 5, ENUM_TITLES: 23, SYNC_SETTINGS: 22}
+AGE_GROUP_ADULT = 2
+
+STATE = Path(__file__).resolve().parent / "state"
+
+
+class UserServiceError(Exception):
+    pass
+
+
+def age_group(body: bytes) -> tuple[int, bytes]:
+    if len(body) != 20:
+        raise UserServiceError(f"XeUserGetAgeGroup request of {len(body)} bytes")
+    xuid, machine, _ = struct.unpack("<QQI", body)
+    LOG.info("age group for %016X (machine %016X): adult", xuid, machine)
+    return xuid, struct.pack("<I", AGE_GROUP_ADULT)
+
+
+def enum_titles(body: bytes) -> bytes:
+    if len(body) != 22:
+        raise UserServiceError(f"enumtitles request of {len(body)} bytes")
+    requester, target, start, flags, wanted = struct.unpack("<QQHHH", body)
+    LOG.info("titles of %016X for %016X (from %d, %d wanted): none played", target, requester,
+             start, wanted)
+    return struct.pack("<H", 0)
+
+
+@dataclass
+class Setting:
+    entry: int
+    xuid: int
+    setting_id: int
+    value: bytes
+
+    def pack(self) -> bytes:
+        return (struct.pack("<IQIH", self.entry, self.xuid, self.setting_id, len(self.value)) +
+                self.value)
+
+
+def parse_sync(body: bytes) -> tuple[int, int, int, list[Setting]]:
+    if len(body) < 24:
+        raise UserServiceError(f"syncsettings request of {len(body)} bytes")
+    title, xuid, version, _, count = struct.unpack_from("<IQQHH", body)
+    at, settings = 24, []
+    for _ in range(count):
+        if at + 18 > len(body):
+            raise UserServiceError("syncsettings setting is truncated")
+        entry, owner, setting_id, length = struct.unpack_from("<IQIH", body, at)
+        at += 18
+        value = body[at:at + length]
+        if len(value) != length:
+            raise UserServiceError("syncsettings value is truncated")
+        at += length
+        settings.append(Setting(entry, owner, setting_id, value))
+    if at != len(body):
+        raise UserServiceError(f"{len(body) - at} bytes after the syncsettings settings")
+    return title, xuid, version, settings
+
+
+def sync_settings(body: bytes, state: Path | None = None) -> bytes:
+    title, xuid, version, sent = parse_sync(body)
+    path = (state or STATE) / f"settings-{xuid:016X}-{title:08X}.json"
+    saved = json.loads(path.read_text()) if path.exists() else {"version": 0, "settings": {}}
+    for setting in sent:
+        saved["settings"][f"{setting.setting_id:08X}"] = {
+            "entry": setting.entry, "xuid": f"{setting.xuid:016X}", "value": setting.value.hex()}
+    saved["version"] = max(saved["version"], version) + 1
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(saved, indent=1, sort_keys=True))
+    held = [Setting(v["entry"], int(v["xuid"], 16), int(k, 16), bytes.fromhex(v["value"]))
+            for k, v in sorted(saved["settings"].items())]
+    LOG.info("settings of %016X for title %08X: %d sent at version %d, %d held, now version %d",
+             xuid, title, len(sent), version, len(held), saved["version"])
+    return (struct.pack("<QHH", saved["version"], 0, len(held)) +
+            b"".join(setting.pack() for setting in held))
+
+
+def http_response(status: str, body: bytes, service: int) -> bytes:
+    return (f"HTTP/1.0 {status}\r\nContent-Type: xon/{service}\r\n"
+            f"Content-Length: {len(body)}\r\n\r\n").encode("ascii") + body

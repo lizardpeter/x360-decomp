@@ -30,6 +30,8 @@ import der  # noqa: E402
 import gateway  # noqa: E402
 import liveinfo  # noqa: E402
 import presence  # noqa: E402
+import userservices  # noqa: E402
+import xsts  # noqa: E402
 import web  # noqa: E402
 import xsig  # noqa: E402
 import kerberos  # noqa: E402
@@ -297,6 +299,29 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
             LOG.warning("ValidateCertificate refused: %s", error)
             return xsig.http_response("400 Bad Request", b"", {})
         return xsig.http_response(status, answer, headers)
+    if request_line[:1] == [b"POST"] and request_line[1:2] and request_line[1] in userservices.SERVICES:
+        path = request_line[1]
+        service = userservices.SERVICES[path]
+        try:
+            if path == userservices.AGE_GROUP:
+                _, answer = userservices.age_group(body[:length])
+            elif path == userservices.ENUM_TITLES:
+                answer = userservices.enum_titles(body[:length])
+            else:
+                answer = userservices.sync_settings(body[:length], STATE)
+        except userservices.UserServiceError as error:
+            LOG.warning("%s refused: %s", path.decode(), error)
+            return userservices.http_response("400 Bad Request", b"", service)
+        return userservices.http_response("200 OK", answer, service)
+    if request_line[:2] == [b"POST", xsts.PATH]:
+        try:
+            token_request = xsts.parse_request(body[:length])
+            users = [u.split("@")[0] for u in getattr(connection.association, "users", [])]
+            _, answer = xsts.issue(token_request, users, STATE)
+        except xsts.XstsError as error:
+            LOG.warning("XSTS refused: %s", error)
+            return xsts.http_response("400 Bad Request", b"")
+        return xsts.http_response("200 OK", answer)
     if request_line[:2] == [b"POST", presence.PATH]:
         try:
             alive = presence.parse_alive(body[:length])
