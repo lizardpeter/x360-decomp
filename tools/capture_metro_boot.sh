@@ -547,20 +547,44 @@ PY
   if [[ "$joined" == "METRO_LIVE join live_signin=0x0" ]]; then
     settle 30 joined_frames_stalled
     full_screen live-joined-home || live_failed joined_capture_failed
-    # A Live service the project does not answer yet makes the dashboard show a status popup
-    # (8b010002, "Some Xbox Live content is temporarily unavailable"): note its code, take OK.
-    for popup in 1 2 3; do
-      code="$(grep -oiE 'status code:? *[0-9a-f]{8}' "$out/live-joined-home.txt" | head -n1 |
-              grep -oiE '[0-9a-f]{8}$' || true)"
-      [ -n "$code" ] || break
-      printf 'live_status_popup_%d=%s\n' "$popup" "$code" >> "$out/receipt.txt"
-      pulse_key space 1000 || live_failed popup_input_failed
-      settle 10 popup_frames_stalled
-      full_screen live-joined-home || live_failed joined_capture_failed
-    done
+    # The dashboard greets a first Live sign-in with dialogs, answered as a user would: Data
+    # Sharing (Learn More focused) takes Continue, below it; a Live service the project does not
+    # answer yet brings a status popup (8b010002, "Some Xbox Live content is temporarily
+    # unavailable"), whose code is noted before taking OK.
+    answered=0
+    answer_dialogs() {
+      local frame="$1" n
+      for n in 1 2 3 4 5 6; do
+      dialog=$((answered + 1))
+      if grep -qi 'data sharing' "$out/$frame.txt"; then
+        printf 'live_dialog_%d=data_sharing\n' "$dialog" >> "$out/receipt.txt"
+        pulse_key s 0002 || live_failed dialog_focus_input_failed
+        settle 4 dialog_frames_stalled
+        pulse_key space 1000 || live_failed dialog_input_failed
+      else
+        code="$(grep -oiE 'status code:? *[0-9a-f]{8}' "$out/$frame.txt" | head -n1 |
+                grep -oiE '[0-9a-f]{8}$' || true)"
+        [ -n "$code" ] || return 0
+        printf 'live_dialog_%d=status_%s\n' "$dialog" "$code" >> "$out/receipt.txt"
+        pulse_key space 1000 || live_failed dialog_input_failed
+      fi
+      answered=$dialog
+      settle 10 dialog_frames_stalled
+      full_screen "$frame" || live_failed joined_capture_failed
+      done
+    }
+    answer_dialogs live-joined-home
     pulse_key F9 0400 || live_failed guide_input_failed
     settle 20 guide_frames_stalled
     full_screen live-joined-guide || live_failed guide_capture_failed
+    # A popup that comes up over the Guide closes it once answered: open the Guide again.
+    before=$answered
+    answer_dialogs live-joined-guide
+    if ((answered > before)); then
+      pulse_key F9 0400 || live_failed guide_input_failed
+      settle 20 guide_frames_stalled
+      full_screen live-joined-guide || live_failed guide_capture_failed
+    fi
     shown=false
     lists_gamertag "$out/live-joined-home.txt" "$out/live-joined-guide.txt" && shown=true
     printf 'live_signin_gamertag_shown=%s\n' "$shown" >> "$out/receipt.txt"
