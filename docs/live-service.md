@@ -314,3 +314,11 @@ machine account (XEMACS), Kerberos AS (XEAS) and TGS (XETGS), then the gateway.
   music, apps, settings, every layout template 17559 carries, and all 100 assets still on
   epix.xbox.com/shaXam. The archived file is XSigner-signed ("YTGR"); the copy pinned here lost
   its signature bytes in upload, so it is served unsigned. The live-signin capture shows `2013`.
+- Online system extensions (run 49376935927): XAM's demand-update fetcher looks for each in
+  \\sap\\online\\20446700\\<name> (17559 817F5518: NtQueryFullAttributesFile, then
+  XexLoadImage), reports 80070490 when it is missing, downloads it into the cache and does not
+  load it in that session. The staged system auxiliary partition now carries the pinned
+  extensions in that cache, as a console that has been on Live does, and the four (luaext.xex,
+  Dash.Search.lex, Dash.Social.lex, Dash.MP.ContentExplorer.lex) are recompiled with the
+  dashboard at guest paths sap/online/20446700/<name>.
+

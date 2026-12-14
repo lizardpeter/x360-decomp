@@ -17,17 +17,23 @@ base, size, entry, PDATA functions and import census. Xam.Community's XAM import
 retail XAM exports (SDK codegen checks each thunk and ordinal); imports of dash.xex bind to the
 recompiled dashboard's exports by ordinal. The modules are added to the dashboard manifest after the profile modules, with
 the partition-relative guest path XAM loads them by.
+
+The online system extensions (ONLINE) are recompiled the same way. The system online manifest names
+them; XAM's demand-update fetcher keeps them in the system auxiliary partition's online cache
+(\\sap\\online\\<version>\\<name>, staged by tools/stage_system_aux_partition.py) and loads
+them from there: luaext.xex (the Lua runtime of the hub's Lua tiles), Dash.Search.lex (bing),
+Dash.Social.lex (social) and Dash.MP.ContentExplorer.lex (recommendation slots). They are pinned
+originals (target.toml system_online_*), read here from originals/.
 """
 import argparse
 import collections
 import json
-import shutil
 import tomllib
 from pathlib import Path
 
 from analyze_decoded import imports, ordinal_exports, pe_info
 from decode_image import decode
-from prepare_recompilation import ROOT, sha
+from prepare_recompilation import ROOT, original, sha
 from stage_metro_xam_aot import rows
 from xex import parse as parse_xex
 
@@ -67,6 +73,44 @@ SPECS = {
                   0x90100000, 712704, 0x90116168, 1454, {"xam.xex": 245, "xboxkrnl.exe": 40}),
 }
 
+# Online system extensions: file name -> (target.toml source, then as SPECS).
+ONLINE_VERSION = "20446700"
+ONLINE = {
+    "luaext.xex": ("system_online_luaext",
+                   "3941cf2b71d147ebc3345afbbf658ef56fa65ae272740674158a089bab916aca",
+                   "53d41b1ff0c15851e169c4b374d44a648b65fd749ab1551ac6540ec10e094a3b",
+                   0x9ED30000, 241664, 0x9ED3EEA8, 456,
+                   {"dash.xex": 202, "xam.xex": 6, "xboxkrnl.exe": 52}),
+    "Dash.Search.lex": ("system_online_dash_search",
+                        "80f42b98c48c0392bb034d53a5da17aa12ed10e98881f06fbd491e04bbd256ad",
+                        "ddd95686c4b1fa35dd4ed1e4eee9232de93771681112a8dacec0692543aee5a8",
+                        0x9B030000, 253952, 0x9B036000, 290,
+                        {"dash.xex": 16, "xam.xex": 5, "xboxkrnl.exe": 43}),
+    "Dash.Social.lex": ("system_online_dash_social",
+                        "42c18026e9ec24ae54e1749f54fe327a91b4a9704ccbd1a31b74de5ad49dfa73",
+                        "a1c51628e919fc850830ca4685460925d0c2275ae175078db6fe39947e89d9f7",
+                        0x9AF00000, 888832, 0x9AF086B0, 473,
+                        {"dash.xex": 119, "xam.xex": 100, "xboxkrnl.exe": 68}),
+    "Dash.MP.ContentExplorer.lex": ("system_online_dash_contentexplorer",
+                                    "6ef972c81031f2b557bf9510afeaddc42145bc29b9a0eeddefd980ca52d51ea1",
+                                    "ffb64d56258c99317a836459b0c4438c408c5ee6c1ceb4e85c1f8c8174b1fa1f",
+                                    0x9B100000, 1343488, 0x9B102000, 59,
+                                    {"dash.xex": 3, "xboxkrnl.exe": 36}),
+}
+
+
+def spec(name: str) -> tuple:
+    return SPECS[name] if name in SPECS else ONLINE[name][1:]
+
+
+def modules() -> list[str]:
+    return list(SPECS) + list(ONLINE)
+
+
+def online_slug(name: str) -> str:
+    return name.lower().replace(".", "_")
+
+
 PREVIOUS = ["metro_xam", "metro_hud", "metro_bootanim", "metro_signin", "metro_deviceselector",
             "metro_vk", "metro_gamerprofile", "metro_createprofile"]
 
@@ -76,7 +120,7 @@ def project(name: str) -> str:
 
 
 def verify(name: str, raw: bytes, lzx: Path, exports: dict[str, set[int]]) -> dict:
-    source, decoded, base, size, entry, pdata, census_spec = SPECS[name]
+    source, decoded, base, size, entry, pdata, census_spec = spec(name)
     if sha(raw) != source:
         raise ValueError(f"unexpected partition module {name}")
     image, meta = decode(raw, str(lzx))
@@ -109,13 +153,15 @@ def xam_bindings(name: str) -> list[tuple[int, int]]:
 
 
 def analysis_name(name: str) -> str:
+    if name in ONLINE:
+        return "sop_" + online_slug(name) + "_17559"
     return "sep_" + name.lower().replace(".", "_") + "_17559"
 
 
 def codegen_partition_guard() -> tuple[str, str]:
     """The SDK codegen lines that route partition modules' XAM imports to the retail XAM: the
     exact image identity, and per image the exact thunk and ordinal of every import."""
-    images = [(name, SPECS[name]) for name in SPECS if SPECS[name][6].get("xam.xex")]
+    images = [(name, spec(name)) for name in modules() if spec(name)[6].get("xam.xex")]
     identities = [(f"binary.GetBaseAddress()==0x{s[2]:08X}u && binary.GetImageSize()=={s[3]}u && "
                    f"binary.GetEntryPoint()==0x{s[4]:08X}u") for _, s in images]
     condition = ("      // Exact system extended partition module identity and callable XAM slots.\n"
@@ -123,7 +169,8 @@ def codegen_partition_guard() -> tuple[str, str]:
                  " || ".join("(" + i + ")" for i in identities) + ");\n")
     lines = ["      } else if (metro_partition_module_import) {", "        const bool exact=[&]() {"]
     for (name, _), identity in zip(images, identities):
-        lines += [f"          // {name}.xex", "          if (" + identity + ") {",
+        label = name if name in ONLINE else f"{name}.xex"
+        lines += [f"          // {label}", "          if (" + identity + ") {",
                   "            switch (sym.address) {"]
         lines += [f"              case 0x{t:08X}u: return ordinal==0x{o:04X}u;"
                   for t, o in xam_bindings(name)]
@@ -148,12 +195,18 @@ def export_ordinals(partition: Path, lzx: Path) -> dict[str, set[int]]:
             "dash.xex": {o for o, _ in ordinal_exports(image, meta["image_base"], raw)}}
 
 
+def module_bytes(partition: Path, name: str) -> bytes:
+    if name in ONLINE:
+        return original(ONLINE[name][0])
+    return (partition / VERSION / f"{name}.xex").read_bytes()
+
+
 def write_analysis(partition: Path, lzx: Path) -> None:
     """Commit-ready import tables of the partition modules (analysis/sep_*_17559/imports.tsv)."""
     exports = export_ordinals(partition, lzx)
-    for name in SPECS:
-        raw = (partition / VERSION / f"{name}.xex").read_bytes()
-        if sha(raw) != SPECS[name][0]:
+    for name in modules():
+        raw = module_bytes(partition, name)
+        if sha(raw) != spec(name)[0]:
             raise ValueError(f"unexpected partition module {name}")
         image, meta = decode(raw, str(lzx))
         out = ROOT / "analysis" / analysis_name(name)
@@ -174,7 +227,14 @@ file_path = "inputs/sep/{VERSION}/{name}.xex"
 guest_path = "sep/{VERSION}/{name}.xex"
 out_directory_path = "generated_sep_{name.lower().replace(".", "_")}"
 is_dll = true
-''' for name in SPECS)
+''' for name in SPECS) + "".join(f'''
+[[modules]]
+project_name = "metro_sop_{online_slug(name)}"
+file_path = "inputs/sop/{ONLINE_VERSION}/{name.lower()}"
+guest_path = "sap/online/{ONLINE_VERSION}/{name.lower()}"
+out_directory_path = "generated_sop_{online_slug(name)}"
+is_dll = true
+''' for name in ONLINE)
 
 
 def integrated_manifest(text: str) -> str:
@@ -194,15 +254,16 @@ def integrated_manifest(text: str) -> str:
 def stage(partition: Path, folder: Path, lzx: Path) -> dict:
     exports = export_ordinals(partition, lzx)
     report = {"modules": {}}
-    for name in SPECS:
-        raw = (partition / VERSION / f"{name}.xex").read_bytes()
+    for name in modules():
+        raw = module_bytes(partition, name)
         report["modules"][name] = verify(name, raw, lzx, exports)
-        target = folder / "inputs" / "sep" / VERSION / f"{name}.xex"
+        target = (folder / "inputs" / "sop" / ONLINE_VERSION / name.lower() if name in ONLINE else
+                  folder / "inputs" / "sep" / VERSION / f"{name}.xex")
         target.parent.mkdir(parents=True, exist_ok=True)
-        if target.exists() and sha(target.read_bytes()) != SPECS[name][0]:
+        if target.exists() and sha(target.read_bytes()) != spec(name)[0]:
             raise ValueError(f"staged module differs: {name}")
         if not target.exists():
-            shutil.copyfile(partition / VERSION / f"{name}.xex", target)
+            target.write_bytes(raw)
     manifest = folder / "dash_17559_manifest.toml"
     manifest.write_text(integrated_manifest(manifest.read_text()))
     report["integrated_manifest_staged"] = True

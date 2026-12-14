@@ -27,7 +27,8 @@ from prepare_recompilation import ROOT, config, original  # noqa: E402
 LAYOUT_FILES: dict[str, tuple[str, str]] = {}
 LAYOUT_ARCHIVES = {"epix_current": "current", "epix_classic": "classic", "epix_2012": "2012",
                    "epix_2013": "2013", "epix_2011": "2011"}
-SYSTEM_ONLINE = ("system_online_luaext", "system_online_dash_search", "system_online_dash_social")
+SYSTEM_ONLINE = ("system_online_luaext", "system_online_dash_search", "system_online_dash_social",
+                 "system_online_dash_contentexplorer")
 
 
 def source(ident: str) -> dict:
