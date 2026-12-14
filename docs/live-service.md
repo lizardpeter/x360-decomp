@@ -218,6 +218,13 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   association it has heard nothing on for its timeout (SecRegProbe) and does not pulse it once
   it is up, so the gateway now pulses every association every 10 s (the interval its key
   exchange gives the console).
+- Run 49200503446: with the pulses the member stays on Live; the Guide's profile blade carries the
+  gamertag with Friends, Party and Messages, and no longer offers "Connect to Xbox Live". The
+  harness now reads that blade turned upright, since the Guide writes the gamertag down it.
+- The home still shows the built-in offline channel: the hub's channels come from an Epix
+  manifest the dashboard downloads from the Live Hive's EpixXManUriRoot and
+  EpixXManManifestUriPath, which the service now names (requests are logged; none is served
+  yet). /Lists/QueryDownloadQueues.ashx answers with no queues.
 
 The service answers each step as the original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
 key (0x41) the client encrypts to; the matching private key is in `services/live/keys`. Like the

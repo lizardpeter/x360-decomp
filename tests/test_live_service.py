@@ -419,6 +419,14 @@ class UserServicesTest(unittest.TestCase):
     SYNC = bytes.fromhex("d107feff022348deff95090000000000000000000000010001000000"
                          "022348deff95090005000410040067000000")
 
+    # Run 49200503446's request.
+    QUEUES = bytes.fromhex("8e7743b0910a0900000000800000000000000000010000000000000001000000")
+
+    def test_a_member_has_no_download_queues(self):
+        self.assertEqual(userservices.query_download_queues(self.QUEUES), bytes(4))
+        with self.assertRaises(userservices.UserServiceError):
+            userservices.query_download_queues(self.QUEUES[:-1])
+
     def test_age_group_is_adult(self):
         xuid, answer = userservices.age_group(self.AGE)
         self.assertEqual(xuid, 0x000995FFDE482302)

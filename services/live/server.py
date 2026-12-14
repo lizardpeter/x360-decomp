@@ -234,7 +234,17 @@ CONSOLE_ADDRESS = bytes([10, 36, 0, 100])
 # <UpdateUriRoot1>/fffe07d1/manifests/<revision>/system.online.manifest. Only Microsoft can sign
 # one; --system-online-manifest names the genuine one the console holds. Without it the service
 # names none (an empty revision), and the logon stops at "A system update is required".
-LIVE_HIVE: dict[str, str] = {"SOMRevision": ""}
+#
+# The dashboard's home and other hub channels come from an Epix manifest it downloads once the
+# member is on Live (the dash's homepage manager, 9232BDF0, reads EpixXManUriRoot and
+# EpixXManManifestUriPath; 9232C2B0 joins them with the manifest's name and puts the console's
+# locale in place of "$locale"). Until one arrives it shows its built-in dashhome-offline.xml,
+# whose home tile asks to connect to Xbox Live. The service names its own manifest root, on the
+# plain HTTP service below, which logs what the console asks for.
+EPIX_ROOT = "http://manifest.xboxlive.com/epix/"
+EPIX_MANIFEST_PATH = "$locale/"
+LIVE_HIVE: dict[str, str] = {"SOMRevision": "", "EpixXManUriRoot": EPIX_ROOT,
+                             "EpixXManManifestUriPath": EPIX_MANIFEST_PATH}
 
 
 def online_manifest_revision(path: str) -> int:
@@ -309,6 +319,8 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
                 _, answer = userservices.age_group(body[:length])
             elif path == userservices.ENUM_TITLES:
                 answer = userservices.enum_titles(body[:length])
+            elif path == userservices.QUERY_DOWNLOAD_QUEUES:
+                answer = userservices.query_download_queues(body[:length])
             else:
                 answer = userservices.sync_settings(body[:length], STATE)
         except userservices.UserServiceError as error:
@@ -341,7 +353,8 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
 GATEWAY = gateway.Gateway(KDC, CONSOLE_ADDRESS, service=service_request)
 
 
-# The update download service: http://download.xbox.com/content, as UpdateUriRoot1 names it. The
+# The plain HTTP service: update downloads under http://download.xbox.com/content, as
+# UpdateUriRoot1 names it, and the Epix manifests under EPIX_ROOT. The
 # console fetches <root>/fffe07d1/manifests/<SOMRevision>/system.online.manifest over plain HTTP
 # (the hosted router carries TCP to this port). Only files the service was given are served.
 UPDATE_ROOT = "http://download.xbox.com/content"

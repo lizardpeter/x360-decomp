@@ -18,6 +18,12 @@ encoding: values little-endian, in schema order, a count field before the array 
               then per setting: u32, u64 XUID, u32 setting id, u16 length, the value bytes
     response  u64 the new version, u16, u16 count, then the settings in the same form
 
+  POST /Lists/QueryDownloadQueues.ashx (ordinal 0x1202, "xon/a")
+    request   u64 XUID, u32, u64, u32, u32, u32 (the queue type and the range wanted)
+    response  u16, u16 count (at most 10), then per queue: u16, u16, u64, u16, the name
+              (u8 count and bytes), u16 count of the u16 array after it and that array. The
+              service holds no download queues: a member gets none.
+
 The service keeps each member's settings per title (services/live/state, not in git): a sync
 stores what the console sent and returns every setting the service holds for that member and
 title, with a version one past the highest it has given.
@@ -36,7 +42,8 @@ LOG = logging.getLogger("live.userservices")
 AGE_GROUP = b"/xuacs/XeUserGetAgeGroup.ashx"
 ENUM_TITLES = b"/xstats/enumtitles.ashx"
 SYNC_SETTINGS = b"/xstats/syncsettings.ashx"
-SERVICES = {AGE_GROUP: 5, ENUM_TITLES: 23, SYNC_SETTINGS: 22}
+QUERY_DOWNLOAD_QUEUES = b"/Lists/QueryDownloadQueues.ashx"
+SERVICES = {AGE_GROUP: "5", ENUM_TITLES: "23", SYNC_SETTINGS: "22", QUERY_DOWNLOAD_QUEUES: "a"}
 AGE_GROUP_ADULT = 2
 
 STATE = Path(__file__).resolve().parent / "state"
@@ -61,6 +68,15 @@ def enum_titles(body: bytes) -> bytes:
     LOG.info("titles of %016X for %016X (from %d, %d wanted): none played", target, requester,
              start, wanted)
     return struct.pack("<H", 0)
+
+
+def query_download_queues(body: bytes) -> bytes:
+    if len(body) != 32:
+        raise UserServiceError(f"QueryDownloadQueues request of {len(body)} bytes")
+    xuid, kind, owner, start, wanted, flags = struct.unpack("<QIQIII", body)
+    LOG.info("download queues of %016X (type %08X, owner %016X, from %d, %d wanted): none",
+             xuid, kind, owner, start, wanted)
+    return struct.pack("<HH", 0, 0)
 
 
 @dataclass
@@ -113,6 +129,6 @@ def sync_settings(body: bytes, state: Path | None = None) -> bytes:
             b"".join(setting.pack() for setting in held))
 
 
-def http_response(status: str, body: bytes, service: int) -> bytes:
+def http_response(status: str, body: bytes, service: str) -> bytes:
     return (f"HTTP/1.0 {status}\r\nContent-Type: xon/{service}\r\n"
             f"Content-Length: {len(body)}\r\n\r\n").encode("ascii") + body

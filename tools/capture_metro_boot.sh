@@ -502,7 +502,12 @@ if [[ "$variant" == live-signin ]]; then
         # shellcheck disable=SC2086
         convert "$out/$name.png" -crop 1280x420+0+200 +repage -colorspace gray $stretch png:- |
           tesseract stdin stdout -l eng --psm 11 2>/dev/null
-      done; } > "$out/$name.txt" || return 1
+      done
+      # The Guide writes the signed-in gamertag down its profile blade, rotated a quarter turn:
+      # turn that strip upright before reading it.
+      convert "$out/$name.png" -crop 70x330+362+195 +repage -rotate -90 -colorspace gray \
+        -resize 400% png:- | tesseract stdin stdout -l eng --psm 7 2>/dev/null; } \
+      > "$out/$name.txt" || return 1
     printf 'live_signin_ocr frame=%s labels=%s\n' "$name" "$(paste -sd '|' "$out/$name.txt")"
   }
   # The software-rendered CI host presents as few as two frames a second while the sign-in UI and
