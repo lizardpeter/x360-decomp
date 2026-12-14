@@ -24,7 +24,7 @@ from prepare_recompilation import ROOT, config, original  # noqa: E402
 LAYOUT_FILES = {"epix_dashhome_en_us": ("current", "dashhome.xml"),
                 "epix_dashhome_2012": ("2012", "dashhome.xml")}
 LAYOUT_ARCHIVES = {"epix_classic": "classic"}
-SYSTEM_ONLINE = ("system_online_luaext", "system_online_dash_social")
+SYSTEM_ONLINE = ("system_online_luaext", "system_online_dash_search", "system_online_dash_social")
 
 
 def source(ident: str) -> dict:

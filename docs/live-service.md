@@ -263,7 +263,10 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   each request, so a running console switches at its next poll (about a minute). A `2012`
   layout (epix_dashhome_2012, a launch-era hub from Elijiahwrapper/metro.early.io) is staged too;
   it uses layout templates (template11, 15, 19, 24) the 17559 dashboard no longer carries.
-- System online extensions: download.xbox.com still serves luaext.xex and Dash.Social.lex by
+- Run 49307987022: the classic hub shows (home, games, movies & tv, apps, settings; the Gold
+  promotion image, Search, Need Help?, Microsoft Movies & TV, My Apps, My Games). Its bing
+  channel needs Dash.Search.lex, now pinned too.
+- System online extensions: download.xbox.com still serves luaext.xex, Dash.Search.lex and Dash.Social.lex by
   the SHA-1 the system online manifest names; they are pinned originals, staged under
   system-online/<SHA-1>/<name>, and served unchanged (the service checks the SHA-1, the console
   its signature).
