@@ -353,7 +353,14 @@ def points():
     # homepage manager's offline fallback (9232BA40, its result r26 at 9232BBD4).
     result["generated"]={0x9232F518:("EpixReadManifest","entry",("r3","r4","lr")),
                          0x9232F748:("EpixReadManifest","status",("r30","r28")),
-                         0x9232BBD4:("EpixHomepageFallback","result",("r26","r27"))}
+                         0x9232BBD4:("EpixHomepageFallback","result",("r26","r27")),
+                         # Epix slot conditions (9232ADF8 switches on the condition id): the
+                         # EcoIsFamily case (global 92A48524, set only by a "familymode=yes"
+                         # option), the EcoVideoMarketplaceAvailable case (XAM 0x59E bit 3) and
+                         # the shared store of r11 into the condition's result (+0x18 of r31).
+                         0x9232AF78:("EpixCondIsFamily","entry",("r31",)),
+                         0x9232AEB4:("EpixCondVideoMarket","entry",("r31",)),
+                         0x9232AE6C:("EpixCondResult","result",("r11","r31"))}
     result["generated_sep_guide_tfa"]={0x901231E8:("luaG_runerror","entry"),
                                        0x9011E1C0:("luaL_error","entry"),
                                        0x90120240:("luaD_throw","entry")}
@@ -488,7 +495,7 @@ def insert_service_observer(source):
 
 
 # Traces reported on every call: the Epix reader returns once per manifest poll (about a minute).
-UNSAMPLED={"EpixReadManifest"}
+UNSAMPLED={"EpixReadManifest","EpixCondIsFamily","EpixCondVideoMarket","EpixCondResult"}
 
 UNSIGNED_EPIX_SOURCE=ROOT/"enhanced"/"metro_unsigned_epix.hpp"
 # The guest block each opt-in hook runs before, and the function it calls there.
