@@ -238,6 +238,14 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   manifest the 17559 dashboard accepts must carry Microsoft's XSigner signature, so the service
   cannot supply one; a genuine signed dashhome.xml, or an enhanced-build change to the
   verification, are the two ways forward.
+- The enhanced build takes the second (records/patches.tsv `metro_unsigned_epix_home`,
+  enhanced/metro_unsigned_epix.hpp): with X360_METRO_UNSIGNED_EPIX=1 the Epix home download
+  also carries the dashboard's own unsigned-content flag 0x2000, so 9231CC70 accepts 800B0100.
+  The faithful build is unchanged. The live-signin capture opts in.
+- The genuine home: http://epix.xbox.com/epix/en-US/dashhome.xml still answers (18,898 bytes,
+  a 0x130-byte XSigner header that is all zero, then the post-2024 home: HOME, SOCIAL, SETTINGS).
+  Given it (--epix-home), the service drops the blank header and serves the XML; a signed copy
+  ("YTGR" header) would be served unchanged. It is an original, kept out of git.
 
 The service answers each step as the original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
 key (0x41) the client encrypts to; the matching private key is in `services/live/keys`. Like the

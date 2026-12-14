@@ -53,3 +53,17 @@ class ProfileTrace(unittest.TestCase):
         for module,plan in m.points().items():
             self.assertEqual(report[module]["covered"],len(plan))
         self.assertIn("CLargeButtonNavHelper::_ControlNavigateFilter",[x["api"] for x in report["generated_vk"]["points"]])
+
+
+class UnsignedEpixOverride(unittest.TestCase):
+    def test_opt_in_override_before_the_epix_reader_call(self):
+        from instrument_metro_profile import insert_unsigned_epix
+        source="\t// METRO_GUEST_PC 9231E864\n\tctx.r4.u64 = ctx.r31.u64;\n"
+        out=insert_unsigned_epix(source)
+        self.assertIn('std::getenv("X360_METRO_UNSIGNED_EPIX")',out)
+        self.assertIn("void metro_allow_unsigned_epix(PPCContext& ctx)",out)
+        self.assertLess(out.index("// METRO_GUEST_PC 9231E864"),out.index("metro_allow_unsigned_epix(ctx);"))
+        self.assertLess(out.index("metro_allow_unsigned_epix(ctx);"),out.index("ctx.r4.u64 = ctx.r31.u64;"))
+        with self.assertRaises(ValueError):
+            insert_unsigned_epix(out)
+        self.assertEqual(insert_unsigned_epix("// METRO_GUEST_PC 9231E868\n"),"// METRO_GUEST_PC 9231E868\n")

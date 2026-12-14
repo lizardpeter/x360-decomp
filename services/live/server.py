@@ -433,6 +433,8 @@ async def main() -> int:
                         help="the console's system.manifest, for the Live Hive's SMRevision")
     parser.add_argument("--system-online-manifest",
                         help="the system online manifest the console caches, for SOMRevision")
+    parser.add_argument("--epix-home",
+                        help="a genuine Epix dashhome.xml to serve instead of the service's own")
     args = parser.parse_args()
     handlers = [logging.StreamHandler()]
     if args.log:
@@ -449,6 +451,11 @@ async def main() -> int:
                      "system.online.manifest"] = open(args.system_online_manifest, "rb").read()
         LOG.info("Live Hive SOMRevision %s from %s, served under %s", LIVE_HIVE["SOMRevision"],
                  args.system_online_manifest, UPDATE_ROOT)
+    if args.epix_home:
+        epix.GENUINE_HOME = epix.genuine_home(open(args.epix_home, "rb").read())
+        LOG.info("Epix home: %s (%d bytes served)", args.epix_home, len(epix.GENUINE_HOME))
+    else:
+        LOG.info("Epix home: the service's own")
     loop = asyncio.get_running_loop()
     services = {}
     for port, handler in ((88, handle_kerberos), (3074, handle_gateway)):

@@ -1,2 +1,3 @@
 id	build	address	change	evidence	test	status
 metro_header_terminal_glyph	dash_17559	92227A60	Opt-in allowance for a terminal glyph up to eight pixels beyond the observed Home or Movies tab width	46536588382;46553236382	Original 720p layout trace and metro-native-text-fit capture	in_review
+metro_unsigned_epix_home	dash_17559	9231E864	Opt-in (X360_METRO_UNSIGNED_EPIX=1) adds the dashboard's own unsigned-content flag 0x2000 to signature-checked Epix home downloads (flags 0x723), so the project's Live service can serve dashhome.xml without Microsoft's XSigner signature	49214004918	Epix reader status trace (8B010008 without the override) and metro-native-live-signin capture	in_review

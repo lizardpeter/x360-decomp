@@ -69,6 +69,9 @@ if [[ "$variant" == live-signin ]]; then
   python3 "$script_dir/../services/live/accounts.py" create "$gamertag" "$out/live-account.bin" \
     | tee "$out/live-account.txt"
   export X360_METRO_LIVE_ACCOUNT="$out/live-account.bin"
+  # Enhanced, opt-in (records/patches.tsv metro_unsigned_epix_home): the dashboard takes the
+  # Live service's home without Microsoft's signature.
+  export X360_METRO_UNSIGNED_EPIX=1
 fi
 # The system extended partition of a console updated to 17559 (the system update's loose
 # $SystemUpdate files and system.manifest), a fresh writable copy per run: XAM's package
@@ -99,6 +102,10 @@ if [ "${X360_METRO_PROFILE_PROBE:-0}" = 1 ]; then
   export X360_METRO_GUIDE_TRACE=1
   export X360_METRO_GUIDE_UI="${X360_METRO_GUIDE_UI:-1}"
   profile_args=(--hid.guide_button=true --hid.keybind_guide=F9)
+fi
+# A genuine Epix home (target.toml epix_dashhome_en_us), when the run has one.
+if [ -n "${X360_METRO_EPIX_HOME:-}" ]; then
+  live_args+=(--epix-home "$X360_METRO_EPIX_HOME")
 fi
 # The project's own Live service, reached through the hosted router at port + offset.
 live_offset=20000

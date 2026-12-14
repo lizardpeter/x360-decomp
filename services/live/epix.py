@@ -12,7 +12,7 @@ slotgroup, slot, deepasset, onclick, condition, metadata ...): channel ids HOME,
 VIDEO, APPS and SETTINGS, the layout templates and icons the dashboard carries (epix://,
 common://), its own command names (EcNavToURI, EcShowGamerCard ...) and its own resource strings
 (%EvResStr(id)%). Microsoft's own home pages, with their marketplace promotions, are gone; this is
-the service's own home. It offers what the console and this service can do: the disc tray, pins,
+the service's own home, served unless it is given a genuine one (--epix-home). It offers what the console and this service can do: the disc tray, pins,
 recently played, the member's profile, the libraries and the settings. Marketplace browsing and
 search, which this service does not provide, are shown disabled, as the offline home shows them.
 """
@@ -187,6 +187,27 @@ def home_manifest() -> bytes:
             f"<defaultchannelid>HOME</defaultchannelid>{body}</manifest>").encode("utf-8")
 
 
+# A genuine home the service was given (--epix-home), served instead of its own.
+GENUINE_HOME: bytes | None = None
+XSIGNER_HEADER = 0x130
+XSIGNER_MAGIC = b"YTGR"
+
+
+def genuine_home(data: bytes) -> bytes:
+    """The bytes to serve for a genuine dashhome.xml. A signed one (an XSigner header, "YTGR",
+    0x130 bytes, before the XML; XamVerifyXSignerSignatureHelper) is served unchanged, and the
+    original dashboard verifies it. A copy whose header is all zero carries no signature: the
+    header is dropped and the XML served alone, which the dashboard takes only with the opt-in
+    unsigned-home override (enhanced/metro_unsigned_epix.hpp)."""
+    if data[:4] == XSIGNER_MAGIC:
+        return data
+    if len(data) > XSIGNER_HEADER and not any(data[:XSIGNER_HEADER]):
+        data = data[XSIGNER_HEADER:]
+    if not data.lstrip(b"\xef\xbb\xbf").startswith(b"<?xml"):
+        raise ValueError("not a dashhome.xml")
+    return data
+
+
 def lookup(path: str) -> bytes | None:
     """The file for a request under PATH_PREFIX: <locale>/<name>. One home serves every locale;
     the dashboard's own resource strings are localized on the console."""
@@ -194,5 +215,5 @@ def lookup(path: str) -> bytes | None:
         return None
     parts = path[len(PATH_PREFIX):].split("/")
     if len(parts) == 2 and parts[0] and parts[1] == HOME_MANIFEST:
-        return home_manifest()
+        return GENUINE_HOME if GENUINE_HOME is not None else home_manifest()
     return None

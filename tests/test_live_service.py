@@ -20,6 +20,7 @@ import connsrv  # noqa: E402
 import der  # noqa: E402
 import gateway  # noqa: E402
 import kerberos  # noqa: E402
+import epix  # noqa: E402
 import server  # noqa: E402
 import xcrypto  # noqa: E402
 import xsp  # noqa: E402
@@ -745,3 +746,25 @@ class EpixHomeTest(unittest.TestCase):
     def test_other_files_are_not_found(self):
         answer = server.update_request(b"GET /epix/en-US/ad.jpg HTTP/1.1\r\n\r\n")
         self.assertIn(b"404 Not Found", answer.split(b"\r\n", 1)[0])
+
+
+class GenuineEpixHomeTest(unittest.TestCase):
+    XML = b'\xef\xbb\xbf<?xml version="1.0" encoding="utf-8"?>\r\n<manifest><id>dashhome</id></manifest>'
+
+    def test_a_blank_signature_header_is_dropped(self):
+        self.assertEqual(epix.genuine_home(bytes(0x130) + self.XML), self.XML)
+
+    def test_a_signed_home_is_served_unchanged(self):
+        signed = b"YTGR" + bytes(0x12C) + self.XML
+        self.assertEqual(epix.genuine_home(signed), signed)
+
+    def test_other_files_are_refused(self):
+        with self.assertRaises(ValueError):
+            epix.genuine_home(b"\x01" * 0x200)
+
+    def test_the_console_gets_the_genuine_home(self):
+        epix.GENUINE_HOME = self.XML
+        try:
+            self.assertEqual(epix.lookup("/epix/en-US/dashhome.xml"), self.XML)
+        finally:
+            epix.GENUINE_HOME = None

@@ -482,6 +482,30 @@ def insert_service_observer(source):
     return SERVICE_HELPER+"\n"+source
 
 
+UNSIGNED_EPIX_SOURCE=ROOT/"enhanced"/"metro_unsigned_epix.hpp"
+UNSIGNED_EPIX_MARKER="// METRO_GUEST_PC 9231E864"
+
+
+def insert_unsigned_epix(source):
+    """The opt-in enhanced Epix home override (records/patches.tsv metro_unsigned_epix_home):
+    before dash 9231E864 passes the download flags (r30) to the Epix reader."""
+    lines=[l for l in source.splitlines() if l.strip()==UNSIGNED_EPIX_MARKER]
+    if not lines:
+        return source
+    if "metro_allow_unsigned_epix" in source:
+        raise ValueError("duplicate unsigned Epix override")
+    out=[]
+    for line in source.splitlines(keepends=True):
+        out.append(line)
+        if line.strip()==UNSIGNED_EPIX_MARKER:
+            p=line[:len(line)-len(line.lstrip())]
+            out.append(p+'if (const char* metro_mode=std::getenv("X360_METRO_UNSIGNED_EPIX"); '
+                       'metro_mode && metro_mode[0]==\'1\' && !metro_mode[1]) '
+                       'metro_allow_unsigned_epix(ctx);\n')
+    return ("\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"+
+            UNSIGNED_EPIX_SOURCE.read_text()+"\n"+"".join(out))
+
+
 def instrument(folder):
     report={};pending={}
     for module,plan in points().items():
@@ -495,6 +519,8 @@ def instrument(folder):
             source,hits=insert(original,module,plan)
             if module=="generated_xam":
                 source=insert_service_observer(source)
+            if module=="generated":
+                source=insert_unsigned_epix(source)
             if source!=original:
                 pending[path]=source
             total.update(hits)
