@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import accounts  # noqa: E402
 import connsrv  # noqa: E402
+import epix  # noqa: E402
 import der  # noqa: E402
 import gateway  # noqa: E402
 import liveinfo  # noqa: E402
@@ -240,7 +241,7 @@ CONSOLE_ADDRESS = bytes([10, 36, 0, 100])
 # EpixXManManifestUriPath; 9232C2B0 joins them with the manifest's name and puts the console's
 # locale in place of "$locale"). Until one arrives it shows its built-in dashhome-offline.xml,
 # whose home tile asks to connect to Xbox Live. The service names its own manifest root, on the
-# plain HTTP service below, which logs what the console asks for.
+# plain HTTP service below, which serves the service's own home (epix.py).
 EPIX_ROOT = "http://manifest.xboxlive.com/epix/"
 EPIX_MANIFEST_PATH = "$locale/"
 LIVE_HIVE: dict[str, str] = {"SOMRevision": "", "EpixXManUriRoot": EPIX_ROOT,
@@ -354,7 +355,7 @@ GATEWAY = gateway.Gateway(KDC, CONSOLE_ADDRESS, service=service_request)
 
 
 # The plain HTTP service: update downloads under http://download.xbox.com/content, as
-# UpdateUriRoot1 names it, and the Epix manifests under EPIX_ROOT. The
+# UpdateUriRoot1 names it, and the Epix home manifest under EPIX_ROOT. The
 # console fetches <root>/fffe07d1/manifests/<SOMRevision>/system.online.manifest over plain HTTP
 # (the hosted router carries TCP to this port). Only files the service was given are served.
 UPDATE_ROOT = "http://download.xbox.com/content"
@@ -365,17 +366,20 @@ def update_request(request: bytes) -> bytes:
     """The answer to one HTTP request for an update file, logged in full."""
     head = request.split(b"\r\n\r\n", 1)[0].decode("latin-1")
     LOG.info("update request: %r", head)
+    content_type = "application/octet-stream"
     parts = head.split("\r\n", 1)[0].split()
     path = parts[1] if len(parts) >= 2 else ""
     if len(parts) < 3 or parts[0] not in ("GET", "HEAD"):
         status, body = "400 Bad Request", b""
     elif path in UPDATE_FILES:
         status, body = "200 OK", UPDATE_FILES[path]
+    elif (page := epix.lookup(path)) is not None:
+        status, body, content_type = "200 OK", page, "text/xml"
     else:
         LOG.warning("update request for a file the service does not have: %s", path)
         status, body = "404 Not Found", b""
     LOG.info("update answer: %s, %d bytes", status, len(body))
-    head_out = (f"HTTP/1.1 {status}\r\nContent-Type: application/octet-stream\r\n"
+    head_out = (f"HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\n"
                 f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode()
     return head_out + (body if parts and parts[0] != "HEAD" else b"")
 

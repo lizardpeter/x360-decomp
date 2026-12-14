@@ -4,6 +4,7 @@ import os
 import hmac
 import hashlib
 import struct
+from xml.etree import ElementTree
 import sys
 import tempfile
 import json
@@ -721,3 +722,26 @@ class AccountTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EpixHomeTest(unittest.TestCase):
+    def test_the_console_gets_the_service_home(self):
+        # Run 49205560497's request.
+        answer = server.update_request(b"GET /epix/en-US/dashhome.xml HTTP/1.1\r\n"
+                                       b"Host:manifest.xboxlive.com\r\n\r\n")
+        head, body = answer.split(b"\r\n\r\n", 1)
+        self.assertIn(b"200 OK", head)
+        self.assertIn(b"Content-Type: text/xml", head)
+        manifest = ElementTree.fromstring(body)
+        self.assertEqual(manifest.findtext("id"), "nuihub")
+        self.assertEqual([c.findtext("id") for c in manifest.findall("channel")],
+                         ["HOME", "social", "GAMES", "VIDEO", "APPS", "SETTINGS"])
+        home = manifest.find("channel/channeldef")
+        self.assertEqual(len(home.findall("slotgroup")), 4)
+        self.assertNotIn(b"EcConnectToLive", body)
+        self.assertEqual(len(manifest.find("channel[id='SETTINGS']/channeldef")
+                             .findall("slotgroup")), 8)
+
+    def test_other_files_are_not_found(self):
+        answer = server.update_request(b"GET /epix/en-US/ad.jpg HTTP/1.1\r\n\r\n")
+        self.assertIn(b"404 Not Found", answer.split(b"\r\n", 1)[0])

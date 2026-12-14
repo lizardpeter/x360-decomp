@@ -223,8 +223,13 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   harness now reads that blade turned upright, since the Guide writes the gamertag down it.
 - The home still shows the built-in offline channel: the hub's channels come from an Epix
   manifest the dashboard downloads from the Live Hive's EpixXManUriRoot and
-  EpixXManManifestUriPath, which the service now names (requests are logged; none is served
-  yet). /Lists/QueryDownloadQueues.ashx answers with no queues.
+  EpixXManManifestUriPath, which the service names. Run 49205560497: the Live step passes
+  (gamertag read from the Guide blade) and the dashboard asks for
+  `http://manifest.xboxlive.com/epix/en-US/dashhome.xml` every minute. The service now answers
+  with its own home (services/live/epix.py): disc tray, the member's profile, pins and recent on
+  home; the libraries in games, video and apps (marketplace slots disabled, as the service has
+  none); the settings channel; the dashboard's built-in social channel.
+  /Lists/QueryDownloadQueues.ashx answers with no queues.
 
 The service answers each step as the original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
 key (0x41) the client encrypts to; the matching private key is in `services/live/keys`. Like the
