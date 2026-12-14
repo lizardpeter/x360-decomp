@@ -230,6 +230,14 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   home; the libraries in games, video and apps (marketplace slots disabled, as the service has
   none); the settings channel; the dashboard's built-in social channel.
   /Lists/QueryDownloadQueues.ashx answers with no queues.
+- Run 49214004918: the dashboard downloads that home and refuses it. Its Epix reader (dash
+  9232F518) returns 8B010008: the download is opened with flags 0x723, whose 0x100 bit makes
+  9231CC70 check the file's XSigner signature through XamVerifyXSignerSignature (XAM ordinal
+  0xB4A), and an unsigned file fails (800B0100 is let through only with flag 0x2000, which the
+  retail path never sets). The homepage manager then loads dashhome-offline.xml again. A home
+  manifest the 17559 dashboard accepts must carry Microsoft's XSigner signature, so the service
+  cannot supply one; a genuine signed dashhome.xml, or an enhanced-build change to the
+  verification, are the two ways forward.
 
 The service answers each step as the original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
 key (0x41) the client encrypts to; the matching private key is in `services/live/keys`. Like the
