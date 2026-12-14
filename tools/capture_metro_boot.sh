@@ -556,15 +556,16 @@ PY
       local frame="$1" n
       for n in 1 2 3 4 5 6; do
       dialog=$((answered + 1))
-      if grep -qi 'data sharing' "$out/$frame.txt"; then
+      # OCR runs the title together ("DataSharing") and puts the status code on a line of its
+      # own (run 49185999565).
+      if grep -qiE 'data[[:space:]]*sharing' "$out/$frame.txt"; then
         printf 'live_dialog_%d=data_sharing\n' "$dialog" >> "$out/receipt.txt"
         pulse_key s 0002 || live_failed dialog_focus_input_failed
         settle 4 dialog_frames_stalled
         pulse_key space 1000 || live_failed dialog_input_failed
       else
-        code="$(grep -oiE 'status code:? *[0-9a-f]{8}' "$out/$frame.txt" | head -n1 |
-                grep -oiE '[0-9a-f]{8}$' || true)"
-        [ -n "$code" ] || return 0
+        grep -qiE 'status[[:space:]]*code' "$out/$frame.txt" || return 0
+        code="$(grep -oiwE '[0-9a-f]{7,8}' "$out/$frame.txt" | head -n1 || true)"
         printf 'live_dialog_%d=status_%s\n' "$dialog" "$code" >> "$out/receipt.txt"
         pulse_key space 1000 || live_failed dialog_input_failed
       fi
