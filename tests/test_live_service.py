@@ -334,6 +334,18 @@ class XspTest(unittest.TestCase):
         ack = xsp.open_datagram(replies[0], keys.hmac_58, keys.key_68, keys.iv_78)
         self.assertEqual(ack.payload, bytes.fromhex("0653") + struct.pack("<H", 12) + ident)
 
+    def test_gateway_pulses_open_associations(self):
+        keys = gateway.GatewayKeys(*(os.urandom(16) for _ in range(6)))
+        gw = gateway.Gateway(server.KDC, bytes(4))
+        gw.associations[0x82D695] = gateway.Association(bytes.fromhex("00112233"), 0x82D695, keys,
+                                                         bytes(16), None)
+        pulses = gw.keepalives()
+        self.assertEqual(len(pulses), 1)
+        self.assertEqual(pulses[0][1:4], bytes.fromhex("112233"))
+        pulse = xsp.open_datagram(pulses[0], keys.hmac_58, keys.key_68, keys.iv_78)
+        self.assertEqual(xsp.parse_secmsg(pulse.payload), (xsp.SECMSG_PULSE, b""))
+        self.assertEqual(len(pulse.payload), 4)  # IpRecvSecMsg takes 0x0153 of exactly 4 bytes
+
     def test_console_request_datagrams(self):
         """Datagrams whose clear remainder is the whole header (pad 0) and 13 bytes (pad 3)."""
         path = Path(__file__).with_name("data") / "live_xsp_request.txt"

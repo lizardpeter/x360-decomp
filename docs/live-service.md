@@ -213,6 +213,11 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   account), profile settings sync (kept per member and title in services/live/state), and XSTS
   tokens: a WS-Trust 1.3 response whose RequestedSecurityToken, the part XAM keeps, is a SAML 2.0
   assertion the service issues and records for the relying party.
+- Run 49196088727: the member stayed on Live for 28.5 s; then the console deleted its gateway
+  association (reason 6) and the Guide offered "Connect to Xbox Live". The console ends an
+  association it has heard nothing on for its timeout (SecRegProbe) and does not pulse it once
+  it is up, so the gateway now pulses every association every 10 s (the interval its key
+  exchange gives the console).
 
 The service answers each step as the original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
 key (0x41) the client encrypts to; the matching private key is in `services/live/keys`. Like the

@@ -341,6 +341,9 @@ def points():
     for module,extra in FILTER_TRACE.items():
         if set(extra)&set(result[module]):raise ValueError("duplicate filter trace")
         result[module].update(extra)
+    # The Live Hive lookup both XamQueryLiveHiveA and W reach (8169AA48, the key in r3): which
+    # keys the signed-in dashboard asks GetLiveConfig's hive for.
+    xam[0x8169AA48]=("LiveHiveLookup","entry")
     result["generated_sep_guide_tfa"]={0x901231E8:("luaG_runerror","entry"),
                                        0x9011E1C0:("luaL_error","entry"),
                                        0x90120240:("luaD_throw","entry")}
@@ -357,7 +360,7 @@ def verify_storage_join(report):
 # Sites that report guest strings: address -> ("failed" or "always", registers holding strings).
 # 816EDDD4: ScanPackagesOnDevice after checking one manifest item (r3 status, r27 name).
 # 816EF870: XamContentOpenPackageFile entry (r3 and r4, the paths it is given).
-PATH_TRACES={"generated_xam":{0x816E9950:("always",("r4",)),0x816EDDD4:("failed",("r27",)),
+PATH_TRACES={"generated_xam":{0x8169AA48:("always",("r3",)),0x816E9950:("always",("r4",)),0x816EDDD4:("failed",("r27",)),
                                0x8168BFE0:("always",("r3","r30")),0x816EF870:("always",("r3","r4"))},
              # Guide.TFA's Lua runtime: luaG_runerror (901231E8, the format in r4 and the operand
              # and type names in r5-r8) and luaL_error (9011E1C0, the format in r4 and its first

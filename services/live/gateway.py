@@ -372,6 +372,20 @@ class Gateway:
         return [association.seal(xsp.Packet(
             xsp.KIND_SECMSG, 0, xsp.secmsg(xsp.SECMSG_CHANGE_USERS_ACK, ident)))]
 
+    # The console ends an association it has heard nothing on for its timeout (SecRegProbe,
+    # 2015 reference 8187D2C0: SecRegSetTerm with reason 6 once the time since the last packet
+    # from the gateway passes the association's timeout), and does not pulse it itself once it
+    # is up. The key exchange gives it the timers (20, 60), which it scales by 5 ticks of about
+    # 0.1 s: a 10 s pulse interval and a 30 s timeout (run 49196088727 deleted the member's
+    # association 28.5 s after the gateway's last packet). The gateway pulses every association
+    # at that interval with a header-only 0x0153, which IpRecvSecMsg takes.
+    PULSE_INTERVAL = 10.0
+
+    def keepalives(self) -> list[bytes]:
+        """A sealed 0x0153 pulse for every open association."""
+        return [association.seal(xsp.Packet(xsp.KIND_SECMSG, 0, xsp.secmsg(xsp.SECMSG_PULSE, b"")))
+                for association in self.associations.values()]
+
     def secure(self, datagram: bytes) -> list[bytes]:
         """A datagram on an open association: a secure message or a TCP segment."""
         spi = int.from_bytes(datagram[1:4], "big")

@@ -45,12 +45,14 @@ class Service(asyncio.DatagramProtocol):
         self.port = port
         self.handler = handler
         self.transport: asyncio.DatagramTransport | None = None
+        self.peer = None  # the address the last datagram came from
 
     def connection_made(self, transport):
         self.transport = transport
 
     def datagram_received(self, data: bytes, addr):
         LOG.info("port %d <- %s:%d %d bytes", self.port, addr[0], addr[1], len(data))
+        self.peer = addr
         try:
             replies = self.handler(data) or []
         except Exception:  # a malformed request must not stop the service
@@ -393,6 +395,18 @@ def handle_gateway(data: bytes) -> list[bytes]:
         return []
 
 
+async def pulse_gateway(service: Service) -> None:
+    """Keeps the console's gateway associations alive (Gateway.keepalives)."""
+    while True:
+        await asyncio.sleep(gateway.Gateway.PULSE_INTERVAL)
+        if service.peer is None or service.transport is None:
+            continue
+        for datagram in GATEWAY.keepalives():
+            LOG.info("port 3074 -> %s:%d %d bytes (pulse)", service.peer[0], service.peer[1],
+                     len(datagram))
+            service.transport.sendto(datagram, service.peer)
+
+
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--host", default="127.0.0.1")
@@ -419,11 +433,13 @@ async def main() -> int:
         LOG.info("Live Hive SOMRevision %s from %s, served under %s", LIVE_HIVE["SOMRevision"],
                  args.system_online_manifest, UPDATE_ROOT)
     loop = asyncio.get_running_loop()
+    services = {}
     for port, handler in ((88, handle_kerberos), (3074, handle_gateway)):
         bound = port + args.port_offset
-        await loop.create_datagram_endpoint(lambda p=port, h=handler: Service(p, h),
-                                            local_addr=(args.host, bound))
+        _, services[port] = await loop.create_datagram_endpoint(
+            lambda p=port, h=handler: Service(p, h), local_addr=(args.host, bound))
         LOG.info("serving Live port %d on %s:%d", port, args.host, bound)
+    loop.create_task(pulse_gateway(services[3074]))
     await asyncio.start_server(handle_update, args.host, 80 + args.port_offset)
     LOG.info("serving update downloads (TCP port 80) on %s:%d", args.host, 80 + args.port_offset)
     await web.serve(args.host, 443 + args.port_offset)
