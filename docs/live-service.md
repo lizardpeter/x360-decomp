@@ -246,6 +246,14 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   a 0x130-byte XSigner header that is all zero, then the post-2024 home: HOME, SOCIAL, SETTINGS).
   Given it (--epix-home), the service drops the blank header and serves the XML; a signed copy
   ("YTGR" header) would be served unchanged. It is an original, kept out of git.
+- Run 49230357731: the dashboard reads the genuine home (status 0) and shows it: home and
+  settings channels, Open Tray, My Pins, Recent, My Games, My Apps, the "next-gen" promotion.
+  Still missing: the two promotion images (on cms-assets.xboxservices.com and
+  download-ssl.xboxlive.com), and the home's system extensions, which the console then asks
+  download.xbox.com for by SHA-1 from the system online manifest:
+  /content/fffe07d1/files/060704740E5A28EBA145EAAAF9EC6B427F9D430D/luaext.xex and
+  /content/fffe07d1/files/908E27CB2FDD32E63A41A4A062048F8522D27C8D/Dash.Social.lex (the social
+  channel). The service does not have them; both are answered 404.
 
 The service answers each step as the original client reads it (tests/test_live_service.py). The hosted kernel serves the XMACS public
 key (0x41) the client encrypts to; the matching private key is in `services/live/keys`. Like the
