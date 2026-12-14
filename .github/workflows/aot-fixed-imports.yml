@@ -88,7 +88,7 @@ jobs:
             python tools/fetch_originals.py --only system_update
             python tools/stage_system_ext_partition.py --output build/system-ext-partition --receipt build/receipts/system-ext-partition.json
             python tools/fetch_originals.py --only system_online_manifest
-            for id in epix_dashhome_en_us epix_dashhome_2012 epix_classic system_online_luaext system_online_dash_search system_online_dash_social; do
+            for id in epix_dashhome_en_us epix_2012 epix_classic system_online_luaext system_online_dash_search system_online_dash_social; do
               python tools/fetch_originals.py --only "$id"
             done
             python tools/stage_live_content.py
@@ -491,7 +491,7 @@ jobs:
           X360_METRO_SYSTEM_AUX: ${{ github.workspace }}/build/system-aux-partition
         run: |
           export X360_METRO_LIVE_CONTENT="$PWD/build/live-content"
-          export X360_METRO_EPIX_LAYOUT=classic
+          export X360_METRO_EPIX_LAYOUT=2012
           if ! command -v tesseract >/dev/null; then
             sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
           fi

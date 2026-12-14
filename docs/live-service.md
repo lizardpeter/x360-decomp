@@ -260,9 +260,10 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   bing/home/social/games/movies & tv/apps/settings hub with its images, from
   konroi/XboxArchive). `--epix-layout` picks the default; `python3 services/live/epix.py
   --content build/live-content <layout>` writes state/epix-layout, which the service reads on
-  each request, so a running console switches at its next poll (about a minute). A `2012`
-  layout (epix_dashhome_2012, a launch-era hub from Elijiahwrapper/metro.early.io) is staged too;
-  it uses layout templates (template11, 15, 19, 24) the 17559 dashboard no longer carries.
+  each request, so a running console switches at its next poll (about a minute). The `2012`
+  layout (epix_2012) is a 2012 hub from Elijiahwrapper/metro.early.io with the 136 of its 164
+  assets epix.xbox.com/shaXam still serves; its video and apps channels use templates (template11,
+  19) 17559 no longer carries. The live-signin capture shows `2012`.
 - Run 49307987022: the classic hub shows (home, games, movies & tv, apps, settings; the Gold
   promotion image, Search, Need Help?, Microsoft Movies & TV, My Apps, My Games). Its bing
   channel needs Dash.Search.lex, now pinned too.

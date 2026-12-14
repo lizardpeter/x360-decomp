@@ -259,11 +259,13 @@ def lookup(path: str) -> bytes | None:
 
 
 ASSET = re.compile(r"(?:/assets|/shaxam/[0-9]{4})/[0-9a-f]{2}/[0-9a-f]{2}/([0-9a-f\-]{36})\."
-                   r"(jpg|jpeg|png)")
+                   r"(jpg|jpeg|png|lzp|wmv|xml)")
+ASSET_TYPES = {"png": "image/png", "lzp": "application/octet-stream", "wmv": "video/x-ms-wmv",
+               "xml": "text/xml"}
 
 
 def asset(path: str) -> tuple[bytes, str] | None:
-    """An image a genuine layout shows, asked for as its asset path
+    """An image, video, package or Epix XML a genuine layout shows, asked for as its asset path
     (compass.xboxlive.com/assets/44/ff/44ff20d8-....jpg?n=..., or epix.xbox.com/shaXam/0201/a2/78/
     a2784c69-....PNG?v=1), from the current layout's
     assets/, by asset id."""
@@ -276,7 +278,7 @@ def asset(path: str) -> tuple[bytes, str] | None:
     file = CONTENT / "epix" / layout / "assets" / f"{match[1]}.{match[2]}"
     if not file.is_file():
         return None
-    return file.read_bytes(), "image/png" if match[2] == "png" else "image/jpeg"
+    return file.read_bytes(), ASSET_TYPES.get(match[2], "image/jpeg")
 
 
 def main() -> int:
