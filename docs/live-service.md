@@ -281,6 +281,22 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   2012 manifest (201,755 bytes) ended 80072EE2 (internet timeout) in the dashboard's
   downloader although the service answered at once; the reader's status is now traced on every
   poll to see how the later ones end.
+- Run 49387069279: with the online extensions cached and recompiled, every layout shows the
+  bing and social tabs. Two root causes kept the home from following a layout switch:
+  - The router sent the service's whole answer at once (the 2013 manifest is 176,065 bytes)
+    without regard to the guest's receive window and never resent a segment, so a manifest
+    fetch stalled until the downloader's 15 s timeout (80072EE2). The router now queues the
+    service's bytes, sends only what the guest's window allows, frees them as the guest
+    acknowledges, and resends from the first unacknowledged byte after three duplicate
+    acknowledgements or its timer (250 ms doubling to 4 s); its FIN follows the last byte.
+  - The reader compares the manifest's digest with the previous one (dash 9232F674) and
+    reports 8B01000D, unchanged, when they match. The digest is what XamVerifyXSignerSignature
+    takes from the signature, so every accepted unsigned manifest carried 20 zero bytes and all
+    but the first counted as unchanged. The opt-in override (records/patches.tsv
+    metro_unsigned_epix_digest) records the content's SHA-1 there when 9231CC70 accepts an
+    unsigned download.
+  XAM then asked for Dash.MP.Core.xex (80070490 at \\sap\\online\\20446700); it is pinned,
+  cached and recompiled like the others.
 - Run 49307987022: the classic hub shows (home, games, movies & tv, apps, settings; the Gold
   promotion image, Search, Need Help?, Microsoft Movies & TV, My Apps, My Games). Its bing
   channel needs Dash.Search.lex, now pinned too.

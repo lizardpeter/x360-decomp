@@ -116,6 +116,12 @@ bytes = 1347584
 sha256 = "6ef972c81031f2b557bf9510afeaddc42145bc29b9a0eeddefd980ca52d51ea1"
 
 [[source]]
+id = "system_online_dash_mp_core"
+key = "x360/Xbox360-Metro-V2-17559/live/system-online/CDB0C5E353DE33EB87479C8770756D70F1B525E6/Dash.MP.Core.xex"
+bytes = 729088
+sha256 = "b47f40d0e53fdb887b8a289c95e955fd81e2165354453a1becb129ec75829631"
+
+[[source]]
 id = "system_online_dash_social"
 key = "x360/Xbox360-Metro-V2-17559/live/system-online/908E27CB2FDD32E63A41A4A062048F8522D27C8D/Dash.Social.lex"
 bytes = 925696

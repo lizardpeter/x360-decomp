@@ -67,3 +67,13 @@ class UnsignedEpixOverride(unittest.TestCase):
         with self.assertRaises(ValueError):
             insert_unsigned_epix(out)
         self.assertEqual(insert_unsigned_epix("// METRO_GUEST_PC 9231E868\n"),"// METRO_GUEST_PC 9231E868\n")
+
+    def test_digest_hook_where_an_unsigned_download_is_accepted(self):
+        from instrument_metro_profile import insert_unsigned_epix
+        source="\t// METRO_GUEST_PC 9231CCBC\n\tctx.r3.s64 = 0;\n"
+        out=insert_unsigned_epix(source)
+        self.assertIn("void metro_digest_unsigned_epix(PPCContext& ctx)",out)
+        self.assertIn("struct MetroSha1",out)
+        self.assertLess(out.index("// METRO_GUEST_PC 9231CCBC"),out.index("metro_digest_unsigned_epix(ctx);"))
+        self.assertLess(out.index("metro_digest_unsigned_epix(ctx);"),out.index("ctx.r3.s64 = 0;"))
+        self.assertNotIn("metro_allow_unsigned_epix(ctx);",out)

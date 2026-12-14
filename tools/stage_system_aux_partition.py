@@ -40,7 +40,7 @@ def revision(data: bytes) -> int:
 
 # The extensions the 17559 home loads (target.toml system_online_*).
 EXTENSIONS = ("system_online_luaext", "system_online_dash_search", "system_online_dash_social",
-              "system_online_dash_contentexplorer")
+              "system_online_dash_contentexplorer", "system_online_dash_mp_core")
 
 
 def extension_version(manifest: bytes, name: str) -> int:

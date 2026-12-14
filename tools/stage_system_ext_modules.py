@@ -22,7 +22,8 @@ The online system extensions (ONLINE) are recompiled the same way. The system on
 them; XAM's demand-update fetcher keeps them in the system auxiliary partition's online cache
 (\\sap\\online\\<version>\\<name>, staged by tools/stage_system_aux_partition.py) and loads
 them from there: luaext.xex (the Lua runtime of the hub's Lua tiles), Dash.Search.lex (bing),
-Dash.Social.lex (social) and Dash.MP.ContentExplorer.lex (recommendation slots). They are pinned
+Dash.Social.lex (social), Dash.MP.ContentExplorer.lex (recommendation slots) and
+Dash.MP.Core.xex (the marketplace core the hub asks for next, run 49387069279). They are pinned
 originals (target.toml system_online_*), read here from originals/.
 """
 import argparse
@@ -96,6 +97,11 @@ ONLINE = {
                                     "ffb64d56258c99317a836459b0c4438c408c5ee6c1ceb4e85c1f8c8174b1fa1f",
                                     0x9B100000, 1343488, 0x9B102000, 59,
                                     {"dash.xex": 3, "xboxkrnl.exe": 36}),
+    "Dash.MP.Core.xex": ("system_online_dash_mp_core",
+                         "b47f40d0e53fdb887b8a289c95e955fd81e2165354453a1becb129ec75829631",
+                         "3d94b453651177ed66a7e3a1dc9df1cffb7716c327333552f4583ba6566c4257",
+                         0x9EBF0000, 716800, 0x9EC00000, 1174,
+                         {"dash.xex": 132, "xam.xex": 100, "xboxkrnl.exe": 80}),
 }
 
 
