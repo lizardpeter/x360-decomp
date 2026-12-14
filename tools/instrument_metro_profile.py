@@ -344,6 +344,12 @@ def points():
     # The Live Hive lookup both XamQueryLiveHiveA and W reach (8169AA48, the key in r3): which
     # keys the signed-in dashboard asks GetLiveConfig's hive for.
     xam[0x8169AA48]=("LiveHiveLookup","entry")
+    # The dashboard's Epix manifest reader (dash 9232F518): its status as it returns (r30 at
+    # 9232F748; 8B01000D is a digest mismatch, 8B010007 a manifest with no channels) and the
+    # homepage manager's offline fallback (9232BA40, its result r26 at 9232BBD4).
+    result["generated"]={0x9232F518:("EpixReadManifest","entry",("r3","r4","lr")),
+                         0x9232F748:("EpixReadManifest","status",("r30","r28")),
+                         0x9232BBD4:("EpixHomepageFallback","result",("r26","r27"))}
     result["generated_sep_guide_tfa"]={0x901231E8:("luaG_runerror","entry"),
                                        0x9011E1C0:("luaL_error","entry"),
                                        0x90120240:("luaD_throw","entry")}
