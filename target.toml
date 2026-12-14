@@ -77,6 +77,16 @@ bytes = 157419520
 sha256 = "10ff5b37dd39b6dbafbf903851f215a2cc37c3caa0bd867e310e1836b42c45b5"
 
 [[source]]
+# 2013: the retail US hub of 23 September 2013 (bing, home, social, games, tv & movies, music,
+# apps, settings): the Internet Archive's copy of epix.xbox.com/epix/en-US/dashhome.xml
+# (web.archive.org 20130923230253), the XML after its XSigner header (the upload re-encoded the
+# signature bytes), with all 100 assets it names from epix.xbox.com/shaXam.
+id = "epix_2013"
+key = "x360/Xbox360-Metro-V2-17559/live/epix/layouts/2013.tar"
+bytes = 7874560
+sha256 = "ce28dd98ab532b55ae908d1750e24e2e7d28fb1197d2da4e7cf9b5cfd54c73b8"
+
+[[source]]
 # 2011: the Metro hub preview of summer 2011 ("DashHome New Hotness": bing, home, social, video,
 # games, music, apps, pre-release, settings) the Xbox companion app shipped as stub data
 # (mediaexplorer74/XBoxAssistant Programming.xml), with all 41 images from epix.xbox.com/shaXam.

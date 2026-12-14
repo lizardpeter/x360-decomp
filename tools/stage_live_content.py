@@ -7,6 +7,7 @@ From verified originals (target.toml):
                               movies & tv, apps, settings), its other Epix XML and its images
                               (konroi/XboxArchive, dashboard/)
   epix/2012/...               epix_2012: a 2012 hub (Elijiahwrapper/metro.early.io) and its assets
+  epix/2013/...               epix_2013: the retail US hub of September 2013 and its assets
   epix/2011/...               epix_2011: a 2011 hub (the Xbox companion app's stub data) and its assets
 Each layout archive holds dashhome.xml, assets/<asset id>.<ext> and files/<path>.
   system-online/<SHA-1>/<name>  the system online extensions the console downloads by hash
@@ -25,7 +26,7 @@ from prepare_recompilation import ROOT, config, original  # noqa: E402
 
 LAYOUT_FILES: dict[str, tuple[str, str]] = {}
 LAYOUT_ARCHIVES = {"epix_current": "current", "epix_classic": "classic", "epix_2012": "2012",
-                   "epix_2011": "2011"}
+                   "epix_2013": "2013", "epix_2011": "2011"}
 SYSTEM_ONLINE = ("system_online_luaext", "system_online_dash_search", "system_online_dash_social")
 
 

@@ -309,3 +309,8 @@ dash_17559 ... --kernel.live_port_offset=20000
 
 Protocol steps are added as the original XAM's requests are observed, in the order it sends them:
 machine account (XEMACS), Kerberos AS (XEAS) and TGS (XETGS), then the gateway.
+- `2013`: the retail US hub of 23 September 2013 from the Internet Archive (the only pre-2026
+  snapshot of epix.xbox.com/epix/en-US/dashhome.xml): bing, home, social, games, tv & movies,
+  music, apps, settings, every layout template 17559 carries, and all 100 assets still on
+  epix.xbox.com/shaXam. The archived file is XSigner-signed ("YTGR"); the copy pinned here lost
+  its signature bytes in upload, so it is served unsigned. The live-signin capture shows `2013`.
