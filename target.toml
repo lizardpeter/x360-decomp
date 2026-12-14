@@ -72,9 +72,9 @@ sha256 = "5690c8f933a7c7b54df030ef317a85aa9a1643769a016a915b59a9c00a662eca"
 # channel markers, "Culture: [en-US]"), with the 165 files epix.xbox.com/shaXam still serves
 # (27 on epix-preview.xbox.com no longer answer). Video and apps use templates 17559 lacks.
 id = "epix_2012"
-key = "x360/Xbox360-Metro-V2-17559/live/epix/layouts/2012.tar"
-bytes = 157419520
-sha256 = "10ff5b37dd39b6dbafbf903851f215a2cc37c3caa0bd867e310e1836b42c45b5"
+key = "x360/Xbox360-Metro-V2-17559/live/epix/layouts/2012-r2.tar"
+bytes = 165816320
+sha256 = "a264e43b2b8c8c31db02825fe07870a163dfaccf962b5dd91eab8b9c7c844903"
 
 [[source]]
 # 2013: the retail US hub of 23 September 2013 (bing, home, social, games, tv & movies, music,

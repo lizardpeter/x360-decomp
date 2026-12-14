@@ -281,6 +281,12 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   2012 manifest (201,755 bytes) ended 80072EE2 (internet timeout) in the dashboard's
   downloader although the service answered at once; the reader's status is now traced on every
   poll to see how the later ones end.
+- Run 49407267969: each layout switch reaches the home (2013, 2012, 2011, classic, current and
+  the service's own home all captured distinct). The 2012 test manifest names 27 assets on
+  epix-preview.xbox.com, which no longer answers; its Lua tile packages (.lzp: the advertising
+  slot, LiveTV and the XpSlot tiles) were missing, leaving those slots empty. epix.xbox.com
+  serves the same content-addressed paths, so the pinned 2012 layout (layouts/2012-r2.tar) now
+  carries them.
 - Run 49387069279: with the online extensions cached and recompiled, every layout shows the
   bing and social tabs. Two root causes kept the home from following a layout switch:
   - The router sent the service's whole answer at once (the 2013 manifest is 176,065 bytes)
