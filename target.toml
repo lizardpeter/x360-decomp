@@ -48,35 +48,42 @@ bytes = 6580
 sha256 = "38e5534205e0ec01b15e5129e70230574b0fa8c814500906386148fbbcd6e38a"
 
 [[source]]
-# The Epix home (dashhome.xml) the 17559 dashboard downloads once a member is on Live, as
-# http://epix.xbox.com/epix/en-US/dashhome.xml served it in December 2026: a 0x130-byte XSigner
-# header left all zero (unsigned), then the post-2024 home (HOME, SOCIAL, SETTINGS). Served by
-# services/live with the opt-in unsigned-home override (records/patches.tsv).
-id = "epix_dashhome_en_us"
-key = "x360/Xbox360-Metro-V2-17559/live/epix/en-US/dashhome.xml"
-bytes = 18898
-sha256 = "c461c68edd63ab177c0062f90c9c807c9c4be589ee19a418a14df1042ad34194"
+# Epix layouts the project's Live service serves (tools/stage_live_content.py), each a tar packed
+# by the project: dashhome.xml, assets/<asset id>.<ext> and files/<path>, the assets fetched in
+# December 2026 from the hosts the manifest names, recursively through its Epix XML.
+# current: the home epix.xbox.com/epix/en-US/dashhome.xml served (0x130-byte all-zero XSigner
+# header, then the post-2024 home) and its two images.
+id = "epix_current"
+key = "x360/Xbox360-Metro-V2-17559/live/epix/layouts/current.tar"
+bytes = 81920
+sha256 = "1437d72f737b59d294d484996a668388a7d92ea0cfe110b7c4cf6c071fb117a8"
 
 [[source]]
-# The classic Epix hub (bing, home, social, games, movies & tv, apps, settings) with the other Epix
-# XML it names and the images it shows, by asset id: konroi/XboxArchive dashboard/ (2024),
-# packed as a tar by the project. Served by services/live as the "classic" layout.
+# classic: the bing/home/social/games/movies & tv/apps/settings hub of about 2016-2019, from
+# konroi/XboxArchive dashboard/ with its archived images (16 compass.xboxlive.com images are
+# in neither the archive nor online).
 id = "epix_classic"
-key = "x360/Xbox360-Metro-V2-17559/live/epix/classic.tar"
-bytes = 1024000
-sha256 = "289730c13ee8e49e383caa45c0ecdbae2360c0be6a4531c4c45737a20ffdb426"
+key = "x360/Xbox360-Metro-V2-17559/live/epix/layouts/classic.tar"
+bytes = 1095680
+sha256 = "5690c8f933a7c7b54df030ef317a85aa9a1643769a016a915b59a9c00a662eca"
 
 [[source]]
-# A 2012 Epix hub (bing, home, social, TV providers, video, games, music, apps, settings) from
-# Elijiahwrapper/metro.early.io, with the tile images, videos and Epix XML it names that
-# epix.xbox.com/shaXam still served in December 2026 (136 of 164; epix-preview.xbox.com no
-# longer answers), packed as a tar by the project. Served as the "2012" layout. Its home, games,
-# music and settings use templates 17559 carries (template1, 3, 6); video and apps use ones it
-# does not (template11, 19).
+# 2012: a Microsoft test manifest of the 2012 hub (Elijiahwrapper/metro.early.io: "[B]"/"[C]"
+# channel markers, "Culture: [en-US]"), with the 165 files epix.xbox.com/shaXam still serves
+# (27 on epix-preview.xbox.com no longer answer). Video and apps use templates 17559 lacks.
 id = "epix_2012"
-key = "x360/Xbox360-Metro-V2-17559/live/epix/2012.tar"
-bytes = 155760640
-sha256 = "34dcd5815e03f1b9a46cc605f9c3730d32fb4580dc4e614ceb4f7719f461a194"
+key = "x360/Xbox360-Metro-V2-17559/live/epix/layouts/2012.tar"
+bytes = 157419520
+sha256 = "10ff5b37dd39b6dbafbf903851f215a2cc37c3caa0bd867e310e1836b42c45b5"
+
+[[source]]
+# 2011: the Metro hub preview of summer 2011 ("DashHome New Hotness": bing, home, social, video,
+# games, music, apps, pre-release, settings) the Xbox companion app shipped as stub data
+# (mediaexplorer74/XBoxAssistant Programming.xml), with all 41 images from epix.xbox.com/shaXam.
+id = "epix_2011"
+key = "x360/Xbox360-Metro-V2-17559/live/epix/layouts/2011.tar"
+bytes = 49100800
+sha256 = "c1dc2ead3c39b63550d898ea015cc05aee59b962c3280cb89e142b369618f8ae"
 
 [[source]]
 # System online extensions the 17559 home asks download.xbox.com for, by the SHA-1 the system

@@ -634,6 +634,29 @@ PY
     fi
     [[ "$shown" == true ]] || live_failed gamertag_not_shown
     printf 'live_signin_result=signed_in_by_join\n' | tee -a "$out/receipt.txt"
+    # Each other Epix layout the run names: switch the service to it, wait for the console's
+    # next home request (it asks about once a minute), and capture the home it then shows.
+    if [ -n "${X360_METRO_EPIX_SHOWCASE:-}" ] && [ -n "${X360_METRO_LIVE_CONTENT:-}" ]; then
+      pulse_key BackSpace 2000 || true
+      for layout in $X360_METRO_EPIX_SHOWCASE; do
+        asked="$(grep -c 'GET /epix/' "$out/live.log" || true)"
+        if ! python3 "$script_dir/../services/live/epix.py" --content "$X360_METRO_LIVE_CONTENT" \
+            "$layout" > /dev/null; then
+          printf 'live_layout_%s=not_staged\n' "$layout" >> "$out/receipt.txt"
+          continue
+        fi
+        polled=false
+        for _ in $(seq 1 150); do
+          kill -0 "$pid" 2>/dev/null || live_failed runtime_exited
+          sleep 1
+          if (( $(grep -c 'GET /epix/' "$out/live.log" || true) > asked )); then polled=true; break; fi
+        done
+        settle 30 "layout_${layout}_frames_stalled"
+        full_screen "live-layout-$layout" || live_failed layout_capture_failed
+        printf 'live_layout_%s=%s\n' "$layout" "$([[ $polled == true ]] && echo captured || echo not_polled)" \
+          >> "$out/receipt.txt"
+      done
+    fi
     exit 0
   fi
   # The signed-out Guide offers Sign In on X; the sign-in UI lists the one profile, chosen with A.

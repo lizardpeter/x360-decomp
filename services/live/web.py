@@ -28,7 +28,8 @@ STATE = Path(__file__).resolve().parent / "state"
 
 # The names the console's TLS client asks for.
 SERVER_NAMES = ("nexus.passport.com", "login.live.com", "login.passport.com", "*.passport.com",
-                "*.live.com", "*.passport-int.com", "*.live-int.com", "*.xboxlive.com")
+                "*.live.com", "*.passport-int.com", "*.live-int.com", "*.xboxlive.com",
+                "*.xbox.com", "*.xboxservices.com")
 
 
 def _openssl(*args: str) -> None:

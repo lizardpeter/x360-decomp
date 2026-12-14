@@ -270,6 +270,12 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
 - In the classic and 2012 hubs the console downloads luaext.xex, Dash.Search.lex and
   Dash.Social.lex, then sets them delete-on-close; the social channel does not appear. These are
   code modules, and this runtime runs only modules recompiled ahead of time.
+- Layouts are now bundles (target.toml epix_current, epix_classic, epix_2012, epix_2011):
+  dashhome.xml, assets/<asset id> and files/<path>, fetched recursively through the Epix XML
+  they name. `2011` is the summer 2011 Metro preview hub the Xbox companion app shipped as stub
+  data. cms-assets.xboxservices.com now resolves to the service too. The live-signin capture
+  shows `2012`, then switches the running service to each layout in X360_METRO_EPIX_SHOWCASE
+  and captures the home after the console's next poll (live-layout-<name>.png).
 - Run 49307987022: the classic hub shows (home, games, movies & tv, apps, settings; the Gold
   promotion image, Search, Need Help?, Microsoft Movies & TV, My Apps, My Games). Its bing
   channel needs Dash.Search.lex, now pinned too.

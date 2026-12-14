@@ -260,7 +260,7 @@ def lookup(path: str) -> bytes | None:
 
 ASSET = re.compile(r"(?:/assets|/shaxam/[0-9]{4})/[0-9a-f]{2}/[0-9a-f]{2}/([0-9a-f\-]{36})\."
                    r"(jpg|jpeg|png|lzp|wmv|xml)")
-ASSET_TYPES = {"png": "image/png", "lzp": "application/octet-stream", "wmv": "video/x-ms-wmv",
+ASSET_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "lzp": "application/octet-stream", "wmv": "video/x-ms-wmv",
                "xml": "text/xml"}
 
 
@@ -269,16 +269,27 @@ def asset(path: str) -> tuple[bytes, str] | None:
     (compass.xboxlive.com/assets/44/ff/44ff20d8-....jpg?n=..., or epix.xbox.com/shaXam/0201/a2/78/
     a2784c69-....PNG?v=1), from the current layout's
     assets/, by asset id."""
-    match = ASSET.fullmatch(path.split("?", 1)[0].lower())
-    if not match or CONTENT is None:
+    if CONTENT is None:
         return None
     layout = current_layout()
     if layout == SERVICE_LAYOUT:
         return None
-    file = CONTENT / "epix" / layout / "assets" / f"{match[1]}.{match[2]}"
+    folder = CONTENT / "epix" / layout
+    path = path.split("?", 1)[0]
+    match = ASSET.fullmatch(path.lower())
+    if match:
+        file = folder / "assets" / f"{match[1]}.{match[2]}"
+    else:
+        # Other files a layout names by plain path (download-ssl.xboxlive.com/content/
+        # dashboard/images/...), staged under files/ with the same path.
+        parts = [p for p in path.split("/") if p]
+        if not parts or any(p in (".", "..") or "\\" in p for p in parts):
+            return None
+        file = folder / "files" / "/".join(parts)
     if not file.is_file():
         return None
-    return file.read_bytes(), ASSET_TYPES.get(match[2], "image/jpeg")
+    kind = file.suffix.lower().lstrip(".")
+    return file.read_bytes(), ASSET_TYPES.get(kind, "image/jpeg")
 
 
 def main() -> int:
