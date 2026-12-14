@@ -575,6 +575,22 @@ PY
       done
     }
     answer_dialogs live-joined-home
+    # A signed-in dashboard goes on to ask Live for its content (profile sync, tokens, web
+    # services). Give it until the service has been quiet for 30 s (3 min at most), then look
+    # at the home screen again.
+    if [ -f "$out/live.log" ]; then
+      quiet=0; last="$(wc -l < "$out/live.log")"
+      for _ in $(seq 1 180); do
+        kill -0 "$pid" 2>/dev/null || live_failed runtime_exited
+        sleep 1
+        now="$(wc -l < "$out/live.log")"
+        if [ "$now" = "$last" ]; then quiet=$((quiet + 1)); else quiet=0; last="$now"; fi
+        ((quiet >= 30)) && break
+      done
+      settle 10 home_content_frames_stalled
+      full_screen live-joined-home || live_failed joined_capture_failed
+      answer_dialogs live-joined-home
+    fi
     pulse_key F9 0400 || live_failed guide_input_failed
     settle 20 guide_frames_stalled
     full_screen live-joined-guide || live_failed guide_capture_failed
@@ -594,6 +610,9 @@ PY
       printf 'live_gateway_user_join=%s\n' "$(grep -c 'users now include' "$out/live.log" || true)" >> "$out/receipt.txt"
       printf 'live_presence_alive=%s\n' "$(grep -c 'presence Alive from' "$out/live.log" || true)" >> "$out/receipt.txt"
       printf 'live_service_requests=%s\n' "$(grep -c ' <- ' "$out/live.log" || true)" >> "$out/receipt.txt"
+      grep -oE "(service port [0-9]+ request|web request): b?'[A-Z]+ [^ ]+" "$out/live.log" |
+        sed -E "s/^.*'([A-Z]+) ([^ ]+)$/live_request=\1_\2/" | sort | uniq -c |
+        awk '{print $2"="$1}' >> "$out/receipt.txt" || true
       grep -E 'no service implemented|has no handler yet' "$out/live.log" | sed -E 's/^.* (WARNING) /live_unanswered=/' |
         sort -u >> "$out/receipt.txt" || true
     fi
