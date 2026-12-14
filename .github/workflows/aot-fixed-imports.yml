@@ -88,6 +88,7 @@ jobs:
             python tools/fetch_originals.py --only system_update
             python tools/stage_system_ext_partition.py --output build/system-ext-partition --receipt build/receipts/system-ext-partition.json
             python tools/fetch_originals.py --only system_online_manifest
+            python tools/fetch_originals.py --only epix_dashhome_en_us
             python tools/stage_system_aux_partition.py --output build/system-aux-partition --receipt build/receipts/system-aux-partition.json
           fi
           python tools/verify_repeated_imports.py
@@ -486,6 +487,8 @@ jobs:
           X360_METRO_SYSTEM_EXT: ${{ github.workspace }}/build/system-ext-partition
           X360_METRO_SYSTEM_AUX: ${{ github.workspace }}/build/system-aux-partition
         run: |
+          X360_METRO_EPIX_HOME="$(python -c 'import sys; sys.path.insert(0, "tools"); from prepare_recompilation import ROOT, config, safe_key; print(ROOT / "originals" / safe_key(next(s for s in config()["source"] if s["id"] == "epix_dashhome_en_us")["key"]))')"
+          export X360_METRO_EPIX_HOME
           if ! command -v tesseract >/dev/null; then
             sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
           fi

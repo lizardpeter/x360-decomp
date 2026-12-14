@@ -48,6 +48,16 @@ bytes = 6580
 sha256 = "38e5534205e0ec01b15e5129e70230574b0fa8c814500906386148fbbcd6e38a"
 
 [[source]]
+# The Epix home (dashhome.xml) the 17559 dashboard downloads once a member is on Live, as
+# http://epix.xbox.com/epix/en-US/dashhome.xml served it in December 2026: a 0x130-byte XSigner
+# header left all zero (unsigned), then the post-2024 home (HOME, SOCIAL, SETTINGS). Served by
+# services/live with the opt-in unsigned-home override (records/patches.tsv).
+id = "epix_dashhome_en_us"
+key = "x360/Xbox360-Metro-V2-17559/live/epix/en-US/dashhome.xml"
+bytes = 18898
+sha256 = "c461c68edd63ab177c0062f90c9c807c9c4be589ee19a418a14df1042ad34194"
+
+[[source]]
 id = "xebuild"
 key = "x360/Xbox360-Metro-V2-17559/xeBuild_1.21.zip"
 bytes = 1296437
