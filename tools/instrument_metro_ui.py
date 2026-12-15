@@ -150,9 +150,14 @@ METRIC_POINTS={
 }
 METRIC_KIND={pc:kind for rows in METRIC_POINTS.values() for pc,(_,_,kind) in rows.items()}
 DRAW_LAYOUT = 0x922284AC
+# 92227378, the glyph advance the header line layout sums: a cached glyph record (922273A0, r3)
+# or the font's fallback record (922273D4, r11).
+GLYPH_POINTS = {0x922273A0: 0, 0x922273D4: 1}
 HEADER_FIT = 0x92227A60
 HEADER_FIT_SOURCE = Path(__file__).resolve().parents[1] / "enhanced" / "metro_header_fit.hpp"
 HEADER_PROBE=r"""
+#include <cstring>
+#include <mutex>
 #include <rex/kernel/title_runtime.h>
 #include <rex/kernel/guest_memory.h>
 namespace {
@@ -256,6 +261,35 @@ void metro_metric_observe(unsigned pc,const PPCContext& ctx,unsigned kind) {
         std::fprintf(stderr,"METRO_HEADER_METRIC pc=%08X kind=2 label=%s units=%u status=%08X rectangle=%08X,%08X,%08X,%08X\n",
                      pc,tag.name,tag.units,status,values[0],values[1],values[2],values[3]);
     }
+}
+[[maybe_unused]] void metro_glyph_observe(const PPCContext& ctx,unsigned fallback) {
+    // The glyph record the header line layout sums (92227378: its u16 advance at +2): the
+    // character (+0), that integer advance, the float at +4 and the font's size (+0x34) and
+    // scale (+4). Each distinct (font, character, advance) once, up to 512.
+    auto* mem=REX_GUEST_MEMORY();
+    if(!mem)return;
+    const unsigned record=fallback?ctx.r11.u32:ctx.r3.u32;
+    const unsigned font=ctx.r31.u32;
+    if(!record||record>0xffffffc0u||!font||font>0xffffff00u)return;
+    const auto ch=mem->Load<rex::be_u16>(record);
+    const auto adv=mem->Load<rex::be_u16>(record+2);
+    const auto raw=mem->Load<rex::be_u32>(record+4);
+    const auto size=mem->Load<rex::be_u32>(font+0x34);
+    const auto scale=mem->Load<rex::be_u32>(font+4);
+    if(!ch||!adv||!raw||!size||!scale)return;
+    const unsigned c=*ch,a=*adv;
+    if(!fallback && (c<0x20||c>0x7e))return;
+    static std::mutex lock;
+    static unsigned seen[512][3];
+    static unsigned count=0;
+    std::lock_guard guard(lock);
+    for(unsigned i=0;i<count;++i)
+        if(seen[i][0]==font&&seen[i][1]==c&&seen[i][2]==a)return;
+    if(count>=512)return;
+    seen[count][0]=font;seen[count][1]=c;seen[count][2]=a;++count;
+    auto f=[](unsigned bits){float v;std::memcpy(&v,&bits,4);return static_cast<double>(v);};
+    std::fprintf(stderr,"METRO_GLYPH kind=%s font=%08X size=%.6f scale=%.6f char=%04X advance=%u float=%.6f\n",
+        fallback?"fallback":"found",font,f(*size),f(*scale),c,a,f(*raw));
 }
 [[maybe_unused]] void metro_draw_layout_observe(const PPCContext& ctx) {
     auto* mem=REX_GUEST_MEMORY();
@@ -363,6 +397,8 @@ def probes(module):
     if module=="generated":
         result[DRAW_LAYOUT]=("text_draw_layout","return")
         result[HEADER_FIT]=("text_header_fit","compare")
+        for pc in GLYPH_POINTS:
+            result[pc]=("text_glyph_advance","record")
     return result
 
 def insert(source,points):
@@ -382,6 +418,9 @@ def insert(source,points):
             continue
         if pc==HEADER_FIT and name=="text_header_fit":
             result.append(prefix+'if (const char* mode=std::getenv("X360_METRO_TEXT_FIT"); mode && std::string_view(mode)=="1") metro_allow_terminal_header_glyph(ctx);\n')
+            continue
+        if pc in GLYPH_POINTS and name=="text_glyph_advance":
+            result.append(prefix+f'if (std::getenv("X360_METRO_BOOT")) metro_glyph_observe(ctx,{GLYPH_POINTS[pc]}u);\n')
             continue
         if pc in METRIC_KIND:
             result.append(prefix+f'if (std::getenv("X360_METRO_BOOT")) metro_metric_observe(0x{pc:08X}u,ctx,{METRIC_KIND[pc]}u);\n')
@@ -410,7 +449,7 @@ def insert(source,points):
         result.append(prefix+'  }\n'+prefix+'}\n')
     if not hits:return source,hits
     font=FONT_HEADER if set(hits)&(set(FONT_PATH_RETURNS)|FONT_DESCRIPTORS|FONT_PATCH_RETURNS) else ""
-    header=HEADER_PROBE if set(hits)&(HEADER_KIND.keys()|METRIC_KIND.keys()|{DRAW_LAYOUT,HEADER_FIT}) else ""
+    header=HEADER_PROBE if set(hits)&(HEADER_KIND.keys()|METRIC_KIND.keys()|{DRAW_LAYOUT,HEADER_FIT}|set(GLYPH_POINTS)) else ""
     fit='#include <string_view>\n'+HEADER_FIT_SOURCE.read_text()+"\n" if HEADER_FIT in hits else ""
     return MARK+"\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"+font+header+fit+"".join(result),hits
 
