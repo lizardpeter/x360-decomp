@@ -360,7 +360,12 @@ def points():
                          # the shared store of r11 into the condition's result (+0x18 of r31).
                          0x9232AF78:("EpixCondIsFamily","entry",("r31",)),
                          0x9232AEB4:("EpixCondVideoMarket","entry",("r31",)),
-                         0x9232AE6C:("EpixCondResult","result",("r11","r31"))}
+                         0x9232AE6C:("EpixCondResult","result",("r11","r31")),
+                         # The Epix <config> option parser (9232CD08), the only writer of the
+                         # IsFamily global: past its kernel-flag gate (9232CD7C, the element text
+                         # in r30) and at its familymode option (9232CEE0, the value in r30).
+                         0x9232CD7C:("EpixConfigOption","entry"),
+                         0x9232CEE0:("EpixConfigFamilyMode","entry")}
     result["generated_sep_guide_tfa"]={0x901231E8:("luaG_runerror","entry"),
                                        0x9011E1C0:("luaL_error","entry"),
                                        0x90120240:("luaD_throw","entry")}
@@ -386,7 +391,8 @@ PATH_TRACES={"generated_xam":{0x8169AA48:("always",("r3",)),0x817F4ED0:("always"
                                         0x9011E1C0:("always",("r4","r5")),
                                         # luaD_throw: the error code (r4), the caller and the error
                                         # object on top of the Lua stack.
-                                        0x90120240:("lua_throw",())}}
+                                        0x90120240:("lua_throw",())},
+             "generated":{0x9232CD7C:("always",("r30",)),0x9232CEE0:("always",("r30",))}}
 
 
 # Modules that exist only where the system extended partition is part of the build.
