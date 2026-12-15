@@ -211,6 +211,21 @@ def genuine_file(data: bytes) -> bytes:
     return data
 
 
+# Experiment flights. Microsoft's 2013 homes split some slots by treatment: a <slot condition=
+# "@treatment.90000:0 == 90001"> (or "... in [90003,90004]") shows only to a console the service
+# enrolled in that arm of experiment 90000. The dashboards of the time took the attribute; 17559
+# takes only showcontrollerrequired and showdesc on a <slot> (dash 9232D7B8) and drops the whole
+# slot group for any other, so the 2013 home lost its hero and welcome groups. Enrolment was the
+# service's part, and this service enrols no console in any experiment: it leaves treatment slots
+# out, and every slot group keeps its ordinary slots.
+SLOT_TREATMENT = re.compile(rb'<slot condition="@treatment\.[^"]*">.*?</slot>\s*', re.S)
+
+
+def assign_treatments(data: bytes) -> bytes:
+    """The XML as a console enrolled in no experiment sees it (SLOT_TREATMENT)."""
+    return SLOT_TREATMENT.sub(b"", data)
+
+
 # Layouts: the service's own home, and genuine homes staged under <content>/epix/<name>/ (their
 # dashhome.xml, the other Epix XML they name, and assets/ with the images they show, by asset
 # id). Which one the console gets is <state>/epix-layout (one line, a layout name), read on each
@@ -255,7 +270,10 @@ def lookup(path: str) -> bytes | None:
     if layout == SERVICE_LAYOUT:
         return home_manifest() if parts[1] == HOME_MANIFEST else None
     file = CONTENT / "epix" / layout / parts[1]
-    return genuine_file(file.read_bytes()) if file.is_file() else None
+    if not file.is_file():
+        return None
+    data = genuine_file(file.read_bytes())
+    return data if data[:4] == XSIGNER_MAGIC else assign_treatments(data)
 
 
 ASSET = re.compile(r"(?:/assets|/shaxam/[0-9]{4})/[0-9a-f]{2}/[0-9a-f]{2}/([0-9a-f\-]{36})\."

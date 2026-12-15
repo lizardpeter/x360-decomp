@@ -754,6 +754,21 @@ class EpixHomeTest(unittest.TestCase):
         self.assertIn(b"404 Not Found", answer.split(b"\r\n", 1)[0])
 
 
+class EpixTreatmentTest(unittest.TestCase):
+    def test_experiment_slots_are_left_out(self):
+        home = (b'<manifest><channel><channeldef><slotgroup>'
+                b'<slot condition="@treatment.90000:0 == 90001"><name>A</name></slot>\n'
+                b'<slot condition="@treatment.90000:0 in [90003,90004]"><name>B</name></slot>'
+                b'<slot showcontrollerrequired="yes"><name>C</name></slot>'
+                b'<slot><name>D</name></slot></slotgroup></channeldef></channel></manifest>')
+        served = epix.assign_treatments(home)
+        names = [s.findtext("name") for s in ElementTree.fromstring(served).iter("slot")]
+        self.assertEqual(names, ["C", "D"])
+        self.assertNotIn(b"@treatment", served)
+        plain = b"<manifest><slot><name>D</name></slot></manifest>"
+        self.assertIs(epix.assign_treatments(plain), plain)
+
+
 class EpixLayoutTest(unittest.TestCase):
     XML = b'\xef\xbb\xbf<?xml version="1.0" encoding="utf-8"?>\r\n<manifest><id>dashhome</id></manifest>'
 

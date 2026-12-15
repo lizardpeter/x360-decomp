@@ -281,6 +281,13 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   2012 manifest (201,755 bytes) ended 80072EE2 (internet timeout) in the dashboard's
   downloader although the service answered at once; the reader's status is now traced on every
   poll to see how the later ones end.
+- Run 49441896468: the two 2013 home slot groups that still dropped (the hero and the welcome
+  group) do not fail a condition; they carry experiment slots, <slot condition="@treatment.90000:0
+  == 90001">. 17559's manifest parser takes only showcontrollerrequired and showdesc on a <slot>
+  (dash 9232D7B8) and drops the whole slot group for any other attribute. Enrolling a console in an
+  experiment was the service's part; this service enrols none, so it leaves treatment slots out of
+  the unsigned genuine homes it serves (epix.assign_treatments) and the groups keep their ordinary
+  slots. A signed file is still served unchanged.
 - Runs 49419710206 and 49427498821: every EcoIsFamily() slot condition evaluated true, so each
   slot group took its family slot, and the two whose family slot opens a zune: video page stayed
   empty on the 2013 home. EcoIsFamily reads a dashboard global that 9232BBE0 sets when
