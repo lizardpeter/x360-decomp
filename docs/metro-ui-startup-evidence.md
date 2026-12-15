@@ -113,3 +113,10 @@ label fits. XAM names the patch only when the bootloader flags in XboxHardwareIn
 a patch slot (81699190: 0x1000 for media:\XenonCLatin.xttp1, 0x2000 for .xttp2); the hosted
 kernel left them zero and the flash tree had no patch files. The kernel now reports patch slot 1
 and the flash tree stages the update's XenonCLatin.xttp1 and XenonJKLatin.xttp1.
+
+The patch font also carries the 17559 icon glyphs E000–E00A, which the base font lacks. The
+top-right status uses E00A, a circled G, beside the gamerscore. Without the patch, that
+lookup fell back to the FFFE missing-glyph box. With patch slot 1, run 49628761540 shows the
+whole path for E00A: Segoe Light lacks it, ConvectionUI's patch supplies it (92229AB8 flag 1),
+and the outline, render and atlas copy succeed. The coverage it writes into the atlas is the
+circled G, and run 49638030360's live-status crops show the G drawn beside the gamerscore.
