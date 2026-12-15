@@ -160,6 +160,7 @@ GLYPH_REQUEST = 0x92226758
 # and inside the rasterizer 92229A08 (char r30) the outline load (92229A50, error *r22),
 # the patch-font membership test (92229AB8, flag at r1+0x50) and the glyph render
 # (92229AF4). Each logs the char and r3.
+GLYPH_ATLAS = 0x92229C28
 GLYPH_BUILD = {0x92226AE4: ("metrics", "r26"), 0x92226550: ("rasterize", "rec31"),
                0x92229A50: ("outline", "r30"), 0x92229AB8: ("patch_test", "r30"),
                0x92229AF4: ("render", "r30")}
@@ -341,6 +342,7 @@ void metro_metric_observe(unsigned pc,const PPCContext& ctx,unsigned kind) {
     std::fprintf(stderr,"METRO_GLYPH_REQUEST font=%08X face=%08X size=%.6f char=%04X face_words=%s\n",font,
         static_cast<unsigned>(*face),static_cast<double>(f),c,words);
 }
+unsigned& metro_icon_char(){thread_local unsigned value=0;return value;}
 [[maybe_unused]] void metro_glyph_build_observe(const PPCContext& ctx,const char* site,unsigned c,unsigned pc) {
     if(c<0xE000||c>0xE0FF)return;
     static std::atomic<unsigned> budget{0};
@@ -350,23 +352,30 @@ void metro_metric_observe(unsigned pc,const PPCContext& ctx,unsigned kind) {
     if(mem&&pc==0x92229A50u){if(auto v=mem->Load<rex::be_u32>(ctx.r22.u32))extra=*v;}
     if(mem&&pc==0x92229AB8u){if(auto v=mem->Load<rex::be_u32>(ctx.r1.u32+0x50))extra=*v;}
     std::fprintf(stderr,"METRO_GLYPH_BUILD site=%s pc=%08X char=%04X r3=%08X extra=%08X\n",site,pc,c,ctx.r3.u32,extra);
-    // After the render (92229AF4) the rasterizer's bitmap descriptor sits at r1+0x60:
-    // two dimensions at +0x64/+0x68 (their product is the cleared size) and the bits at
-    // +0x6C. The first two private-use glyphs' bytes are dumped in hex, up to 4 KB.
+    if(pc==0x92229AF4u&&ctx.r3.u32==0)metro_icon_char()=c;
+}
+[[maybe_unused]] void metro_glyph_atlas_observe(const PPCContext& ctx) {
+    // After the coverage copy (92229598) into the locked atlas (92229C28): the copy block at
+    // r1+0x70 holds the destination bits (+4) and pitch (+0xC); the glyph is r1+0x90 bytes
+    // wide and r1+0x8C rows tall. Two private-use glyphs are dumped, one hex digit per pixel.
+    const unsigned c=metro_icon_char();
+    metro_icon_char()=0;
+    if(c<0xE000||c>0xE0FF)return;
     static std::atomic<unsigned> dumps{0};
-    if(!mem||pc!=0x92229AF4u||ctx.r3.u32!=0||dumps.fetch_add(1,std::memory_order_relaxed)>=2)return;
-    unsigned d[4]={};
-    for(unsigned i=0;i<4;++i) if(auto v=mem->Load<rex::be_u32>(ctx.r1.u32+0x60+4*i)) d[i]=*v;
-    const unsigned size=d[1]*d[2];
-    std::fprintf(stderr,"METRO_GLYPH_BITMAP char=%04X d0=%08X d1=%08X d2=%08X bits=%08X\n",c,d[0],d[1],d[2],d[3]);
-    if(!d[3]||!size||size>4096)return;
-    for(unsigned row=0;row<size;row+=64){
-        char line[64*2+1]={};
-        for(unsigned i=0;i<64&&row+i<size;++i){
-            const auto b=mem->Load<rex::u8>(d[3]+row+i);
-            std::snprintf(line+2*i,3,"%02X",b?static_cast<unsigned>(*b):0u);
+    if(dumps.fetch_add(1,std::memory_order_relaxed)>=2)return;
+    auto* mem=REX_GUEST_MEMORY();
+    if(!mem)return;
+    auto word=[&](unsigned off){auto v=mem->Load<rex::be_u32>(ctx.r1.u32+off);return v?static_cast<unsigned>(*v):0u;};
+    const unsigned dest=word(0x74),pitch=word(0x7C),width=word(0x90),height=word(0x8C);
+    std::fprintf(stderr,"METRO_GLYPH_ATLAS char=%04X dest=%08X pitch=%u width=%u height=%u\n",c,dest,pitch,width,height);
+    if(!dest||!pitch||width>96||height>96)return;
+    for(unsigned y=0;y<height;++y){
+        char line[97]={};
+        for(unsigned x=0;x<width;++x){
+            const auto b=mem->Load<rex::u8>(dest+y*pitch+x);
+            line[x]="0123456789ABCDEF"[(b?static_cast<unsigned>(*b):0u)>>4];
         }
-        std::fprintf(stderr,"METRO_GLYPH_BITS char=%04X off=%04X %s\n",c,row,line);
+        std::fprintf(stderr,"METRO_GLYPH_ROW char=%04X y=%02u %s\n",c,y,line);
     }
 }
 [[maybe_unused]] unsigned metro_record_char(unsigned record) {
@@ -523,6 +532,7 @@ def probes(module):
         result[GLYPH_REQUEST]=("text_glyph_request","entry")
         for pc,(site,_) in GLYPH_BUILD.items():
             result[pc]=("text_glyph_build",site)
+        result[GLYPH_ATLAS]=("text_glyph_atlas","copy")
         for pc in LINE_STEPS:
             result[pc]=("text_line_step","step")
     return result
@@ -551,6 +561,9 @@ def insert(source,points):
             continue
         if pc==GLYPH_REQUEST and name=="text_glyph_request":
             result.append(prefix+'if (std::getenv("X360_METRO_BOOT")) metro_glyph_request_observe(ctx);\n')
+            continue
+        if pc==GLYPH_ATLAS and name=="text_glyph_atlas":
+            result.append(prefix+'if (std::getenv("X360_METRO_BOOT")) metro_glyph_atlas_observe(ctx);\n')
             continue
         if pc in GLYPH_BUILD and name=="text_glyph_build":
             reg=GLYPH_BUILD[pc][1]
@@ -587,7 +600,7 @@ def insert(source,points):
         result.append(prefix+'  }\n'+prefix+'}\n')
     if not hits:return source,hits
     font=FONT_HEADER if set(hits)&(set(FONT_PATH_RETURNS)|FONT_DESCRIPTORS|FONT_PATCH_RETURNS) else ""
-    header=HEADER_PROBE if set(hits)&(HEADER_KIND.keys()|METRIC_KIND.keys()|{DRAW_LAYOUT,HEADER_FIT}|set(GLYPH_POINTS)|set(LINE_STEPS)|{GLYPH_REQUEST}|set(GLYPH_BUILD)) else ""
+    header=HEADER_PROBE if set(hits)&(HEADER_KIND.keys()|METRIC_KIND.keys()|{DRAW_LAYOUT,HEADER_FIT}|set(GLYPH_POINTS)|set(LINE_STEPS)|{GLYPH_REQUEST,GLYPH_ATLAS}|set(GLYPH_BUILD)) else ""
     fit='#include <string_view>\n'+HEADER_FIT_SOURCE.read_text()+"\n" if HEADER_FIT in hits else ""
     return MARK+"\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"+font+header+fit+"".join(result),hits
 
