@@ -562,6 +562,16 @@ PY
   # dashboard and the Guide show the gamertag, and record what the service saw of the logon.
   if [[ "$joined" == "METRO_LIVE join live_signin=0x0" ]]; then
     settle 30 joined_frames_stalled
+    # The top-right status alternates the gamertag with the friends, messages and gamerscore
+    # counters for a few seconds at a time: keep each distinct look of that corner over 40 s.
+    for n in $(seq 1 20); do
+      import -window "$win" -crop 480x110+800+30 +repage "$out/live-status-$n.png" 2>/dev/null || break
+      for k in $(seq 1 $((n - 1))); do
+        if [ -f "$out/live-status-$k.png" ] && cmp -s <(convert "$out/live-status-$k.png" rgb:-) \
+            <(convert "$out/live-status-$n.png" rgb:-); then rm -f "$out/live-status-$n.png"; break; fi
+      done
+      sleep 2
+    done
     full_screen live-joined-home || live_failed joined_capture_failed
     # The dashboard greets a first Live sign-in with dialogs, answered as a user would: Data
     # Sharing (Learn More focused) takes Continue, below it; a Live service the project does not
