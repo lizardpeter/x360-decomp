@@ -282,7 +282,16 @@ void metro_metric_observe(unsigned pc,const PPCContext& ctx,unsigned kind) {
     const auto scale=mem->Load<rex::be_u32>(font+4);
     if(!ch||!adv||!raw||!size||!scale)return;
     const unsigned c=*ch,a=*adv;
-    if(!fallback && (c<0x20||c>0x7e))return;
+    if(!fallback && c<0x20)return;
+    if(c>0x7e){
+        static std::atomic<unsigned> wide{0};
+        if(wide.fetch_add(1,std::memory_order_relaxed)<64){
+            auto fw=[](unsigned bits){float v;std::memcpy(&v,&bits,4);return static_cast<double>(v);};
+            std::fprintf(stderr,"METRO_GLYPH_WIDE kind=%s font=%08X record=%08X char=%04X advance=%u float=%.6f\n",
+                fallback?"fallback":"found",font,record,c,a,fw(*raw));
+        }
+        return;
+    }
     static std::mutex lock;
     static unsigned seen[512][3];
     static unsigned count=0;
@@ -315,8 +324,14 @@ void metro_metric_observe(unsigned pc,const PPCContext& ctx,unsigned kind) {
         seen[count][0]=font;seen[count][1]=c;++count;
     }
     float f;const unsigned bits=*size;std::memcpy(&f,&bits,4);
-    std::fprintf(stderr,"METRO_GLYPH_REQUEST font=%08X face=%08X size=%.6f char=%04X\n",font,
-        static_cast<unsigned>(*face),static_cast<double>(f),c);
+    // The face's first 0x40 bytes, to name the registered typeface (and its fallback) it is.
+    char words[0x40*3+1]={};
+    for(unsigned i=0;i<0x40;i+=4){
+        const auto w=mem->Load<rex::be_u32>(static_cast<unsigned>(*face)+i);
+        std::snprintf(words+(i/4)*9,10,"%08X ",w?static_cast<unsigned>(*w):0u);
+    }
+    std::fprintf(stderr,"METRO_GLYPH_REQUEST font=%08X face=%08X size=%.6f char=%04X face_words=%s\n",font,
+        static_cast<unsigned>(*face),static_cast<double>(f),c,words);
 }
 [[maybe_unused]] void metro_line_step_observe(const PPCContext& ctx,unsigned site) {
     // A glyph the line layout (922277F8) stops at because the width summed with its advance
