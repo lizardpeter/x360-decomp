@@ -157,14 +157,26 @@ def signed_nonce(nonce: int) -> int:
     return nonce if nonce < 0x80000000 else nonce - (1 << 32)
 
 
+# The privileges each signed-in user holds (XPRIVILEGE_*, 0x80-0xFF), as XkerbVerifyTgsReply copies
+# them into the service context's per-user privilege bitmap (one bit per privilege, least
+# significant first): 0x80-0x9F from the shared dword at +0x58, 0xA0-0xFF from three dwords per
+# user at +0x28. An account in good standing holds every one; with none, XAM answers every
+# privilege check "no", so XamUserIsUnsafeProgrammingAllowed is false and the dashboard runs in
+# family mode (dash 9232BBE0 sets EcoIsFamily) and hides what needs a privilege.
+ALL_PRIVILEGES = 0xFFFFFFFF
+
+
 def service_address_block(site_ip: bytes, connection_id: bytes) -> bytes:
-    """XKERB_PA_XENON_SERVICE_ADDRESS3 (0xB8 bytes, little-endian), as KerbVerifyXenon-
-    ServiceAddressPreAuth reads it: hr, per-user results (+4, +0x14, +0x28), the address the
-    service sees (+0x24), the 2-bit service results (+0x5C, 0 granted), four service addresses
+    """XKERB_PA_XENON_SERVICE_ADDRESS3 (0xB8 bytes, little-endian), as KerbVerifyXenonService-
+    AddressPreAuth reads it: hr, per-user results (+4), per-user flags (+0x14), the address the
+    service sees (+0x24), per-user privileges 0xA0-0xFF (+0x28, three dwords a user), privileges
+    0x80-0x9F (+0x58), the 2-bit service results (+0x5C, 0 granted), four service addresses
     (+0x7C), and an 8-byte identifier (+0xB0) the console keeps. Every user and every service is
-    granted, and no per-service address is given."""
+    granted, every user holds every privilege, and no per-service address is given."""
     block = bytearray(0xB8)
     block[0x24:0x28] = site_ip
+    struct.pack_into("<12I", block, 0x28, *([ALL_PRIVILEGES] * 12))
+    struct.pack_into("<I", block, 0x58, ALL_PRIVILEGES)
     block[0xB0:0xB8] = connection_id
     assert len(block) == 0xB8
     return bytes(block)

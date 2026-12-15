@@ -281,6 +281,14 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   2012 manifest (201,755 bytes) ended 80072EE2 (internet timeout) in the dashboard's
   downloader although the service answered at once; the reader's status is now traced on every
   poll to see how the later ones end.
+- Runs 49419710206 and 49427498821: every EcoIsFamily() slot condition evaluated true, so each
+  slot group took its family slot, and the two whose family slot opens a zune: video page stayed
+  empty on the 2013 home. EcoIsFamily reads a dashboard global that 9232BBE0 sets when
+  XamUserIsUnsafeProgrammingAllowed answers "no" (the <config> familymode option, its only other
+  writer, never ran). XAM answers from the user's privilege bitmap, which XkerbVerifyTgsReply
+  fills from the service address block: privileges 0x80-0x9F from +0x58 and 0xA0-0xFF from three
+  dwords per user at +0x28. The service left them zero, so the member held no privilege at all
+  (0xD4, unsafe programming, among them). The block now grants every privilege.
 - Run 49407267969: each layout switch reaches the home (2013, 2012, 2011, classic, current and
   the service's own home all captured distinct). The 2012 test manifest names 27 assets on
   epix-preview.xbox.com, which no longer answers; its Lua tile packages (.lzp: the advertising

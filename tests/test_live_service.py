@@ -120,6 +120,11 @@ class TgsTest(unittest.TestCase):
         self.assertEqual(len(block), 0xB8)
         self.assertEqual(struct.unpack_from("<i", block, 0)[0], 0)
         self.assertEqual(block[0x24:0x28], bytes([10, 36, 0, 2]))
+        # Every user holds every privilege: 0xA0-0xFF per user, 0x80-0x9F shared. Without
+        # 0xD4 (unsafe programming) the dashboard runs in family mode.
+        self.assertEqual(struct.unpack_from("<12I", block, 0x28), (0xFFFFFFFF,) * 12)
+        self.assertEqual(struct.unpack_from("<I", block, 0x58)[0], 0xFFFFFFFF)
+        self.assertEqual(block[0x5C:0x7C], bytes(0x20))
         part = der.decode(xcrypto.rc4_hmac_decrypt(session, 8, rep.child(6).child(2).value))
         self.assertEqual((part.cls, part.tag), (der.APPLICATION, 26))
         self.assertEqual(part.children[0].child(2).int() & 0xFFFFFFFF, nonce)
