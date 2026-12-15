@@ -154,7 +154,7 @@ DRAW_LAYOUT = 0x922284AC
 # or the font's fallback record (922273D4, r11).
 GLYPH_POINTS = {0x922273A0: 0, 0x922273D4: 1}
 # The two summing loops of the line layout 922277F8, just after each glyph advance returns.
-LINE_STEPS = {0x92227914: 0}
+LINE_STEPS: dict[int, int] = {}
 HEADER_FIT = 0x92227A60
 HEADER_FIT_SOURCE = Path(__file__).resolve().parents[1] / "enhanced" / "metro_header_fit.hpp"
 HEADER_PROBE=r"""
@@ -294,24 +294,41 @@ void metro_metric_observe(unsigned pc,const PPCContext& ctx,unsigned kind) {
         fallback?"fallback":"found",font,f(*size),f(*scale),c,a,f(*raw));
 }
 [[maybe_unused]] void metro_line_step_observe(const PPCContext& ctx,unsigned site) {
-    // One step of the line layout (922277F8) for a header tab label: the character, its advance
-    // (r3), the width summed before it (r26) and the width available (r24). site 0 is the
-    // whole-line loop (92227914, character r30 of r31), site 1 the fitting loop (92227A60,
-    // character at r31). Header fonts only (scale 24 at sizes 38 to 43), 400 steps.
+    // A glyph the line layout (922277F8) stops at because the width summed with its advance
+    // (r26 + r3) passes the width available (r24): at 92227A60 (site 1) the character at r31,
+    // the line starting at *r23. Each distinct line and width once, up to 96: the text (up to 24
+    // characters, printable ones only), the font, its size and the numbers.
+    if(site!=1 || ctx.r24.s32<=0 || ctx.r3.s32+ctx.r26.s32<=ctx.r24.s32)return;
     auto* mem=REX_GUEST_MEMORY();
     if(!mem)return;
     const unsigned font=ctx.r16.u32;
-    if(!font||font>0xffffff00u)return;
-    const auto scale=mem->Load<rex::be_u32>(font+4);
-    if(!scale||*scale!=0x41C00000u)return;
-    const unsigned at=site?ctx.r31.u32:ctx.r31.u32+2*ctx.r30.u32;
-    const auto ch=mem->Load<rex::be_u16>(at);
-    if(!ch)return;
-    static std::atomic<unsigned> steps{0};
-    if(steps.fetch_add(1,std::memory_order_relaxed)>=400)return;
-    std::fprintf(stderr,"METRO_LINE_STEP site=%u font=%08X char=%04X advance=%d before=%d available=%d flags=%08X\n",
-        site,font,static_cast<unsigned>(*ch),static_cast<int>(ctx.r3.s32),static_cast<int>(ctx.r26.s32),
-        static_cast<int>(ctx.r24.s32),ctx.r22.u32);
+    const auto start=mem->Load<rex::be_u32>(ctx.r23.u32);
+    const auto ch=mem->Load<rex::be_u16>(ctx.r31.u32);
+    const auto size=mem->Load<rex::be_u32>(font+0x34);
+    if(!start||!ch||!size)return;
+    char text[25]={};
+    unsigned hash=2166136261u;
+    for(unsigned i=0;i<24;++i) {
+        const auto c=mem->Load<rex::be_u16>(*start+2*i);
+        if(!c||!*c)break;
+        const unsigned v=*c;
+        text[i]=(v>=32&&v<127)?static_cast<char>(v):'?';
+        hash=(hash^v)*16777619u;
+    }
+    hash=(hash^static_cast<unsigned>(ctx.r24.s32))*16777619u;
+    static std::mutex lock;
+    static unsigned seen[96];
+    static unsigned count=0;
+    {
+        std::lock_guard guard(lock);
+        for(unsigned i=0;i<count;++i) if(seen[i]==hash)return;
+        if(count>=96)return;
+        seen[count++]=hash;
+    }
+    float fsize;const unsigned bits=*size;std::memcpy(&fsize,&bits,4);
+    std::fprintf(stderr,"METRO_LINE_BREAK text=\"%s\" char=%04X advance=%d before=%d available=%d font=%08X size=%.6f flags=%08X\n",
+        text,static_cast<unsigned>(*ch),static_cast<int>(ctx.r3.s32),static_cast<int>(ctx.r26.s32),
+        static_cast<int>(ctx.r24.s32),font,static_cast<double>(fsize),ctx.r22.u32);
 }
 [[maybe_unused]] void metro_draw_layout_observe(const PPCContext& ctx) {
     auto* mem=REX_GUEST_MEMORY();
