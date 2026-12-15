@@ -350,6 +350,24 @@ void metro_metric_observe(unsigned pc,const PPCContext& ctx,unsigned kind) {
     if(mem&&pc==0x92229A50u){if(auto v=mem->Load<rex::be_u32>(ctx.r22.u32))extra=*v;}
     if(mem&&pc==0x92229AB8u){if(auto v=mem->Load<rex::be_u32>(ctx.r1.u32+0x50))extra=*v;}
     std::fprintf(stderr,"METRO_GLYPH_BUILD site=%s pc=%08X char=%04X r3=%08X extra=%08X\n",site,pc,c,ctx.r3.u32,extra);
+    // After the render (92229AF4) the rasterizer's bitmap descriptor sits at r1+0x60:
+    // two dimensions at +0x64/+0x68 (their product is the cleared size) and the bits at
+    // +0x6C. The first two private-use glyphs' bytes are dumped in hex, up to 4 KB.
+    static std::atomic<unsigned> dumps{0};
+    if(!mem||pc!=0x92229AF4u||ctx.r3.u32!=0||dumps.fetch_add(1,std::memory_order_relaxed)>=2)return;
+    unsigned d[4]={};
+    for(unsigned i=0;i<4;++i) if(auto v=mem->Load<rex::be_u32>(ctx.r1.u32+0x60+4*i)) d[i]=*v;
+    const unsigned size=d[1]*d[2];
+    std::fprintf(stderr,"METRO_GLYPH_BITMAP char=%04X d0=%08X d1=%08X d2=%08X bits=%08X\n",c,d[0],d[1],d[2],d[3]);
+    if(!d[3]||!size||size>4096)return;
+    for(unsigned row=0;row<size;row+=64){
+        char line[64*2+1]={};
+        for(unsigned i=0;i<64&&row+i<size;++i){
+            const auto b=mem->Load<rex::u8>(d[3]+row+i);
+            std::snprintf(line+2*i,3,"%02X",b?static_cast<unsigned>(*b):0u);
+        }
+        std::fprintf(stderr,"METRO_GLYPH_BITS char=%04X off=%04X %s\n",c,row,line);
+    }
 }
 [[maybe_unused]] unsigned metro_record_char(unsigned record) {
     auto* mem=REX_GUEST_MEMORY();
