@@ -361,6 +361,14 @@ def points():
                          0x9232AF78:("EpixCondIsFamily","entry",("r31",)),
                          0x9232AEB4:("EpixCondVideoMarket","entry",("r31",)),
                          0x9232AE6C:("EpixCondResult","result",("r11","r31")),
+                         # The marketplace-backed conditions (offer available, game played,
+                         # trial and subscription ending) and the switch's return (r30, a
+                         # failure there drops the condition's slot).
+                         0x9232AE74:("EpixCondOffer","entry",("r31",)),
+                         0x9232AE80:("EpixCondGamePlayed","entry",("r31",)),
+                         0x9232AEFC:("EpixCondTrialEnding","entry",("r31",)),
+                         0x9232AF10:("EpixCondSubscriptionEnding","entry",("r31",)),
+                         0x9232AFA4:("EpixCondReturn","result",("r30","r31")),
                          # The Epix <config> option parser (9232CD08), the only writer of the
                          # IsFamily global: past its kernel-flag gate (9232CD7C, the element text
                          # in r30) and at its familymode option (9232CEE0, the value in r30).
@@ -501,7 +509,9 @@ def insert_service_observer(source):
 
 
 # Traces reported on every call: the Epix reader returns once per manifest poll (about a minute).
-UNSAMPLED={"EpixReadManifest","EpixCondIsFamily","EpixCondVideoMarket","EpixCondResult"}
+UNSAMPLED={"EpixReadManifest","EpixCondIsFamily","EpixCondVideoMarket","EpixCondResult",
+           "EpixCondOffer","EpixCondGamePlayed","EpixCondTrialEnding","EpixCondSubscriptionEnding",
+           "EpixCondReturn"}
 
 UNSIGNED_EPIX_SOURCE=ROOT/"enhanced"/"metro_unsigned_epix.hpp"
 # The guest block each opt-in hook runs before, and the function it calls there.
