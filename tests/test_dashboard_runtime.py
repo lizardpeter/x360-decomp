@@ -38,4 +38,13 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual((dest/"test.xtt").read_bytes(),b"synthetic")
             source.write_bytes(b"different")
             with self.assertRaises(ValueError):acquire_font_complements(dest,cfg,acquire_stub)
+    def test_font_patches_take_patch_slot_one_names(self):
+        import json
+        from stage_dashboard_runtime import FONT_PATCHES
+        census=json.loads((Path(__file__).resolve().parents[1]/"analysis/pirs_17559/members.json").read_text())
+        names={m["name"] if isinstance(m,dict) else m for m in (census if isinstance(census,list) else census.get("members",census))}
+        for member,target in FONT_PATCHES.items():
+            self.assertIn(member,names)
+            self.assertTrue(target.endswith(".xttp1"))
+            self.assertEqual(target.lower(),member.removeprefix("$flash_").lower()+"1")
 if __name__=="__main__":unittest.main()

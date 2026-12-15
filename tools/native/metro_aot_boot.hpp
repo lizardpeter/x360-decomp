@@ -143,7 +143,10 @@ inline bool mount_flash(rex::kernel::TitleRuntime& title) {
            bool(fs.Stat("flash:\\shrdres.xzp")) &&
            bool(fs.Stat("\\SystemRoot\\shrdres.xzp")) &&
            bool(fs.Stat("\\SystemRoot\\SegoeXbox-Light.xtt")) &&
-           bool(fs.Stat("media:\\XenonJKLatin.xtt"));
+           bool(fs.Stat("media:\\XenonJKLatin.xtt")) &&
+           // The update's font patches in patch slot 1 (BldrFlags 0x1000).
+           bool(fs.Stat("media:\\XenonCLatin.xttp1")) &&
+           bool(fs.Stat("media:\\XenonJKLatin.xttp1"));
 }
 
 

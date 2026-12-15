@@ -96,3 +96,20 @@ The original measurement audit (46109280732) identifies the XAM 81790D30 and das
 ### Correct PPC scalar FPSCR field selection
 
 The original-image scalar extent proof passed in run 46110359527, including the exact 1.0 and 1e18 constants in both retail modules. Separately, the pinned SDK's mtfsf code generator reversed the numeric field-mask bits. The PowerPC field order and the independent Linux PowerPC math-emulation implementation establish that numeric FM=1 selects the lowest FPSCR nibble containing RN (see IBM mtfsf instruction and https://sources.debian.org/src/linux/6.1.8-1/arch/powerpc/math-emu/mtfsf.c). The SDK now expands each numeric mask bit to its corresponding nibble, and the host rounding update preserves the actual host control word rather than stale cached bits. This still does not emulate all FPSCR exception fields. Tests generate the actual PPC instruction encodings for each single field, two selected fields, none and all, and verify native rounding preserves host control across stale cached flush bits. The isolated original extent test now initializes/restores host FP control. No original header geometry is edited. Neither this correction nor its tests establish causation of the terminal glyph issue.
+
+### Terminal header glyph: the update's font patch was never loaded
+
+Runs 49474023567, 49479575859 and 49486860590 logged every glyph record the header line layout
+sums (92227378) and each glyph a line stops at (92227A60). Each advance is the font's own hmtx
+width at 32 pixels, rounded up, so the glyph code and its arithmetic are exact. The tab widths
+are measured in the ConvectionUI face (XenonCLatin, 162 for "movies & tv", 79 for "home"); the
+inactive labels are drawn in Segoe Light (SegoeXbox-Light), where the same strings take 163 and
+80, so their last glyph is dropped.
+
+The measured ConvectionUI advances are those of the base XenonCLatin.xtt. The 17559 update
+ships xenonclatin.xttp, a patch font with wider 17559 glyphs (m 1789, o 1211, v 1010 font units
+against the base's 1724, 1085, 942): with it "movies & tv" measures 172 and every Segoe Light
+label fits. XAM names the patch only when the bootloader flags in XboxHardwareInfo (+0xE) carry
+a patch slot (81699190: 0x1000 for media:\XenonCLatin.xttp1, 0x2000 for .xttp2); the hosted
+kernel left them zero and the flash tree had no patch files. The kernel now reports patch slot 1
+and the flash tree stages the update's XenonCLatin.xttp1 and XenonJKLatin.xttp1.

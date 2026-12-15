@@ -26,6 +26,11 @@ LAYOUT = {
     "$flash_SegoeXbox-Light.xtt": "SegoeXbox-Light.xtt",
 }
 
+# System update font patches and the patch-slot names XAM opens them by.
+FONT_PATCHES = {"$flash_xenonclatin.xttp": "XenonCLatin.xttp1",
+                "$flash_xenonjklatin.xttp": "XenonJKLatin.xttp1"}
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -87,10 +92,16 @@ def stage(destination, members, census, shared, font_dir=None, require_fonts=Fal
         entries.append(put(destination,name,payload))
     if include_flash:
         # PIRS names explicitly designate flash files. Stage only selected
-        # runtime files, never manufacturing/update modules or patch payloads.
+        # runtime files, never manufacturing/update modules or module patches.
         for name in LAYOUT:
             entries.append(put(destination, "flash/"+name.removeprefix("$flash_"),
                                members[name]["payload"]))
+        # The update's font patches, in flash patch slot 1 as the hosted kernel reports it
+        # (XboxHardwareInfo BldrFlags 0x1000): XAM 81699190 names media:\XenonCLatin.xttp1,
+        # and the dashboard registers it beside the base font (922655D8), whose 17559 glyphs
+        # it carries.
+        for name,target in FONT_PATCHES.items():
+            entries.append(put(destination, "flash/"+target, members[name]["payload"]))
         entries.append(put(destination, "flash/shrdres.xzp", shared))
         for name,payload in font_payloads.items():
             entries.append(put(destination, "flash/"+name, payload))
