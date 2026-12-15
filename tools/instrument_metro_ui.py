@@ -153,6 +153,8 @@ DRAW_LAYOUT = 0x922284AC
 # 92227378, the glyph advance the header line layout sums: a cached glyph record (922273A0, r3)
 # or the font's fallback record (922273D4, r11).
 GLYPH_POINTS = {0x922273A0: 0, 0x922273D4: 1}
+# The two summing loops of the line layout 922277F8, just after each glyph advance returns.
+LINE_STEPS = {0x92227914: 0}
 HEADER_FIT = 0x92227A60
 HEADER_FIT_SOURCE = Path(__file__).resolve().parents[1] / "enhanced" / "metro_header_fit.hpp"
 HEADER_PROBE=r"""
@@ -291,6 +293,26 @@ void metro_metric_observe(unsigned pc,const PPCContext& ctx,unsigned kind) {
     std::fprintf(stderr,"METRO_GLYPH kind=%s font=%08X size=%.6f scale=%.6f char=%04X advance=%u float=%.6f\n",
         fallback?"fallback":"found",font,f(*size),f(*scale),c,a,f(*raw));
 }
+[[maybe_unused]] void metro_line_step_observe(const PPCContext& ctx,unsigned site) {
+    // One step of the line layout (922277F8) for a header tab label: the character, its advance
+    // (r3), the width summed before it (r26) and the width available (r24). site 0 is the
+    // whole-line loop (92227914, character r30 of r31), site 1 the fitting loop (92227A60,
+    // character at r31). Header fonts only (scale 24 at sizes 38 to 43), 400 steps.
+    auto* mem=REX_GUEST_MEMORY();
+    if(!mem)return;
+    const unsigned font=ctx.r16.u32;
+    if(!font||font>0xffffff00u)return;
+    const auto scale=mem->Load<rex::be_u32>(font+4);
+    if(!scale||*scale!=0x41C00000u)return;
+    const unsigned at=site?ctx.r31.u32:ctx.r31.u32+2*ctx.r30.u32;
+    const auto ch=mem->Load<rex::be_u16>(at);
+    if(!ch)return;
+    static std::atomic<unsigned> steps{0};
+    if(steps.fetch_add(1,std::memory_order_relaxed)>=400)return;
+    std::fprintf(stderr,"METRO_LINE_STEP site=%u font=%08X char=%04X advance=%d before=%d available=%d flags=%08X\n",
+        site,font,static_cast<unsigned>(*ch),static_cast<int>(ctx.r3.s32),static_cast<int>(ctx.r26.s32),
+        static_cast<int>(ctx.r24.s32),ctx.r22.u32);
+}
 [[maybe_unused]] void metro_draw_layout_observe(const PPCContext& ctx) {
     auto* mem=REX_GUEST_MEMORY();
     if(!mem)return;
@@ -399,6 +421,8 @@ def probes(module):
         result[HEADER_FIT]=("text_header_fit","compare")
         for pc in GLYPH_POINTS:
             result[pc]=("text_glyph_advance","record")
+        for pc in LINE_STEPS:
+            result[pc]=("text_line_step","step")
     return result
 
 def insert(source,points):
@@ -416,7 +440,11 @@ def insert(source,points):
         if pc==DRAW_LAYOUT and name=="text_draw_layout":
             result.append(prefix+'if (std::getenv("X360_METRO_BOOT")) metro_draw_layout_observe(ctx);\n')
             continue
+        if pc in LINE_STEPS and name=="text_line_step":
+            result.append(prefix+f'if (std::getenv("X360_METRO_BOOT")) metro_line_step_observe(ctx,{LINE_STEPS[pc]}u);\n')
+            continue
         if pc==HEADER_FIT and name=="text_header_fit":
+            result.append(prefix+'if (std::getenv("X360_METRO_BOOT")) metro_line_step_observe(ctx,1u);\n')
             result.append(prefix+'if (const char* mode=std::getenv("X360_METRO_TEXT_FIT"); mode && std::string_view(mode)=="1") metro_allow_terminal_header_glyph(ctx);\n')
             continue
         if pc in GLYPH_POINTS and name=="text_glyph_advance":
@@ -449,7 +477,7 @@ def insert(source,points):
         result.append(prefix+'  }\n'+prefix+'}\n')
     if not hits:return source,hits
     font=FONT_HEADER if set(hits)&(set(FONT_PATH_RETURNS)|FONT_DESCRIPTORS|FONT_PATCH_RETURNS) else ""
-    header=HEADER_PROBE if set(hits)&(HEADER_KIND.keys()|METRIC_KIND.keys()|{DRAW_LAYOUT,HEADER_FIT}|set(GLYPH_POINTS)) else ""
+    header=HEADER_PROBE if set(hits)&(HEADER_KIND.keys()|METRIC_KIND.keys()|{DRAW_LAYOUT,HEADER_FIT}|set(GLYPH_POINTS)|set(LINE_STEPS)) else ""
     fit='#include <string_view>\n'+HEADER_FIT_SOURCE.read_text()+"\n" if HEADER_FIT in hits else ""
     return MARK+"\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"+font+header+fit+"".join(result),hits
 
