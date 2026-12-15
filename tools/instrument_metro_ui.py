@@ -155,6 +155,14 @@ DRAW_LAYOUT = 0x922284AC
 GLYPH_POINTS = {0x922273A0: 0, 0x922273D4: 1}
 # The glyph cache lookup every drawn character goes through (font r3, character r4).
 GLYPH_REQUEST = 0x92226758
+# Building a glyph for a private-use character (the status icons, E000-E0FF): the face
+# metrics query (92226AE4, char r26), the rasterize call in 92226240 (92226550, record r31),
+# and inside the rasterizer 92229A08 (char r30) the outline load (92229A50, error *r22),
+# the patch-font membership test (92229AB8, flag at r1+0x50) and the glyph render
+# (92229AF4). Each logs the char and r3.
+GLYPH_BUILD = {0x92226AE4: ("metrics", "r26"), 0x92226550: ("rasterize", "rec31"),
+               0x92229A50: ("outline", "r30"), 0x92229AB8: ("patch_test", "r30"),
+               0x92229AF4: ("render", "r30")}
 # The two summing loops of the line layout 922277F8, just after each glyph advance returns.
 LINE_STEPS: dict[int, int] = {}
 HEADER_FIT = 0x92227A60
@@ -333,6 +341,22 @@ void metro_metric_observe(unsigned pc,const PPCContext& ctx,unsigned kind) {
     std::fprintf(stderr,"METRO_GLYPH_REQUEST font=%08X face=%08X size=%.6f char=%04X face_words=%s\n",font,
         static_cast<unsigned>(*face),static_cast<double>(f),c,words);
 }
+[[maybe_unused]] void metro_glyph_build_observe(const PPCContext& ctx,const char* site,unsigned c,unsigned pc) {
+    if(c<0xE000||c>0xE0FF)return;
+    static std::atomic<unsigned> budget{0};
+    if(budget.fetch_add(1,std::memory_order_relaxed)>=96)return;
+    auto* mem=REX_GUEST_MEMORY();
+    unsigned extra=0;
+    if(mem&&pc==0x92229A50u){if(auto v=mem->Load<rex::be_u32>(ctx.r22.u32))extra=*v;}
+    if(mem&&pc==0x92229AB8u){if(auto v=mem->Load<rex::be_u32>(ctx.r1.u32+0x50))extra=*v;}
+    std::fprintf(stderr,"METRO_GLYPH_BUILD site=%s pc=%08X char=%04X r3=%08X extra=%08X\n",site,pc,c,ctx.r3.u32,extra);
+}
+[[maybe_unused]] unsigned metro_record_char(unsigned record) {
+    auto* mem=REX_GUEST_MEMORY();
+    if(!mem||!record)return 0;
+    const auto v=mem->Load<rex::be_u16>(record);
+    return v?static_cast<unsigned>(*v):0u;
+}
 [[maybe_unused]] void metro_line_step_observe(const PPCContext& ctx,unsigned site) {
     // A glyph the line layout (922277F8) stops at because the width summed with its advance
     // (r26 + r3) passes the width available (r24): at 92227A60 (site 1) the character at r31,
@@ -479,6 +503,8 @@ def probes(module):
         for pc in GLYPH_POINTS:
             result[pc]=("text_glyph_advance","record")
         result[GLYPH_REQUEST]=("text_glyph_request","entry")
+        for pc,(site,_) in GLYPH_BUILD.items():
+            result[pc]=("text_glyph_build",site)
         for pc in LINE_STEPS:
             result[pc]=("text_line_step","step")
     return result
@@ -507,6 +533,11 @@ def insert(source,points):
             continue
         if pc==GLYPH_REQUEST and name=="text_glyph_request":
             result.append(prefix+'if (std::getenv("X360_METRO_BOOT")) metro_glyph_request_observe(ctx);\n')
+            continue
+        if pc in GLYPH_BUILD and name=="text_glyph_build":
+            reg=GLYPH_BUILD[pc][1]
+            char=f"metro_record_char(ctx.r31.u32)" if reg=="rec31" else f"(ctx.{reg}.u32&0xffffu)"
+            result.append(prefix+f'if (std::getenv("X360_METRO_BOOT")) metro_glyph_build_observe(ctx,"{phase}",{char},0x{pc:08X}u);\n')
             continue
         if pc in GLYPH_POINTS and name=="text_glyph_advance":
             result.append(prefix+f'if (std::getenv("X360_METRO_BOOT")) metro_glyph_observe(ctx,{GLYPH_POINTS[pc]}u);\n')
@@ -538,7 +569,7 @@ def insert(source,points):
         result.append(prefix+'  }\n'+prefix+'}\n')
     if not hits:return source,hits
     font=FONT_HEADER if set(hits)&(set(FONT_PATH_RETURNS)|FONT_DESCRIPTORS|FONT_PATCH_RETURNS) else ""
-    header=HEADER_PROBE if set(hits)&(HEADER_KIND.keys()|METRIC_KIND.keys()|{DRAW_LAYOUT,HEADER_FIT}|set(GLYPH_POINTS)|set(LINE_STEPS)|{GLYPH_REQUEST}) else ""
+    header=HEADER_PROBE if set(hits)&(HEADER_KIND.keys()|METRIC_KIND.keys()|{DRAW_LAYOUT,HEADER_FIT}|set(GLYPH_POINTS)|set(LINE_STEPS)|{GLYPH_REQUEST}|set(GLYPH_BUILD)) else ""
     fit='#include <string_view>\n'+HEADER_FIT_SOURCE.read_text()+"\n" if HEADER_FIT in hits else ""
     return MARK+"\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"+font+header+fit+"".join(result),hits
 
