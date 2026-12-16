@@ -371,15 +371,15 @@ machine account (XEMACS), Kerberos AS (XEAS) and TGS (XETGS), then the gateway.
   Dash.Search.lex, Dash.Social.lex, Dash.MP.ContentExplorer.lex) are recompiled with the
   dashboard at guest paths sap/online/20446700/<name>.
 
-- Run 49805804692: the Guide's gamer picture is grey because the profile has none: XAM opens
-  tile_64.png and pp_64.png in the profile package and finds neither. createprofile follows
-  XamProfileCreate with XamWriteGamerTile (90104A68: title FFFE07D1 and the picker's pictures, -1
-  each when none was chosen, for which XAM's Tiles::WriteGamerTileMessageHandler picks a default
-  picture at random), and the provisioning now makes that call once the member is signed in. It
-  ends 0x65B (ERROR_FUNCTION_FAILED): XAM looks for the default pictures in the dashboard's gamer
-  picture pack, \Content\0000000000000000\FFFE07D1\00020000\, which the project's console does
-  not have. The 17559 system update carries no package of that type (content type 00020000).
-  The source is hdd_gamer_pictures (target.toml): archive.org's xbox-360-blades item holds the
-  48 FFFE07D11000-1047 packages a retail hard drive carried, each a PIRS package of that title
-  and type whose content id matches its header. tools/stage_hdd_content.py checks and stages
-  them, and the live-signin capture copies them into the console's Content tree.
+- The Guide's gamer picture was grey because the profile had none: XAM opens tile_64.png and
+  pp_64.png in the profile package and finds neither. createprofile follows XamProfileCreate with
+  XamWriteGamerTile (90104A68) for title FFFE07D1 and the picture the sign-up flow holds; unless
+  one was picked, the default it drew (90107FC8: n = RtlRandom % 12, picture 0x00020001+n, small
+  0x00010001+n, 90109F98), one of the twelve dashboard pictures. The provisioning makes that call
+  once the member is signed in. Picture -1 (tried first, run 49805804692) is not a default: XAM's
+  Tiles::WriteGamerTileMessageHandler takes it as a key and the write fails 0x65B.
+- hdd_gamer_pictures (target.toml) holds the 48 FFFE07D11000-1047 gamer picture packages a retail
+  hard drive carried (archive.org xbox-360-blades), each a PIRS package of title FFFE07D1 and type
+  00020000 whose content id matches its header. tools/stage_hdd_content.py checks and stages them,
+  and the live-signin capture copies them into the console's Content tree, where the picker lists
+  them.

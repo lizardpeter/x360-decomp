@@ -3,9 +3,8 @@
 
 From verified originals (target.toml):
   Content/0000000000000000/FFFE07D1/00020000/FFFE07D110nn.GamerPicture
-      hdd_gamer_pictures: the dashboard's gamer pictures (title FFFE07D1, content type
-      00020000). XAM picks a new profile's picture from them (Tiles::WriteGamerTile-
-      MessageHandler with picture -1, as createprofile calls it).
+      hdd_gamer_pictures: the dashboard's gamer picture packages a retail hard drive carried
+      (title FFFE07D1, content type 00020000), which the gamer picture picker lists.
 Each package is checked as a PIRS package of that title and type whose content id is the
 SHA-1 of its header. The tree is copied into a console's profile-storage Content directory
 (tools/capture_metro_boot.sh, X360_METRO_HDD_CONTENT).

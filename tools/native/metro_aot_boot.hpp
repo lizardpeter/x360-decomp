@@ -13,6 +13,7 @@
 #include <iomanip>
 #include <cstdio>
 #include <sstream>
+#include <random>
 #include <string>
 #include <rex/kernel/guest_memory.h>
 #include <rex/ppc/context.h>
@@ -529,13 +530,16 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
                 const auto live=run(kUserLogon,{a,0x120424,0});
                 MetroLine{}<<"METRO_LIVE join live_signin=0x"<<std::hex<<live<<std::dec<<std::endl;
                 // createprofile follows XamProfileCreate with the new profile's gamer picture
-                // (90104A68): XamWriteGamerTile (export 0x2F0) for the signed-in creating user (here
-                // user 0, once signed in), the dashboard's title FFFE07D1 and the pictures chosen in
-                // its picker, -1 each when none was, for which XAM (Tiles::WriteGamerTileMessage-
-                // Handler) picks one of the title's default pictures at random.
+                // (90104A68): XamWriteGamerTile (export 0x2F0) for the signed-in creating user
+                // (here user 0, once signed in), the dashboard's title FFFE07D1 and the picture
+                // the sign-up flow holds. Unless one was picked, that is the default it drew at
+                // 90107FC8: n = RtlRandom % 12, picture 0x00020001+n, small picture 0x00010001+n
+                // (90109F98), one of the twelve dashboard pictures.
                 if(new_profile){
-                    const auto tile=run(kWriteGamerTile,{0,0xFFFE07D1u,0xFFFFFFFFu,0xFFFFFFFFu,0,0});
-                    MetroLine{}<<"METRO_LIVE gamer_tile=0x"<<std::hex<<tile<<std::dec<<std::endl;
+                    const rex::u32 n=std::random_device{}()%12;
+                    const auto tile=run(kWriteGamerTile,{0,0xFFFE07D1u,0x00020001u+n,0x00010001u+n,0,0});
+                    MetroLine{}<<"METRO_LIVE gamer_tile picture=0x"<<std::hex<<(0x00020001u+n)
+                             <<" result=0x"<<tile<<std::dec<<std::endl;
                 }
                 (void)guest.Free(a);
                 return 0;

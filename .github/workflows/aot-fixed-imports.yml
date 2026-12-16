@@ -93,12 +93,11 @@ jobs:
               python tools/fetch_originals.py --only "$id"
             done
             python tools/stage_live_content.py
-            # Until the gamer pictures are on R2 the run goes on without them, and XAM's
-            # default-picture write for the new profile fails (0x65B) as it does without them.
+            # Without the gamer picture packages on R2 the run goes on without them.
             if python tools/fetch_originals.py --only hdd_gamer_pictures; then
               python tools/stage_hdd_content.py --receipt build/receipts/hdd-content.json
             else
-              echo "::warning::hdd_gamer_pictures is not on R2; profiles get no gamer picture"
+              echo "::warning::hdd_gamer_pictures is not on R2"
             fi
             python tools/stage_system_aux_partition.py --output build/system-aux-partition --receipt build/receipts/system-aux-partition.json
           fi
