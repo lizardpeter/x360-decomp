@@ -32,6 +32,7 @@ import epix  # noqa: E402
 import der  # noqa: E402
 import gateway  # noqa: E402
 import liveinfo  # noqa: E402
+import marketplace  # noqa: E402
 import presence  # noqa: E402
 import userservices  # noqa: E402
 import xsts  # noqa: E402
@@ -347,6 +348,14 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
             return presence.http_response("400 Bad Request", b"")
         LOG.info("presence Alive from %s (%016X), seq %d", alive.gamertag, alive.xuid, alive.seq)
         return presence.http_response("200 OK", presence.alive_response(alive))
+    if request_line[:2] == [b"POST", marketplace.PATH]:
+        try:
+            answer = marketplace.purchase_history(body[:length])
+        except marketplace.MarketplaceError as error:
+            LOG.warning("purchase history refused: %s", error)
+            return marketplace.http_response("501 Not Implemented", b"")
+        LOG.info("purchase history: no purchases")
+        return marketplace.http_response("200 OK", answer)
     LOG.warning("service port %d: no service implemented for this request", connection.service_port)
     message = b"no service implemented for this request\n"
     return (b"HTTP/1.0 501 Not Implemented\r\nContent-Type: text/plain\r\n"

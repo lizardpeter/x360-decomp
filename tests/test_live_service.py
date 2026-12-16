@@ -1,5 +1,6 @@
 """The project's Live service answers an XMACS machine-account request as the original XAM reads it."""
 
+import datetime
 import os
 import hmac
 import hashlib
@@ -26,6 +27,7 @@ import server  # noqa: E402
 import xcrypto  # noqa: E402
 import xsp  # noqa: E402
 import liveinfo  # noqa: E402
+import marketplace  # noqa: E402
 import presence  # noqa: E402
 import userservices  # noqa: E402
 import xsts  # noqa: E402
@@ -767,6 +769,32 @@ class EpixTreatmentTest(unittest.TestCase):
         self.assertNotIn(b"@treatment", served)
         plain = b"<manifest><slot><name>D</name></slot></manifest>"
         self.assertIs(epix.assign_treatments(plain), plain)
+
+
+class PurchaseHistoryTest(unittest.TestCase):
+    BODY = (b"UserPuid=2772984023654514&MachinePuid=18014399084047164826&methodName=PurchaseHistory"
+            b"&Names=Locale&Values=en-US&Names=PageSize&Values=250&Names=MediaTypes&Values=1"
+            b"&Names=MediaTypes&Values=5")
+
+    def test_query_parameters(self):
+        method, parameters = marketplace.parse_query(self.BODY)
+        self.assertEqual(method, "PurchaseHistory")
+        self.assertEqual(parameters["MediaTypes"], ["1", "5"])
+
+    def test_empty_history_is_a_catalog_feed(self):
+        when = datetime.datetime(2026, 12, 16, 19, 2, 14, 467000, tzinfo=datetime.timezone.utc)
+        feed = ElementTree.fromstring(marketplace.purchase_history(self.BODY, when))
+        atom, live = "{http://www.w3.org/2005/Atom}", "{http://www.live.com/marketplace}"
+        self.assertEqual(feed.tag, atom + "feed")
+        self.assertEqual(feed.findtext(live + "totalItems"), "0")
+        self.assertEqual(feed.findtext(live + "numItems"), "0")
+        self.assertEqual(feed.findtext(atom + "updated"), "2026-12-16T19:02:14.467Z")
+        self.assertEqual(feed.findall(atom + "entry"), [])
+
+    def test_other_methods_and_bad_queries_are_refused(self):
+        for body in (b"methodName=DownloadHistory", b"Names=Locale", b"methodName=PurchaseHistory&Names=A"):
+            with self.assertRaises(marketplace.MarketplaceError):
+                marketplace.purchase_history(body)
 
 
 class EpixPreviewAudienceTest(unittest.TestCase):

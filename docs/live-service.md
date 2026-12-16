@@ -383,3 +383,10 @@ machine account (XEMACS), Kerberos AS (XEAS) and TGS (XETGS), then the gateway.
   00020000 whose content id matches its header. tools/stage_hdd_content.py checks and stages them,
   and the live-signin capture copies them into the console's Content tree, where the picker lists
   them.
+- Purchase history: once the member is signed in, Dash.MP.Core sends POST /xbos/history.asmx/Query
+  on service port 9 (methodName=PurchaseHistory, catalog-protocol Names/Values, PageSize 250), which
+  got 501 until now. Dash.MP.Core reads history and catalog answers with one query engine whose
+  strings are the catalog feed's (feed, entry, totalItems, numItems); the live catalog's FindGames
+  answer is an Atom feed with live:totalItems and live:numItems in the http://www.live.com/marketplace
+  namespace. services/live/marketplace.py answers the member's history as that feed with no entries,
+  since the project's accounts have bought nothing; other history methods still get 501.
