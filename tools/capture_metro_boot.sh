@@ -390,6 +390,20 @@ elif cx>892: print("right")
 elif cy>492: print("below")
 else: print(f"{int((cy-332)//40.5)} {int((cx-384)//50.8)}")'
   }
+  # The focus highlight animates from key to key over several frames, and a read taken during
+  # the move sees it still on the old key (run 49913007211 oscillated down-down-up-up and typed
+  # s for x and o for p). Read until two reads a few frames apart agree.
+  settled_key() {
+    local last now pos
+    last="$(focused_key)" || return 1
+    for _ in $(seq 1 12); do
+      now="$(read_frame)"; wait_frames "$now" 3 >/dev/null || true
+      pos="$(focused_key)" || return 1
+      [[ "$pos" == "$last" ]] && { printf '%s\n' "$pos"; return 0; }
+      last="$pos"
+    done
+    printf '%s\n' "$pos"
+  }
   type_gamertag() {
     for ((i=0;i<${#gamertag};i++)); do
       ch="${gamertag:i:1}"
@@ -399,7 +413,7 @@ else: print(f"{int((cy-332)//40.5)} {int((cx-384)//50.8)}")'
       done
       unfocused=0
       for _ in $(seq 1 40); do
-        pos="$(focused_key)" || profile_failed keyboard_focus_capture_failed
+        pos="$(settled_key)" || profile_failed keyboard_focus_capture_failed
         case "$pos" in
           # No green key: focus is above the keys, on the text field.
           none) ((++unfocused<=3)) || profile_failed keyboard_focus_not_found
@@ -414,7 +428,6 @@ else: print(f"{int((cy-332)//40.5)} {int((cx-384)//50.8)}")'
         elif ((col<tcol)); then pulse_key d 0008 || profile_failed keyboard_move_failed
         elif ((col>tcol)); then pulse_key a 0004 || profile_failed keyboard_move_failed
         else break; fi
-        now="$(read_frame)"; wait_frames "$now" 2 >/dev/null || true
       done
       [[ "$pos" == "$trow $tcol" ]] || profile_failed keyboard_focus_unreached
       # Let the focus settle before selecting, so the press is not taken

@@ -120,3 +120,9 @@ button handler unloads the app stack (816CAF08, XamAppUnloadStackEx, at 816F0D1C
 calling _ShowHudApp (816F0D40), as a console does with a message box up. The create-profile run had
 no system partitions; it now gets the same system extended and auxiliary partitions as the Live
 sign-in run, so it starts as a complete console with empty profile storage.
+
+With the system partitions, run 49913007211 opened the Guide, chose Create Profile and reached the
+keyboard again. Typing then missed: the capture read the focused key while the highlight was still
+moving between keys, so it pressed down twice, then up twice, and entered s for x and o for p; the
+third attempt ran out of the step's 360 seconds. The capture now waits until two reads a few
+frames apart agree before moving again or entering a key, and the step has 720 seconds.
