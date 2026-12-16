@@ -378,5 +378,8 @@ machine account (XEMACS), Kerberos AS (XEAS) and TGS (XETGS), then the gateway.
   picture at random), and the provisioning now makes that call once the member is signed in. It
   ends 0x65B (ERROR_FUNCTION_FAILED): XAM looks for the default pictures in the dashboard's gamer
   picture pack, \Content\0000000000000000\FFFE07D1\00020000\, which the project's console does
-  not have. The 17559 system update carries no package of that type (content type 00020000), so
-  it is an input still to source.
+  not have. The 17559 system update carries no package of that type (content type 00020000).
+  The source is hdd_gamer_pictures (target.toml): archive.org's xbox-360-blades item holds the
+  48 FFFE07D11000-1047 packages a retail hard drive carried, each a PIRS package of that title
+  and type whose content id matches its header. tools/stage_hdd_content.py checks and stages
+  them, and the live-signin capture copies them into the console's Content tree.

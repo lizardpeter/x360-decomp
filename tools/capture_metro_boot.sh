@@ -28,6 +28,12 @@ mkdir -p "$out"
 # Each capture has its own private storage. The integrated run stages only
 # the pinned synthetic package through the packaged profile importer.
 user_root="$(mktemp -d "$out/user.XXXXXXXX")"
+# Content a retail hard drive carries before any download (tools/stage_hdd_content.py): the
+# dashboard's gamer pictures, from which XAM gives a new profile its picture.
+if [ -n "${X360_METRO_HDD_CONTENT:-}" ] && [ -d "$X360_METRO_HDD_CONTENT/Content" ]; then
+  mkdir -p "$user_root/metro-17559/profile-storage"
+  cp -R "$X360_METRO_HDD_CONTENT/Content" "$user_root/metro-17559/profile-storage/"
+fi
 rm -f "$out"/candidate-*.png "$out"/input-*.png "$out/next.png" "$out/receipt.txt" "$out/boot.log"
 export X360_METRO_BOOT=1
 export X360_METRO_LOCAL_PROFILES=1

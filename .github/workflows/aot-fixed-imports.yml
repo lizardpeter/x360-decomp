@@ -83,6 +83,7 @@ jobs:
           python -m unittest discover -s tests -p test_metro_boot_evidence.py
           python -m unittest discover -s tests -p test_metro_fault_localization.py
           python -m unittest discover -s tests -p test_metro_heap_probes.py
+          python -m unittest discover -s tests -p test_hdd_content.py
           python tools/fetch_originals.py --only dash --only dash_basic --only pirs --only shared_resources
           if [ "${{ inputs.profile_modules }}" = true ]; then
             python tools/fetch_originals.py --only system_update
@@ -92,6 +93,13 @@ jobs:
               python tools/fetch_originals.py --only "$id"
             done
             python tools/stage_live_content.py
+            # Until the gamer pictures are on R2 the run goes on without them, and XAM's
+            # default-picture write for the new profile fails (0x65B) as it does without them.
+            if python tools/fetch_originals.py --only hdd_gamer_pictures; then
+              python tools/stage_hdd_content.py --receipt build/receipts/hdd-content.json
+            else
+              echo "::warning::hdd_gamer_pictures is not on R2; profiles get no gamer picture"
+            fi
             python tools/stage_system_aux_partition.py --output build/system-aux-partition --receipt build/receipts/system-aux-partition.json
           fi
           python tools/verify_repeated_imports.py
@@ -491,6 +499,7 @@ jobs:
           X360_METRO_SYSTEM_AUX: ${{ github.workspace }}/build/system-aux-partition
         run: |
           export X360_METRO_LIVE_CONTENT="$PWD/build/live-content"
+          export X360_METRO_HDD_CONTENT="$PWD/build/hdd-content"
           export X360_METRO_EPIX_LAYOUT=2013
           export X360_METRO_EPIX_SHOWCASE="2012 2011 classic current service"
           if ! command -v tesseract >/dev/null; then
