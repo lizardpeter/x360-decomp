@@ -749,8 +749,13 @@ if [[ "$variant" == system ]]; then
   capture_system_screen() {
     local name="$1"
     import -window "$win" "$out/$name.png" || return 1
-    convert "$out/$name.png" -crop 1280x520+0+160 +repage -colorspace gray -resize 200% png:- |
-      tesseract stdin stdout -l eng --psm 11 2>/dev/null > "$out/$name.txt" || return 1
+    # Dark list text on the light System Settings panel reads only once thresholded; light
+    # text on dark tiles reads only without it. Keep both readings.
+    { convert "$out/$name.png" -crop 1280x520+0+160 +repage -colorspace gray -resize 200% png:- |
+        tesseract stdin stdout -l eng --psm 11 2>/dev/null
+      convert "$out/$name.png" -crop 1280x520+0+160 +repage -colorspace gray -resize 200% \
+        -threshold 55% png:- | tesseract stdin stdout -l eng --psm 11 2>/dev/null; } \
+      > "$out/$name.txt" || return 1
     printf 'system_probe_ocr frame=%s labels=%s\n' "$name" "$(paste -sd '|' "$out/$name.txt")"
   }
   settings_tiles_visible() {

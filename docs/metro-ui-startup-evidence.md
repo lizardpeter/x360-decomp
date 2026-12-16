@@ -120,3 +120,10 @@ lookup fell back to the FFFE missing-glyph box. With patch slot 1, run 496287615
 whole path for E00A: Segoe Light lacks it, ConvectionUI's patch supplies it (92229AB8 flag 1),
 and the outline, render and atlas copy succeed. The coverage it writes into the atlas is the
 circled G, and run 49638030360's live-status crops show the G drawn beside the gamerscore.
+
+With the patch fonts the original layout sets "home" and "movies & tv" within their tabs (run
+49865651435: tab widths 83 and 172, every unit selected, no ellipsis). The opt-in enhancement that
+let a terminal glyph run up to eight pixels past the old 79 and 162 widths (metro_header_terminal_-
+glyph, records/patches.tsv) answered the symptom of the missing patch and is removed. The text-fit
+check now asserts the original fit, and the System Settings probe also reads its dark-on-light list
+thresholded, since the patch font's list labels no longer OCR without it.

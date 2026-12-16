@@ -26,7 +26,6 @@ on:
       - 'tools/filter_zero_aot_mappings.py'
       - 'tools/instrument_metro_heap.py'
       - 'tools/instrument_metro_ui.py'
-      - 'enhanced/metro_header_fit.hpp'
       - 'tools/instrument_metro_audio.py'
       - 'tools/stage_metro_intro.py'
       - 'tools/native/metro_bootanim_mapping.hpp'
@@ -533,11 +532,10 @@ jobs:
             build/fixed-imports/dash_17559/native/metro-capture-live-signin/live-*.txt
             build/fixed-imports/dash_17559/native/metro-capture-live-signin/receipt.txt
           if-no-files-found: ignore
-      - name: Compare opt-in Metro terminal glyph fit
+      - name: Check the Metro header tabs fit their labels
         if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true
         env:
           METRO_CAPTURE_VARIANT: text-fit
-          X360_METRO_TEXT_FIT: '1'
           X360_METRO_PROFILE_PROBE: '1'
           X360_METRO_PROFILE_FIXTURE: ${{ github.workspace }}/build/sdk-source/tests/fixtures/filesystem/stfs_con.bin
         run: |
@@ -550,12 +548,24 @@ jobs:
           fi
           python tools/metro_720p_text_probe.py "$folder/native/metro-capture-text-fit" --output build/receipts/metro-text-fit-720p.json
           test "$status" -eq 0
+          # With the 17559 font patches (flash patch slot 1) the original layout sets every
+          # character of "home" and "movies & tv" within its tab: all units selected, no
+          # ellipsis, the text advance within the tab width.
           fit=build/receipts/metro-header-fit.log
-          for label in 'home width=79' 'movies width=162'; do
-            grep -Eq "^METRO_HEADER_FIT label=$label required=[0-9]+$" "$fit"
-          done
-          grep -Eq '^METRO_HEADER_LAYOUT pc=922284AC label=home units=4 selected=4 width=79 advance=[0-9]+ ellipsis=0 style=00141411$' "$fit"
-          grep -Eq '^METRO_HEADER_LAYOUT pc=922284AC label=movies units=11 selected=11 width=162 advance=[0-9]+ ellipsis=0 style=00141411$' "$fit"
+          python3 - "$fit" <<'PY'
+          import re, sys
+          lines = open(sys.argv[1]).read().splitlines()
+          for label, units in (("home", 4), ("movies", 11)):
+              rows = [re.match(r"METRO_HEADER_LAYOUT pc=922284AC label=%s units=(\d+) selected=(\d+) "
+                               r"width=(\d+) advance=(\d+) ellipsis=(\d+) style=00141411$" % label, l)
+                      for l in lines]
+              rows = [r for r in rows if r]
+              assert rows, f"no layout of {label}"
+              for r in rows:
+                  u, sel, width, advance, ellipsis = map(int, r.groups())
+                  assert u == units and sel == units and ellipsis == 0 and advance <= width, r.group(0)
+          print("header tabs fit their labels")
+          PY
       - name: Upload terminal glyph fit capture
         if: always() && inputs.profile_modules == true
         uses: actions/upload-artifact@v4

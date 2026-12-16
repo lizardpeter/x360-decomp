@@ -167,7 +167,6 @@ GLYPH_BUILD = {0x92226AE4: ("metrics", "r26"), 0x92226550: ("rasterize", "rec31"
 # The two summing loops of the line layout 922277F8, just after each glyph advance returns.
 LINE_STEPS: dict[int, int] = {}
 HEADER_FIT = 0x92227A60
-HEADER_FIT_SOURCE = Path(__file__).resolve().parents[1] / "enhanced" / "metro_header_fit.hpp"
 HEADER_PROBE=r"""
 #include <cstring>
 #include <mutex>
@@ -557,7 +556,6 @@ def insert(source,points):
             continue
         if pc==HEADER_FIT and name=="text_header_fit":
             result.append(prefix+'if (std::getenv("X360_METRO_BOOT")) metro_line_step_observe(ctx,1u);\n')
-            result.append(prefix+'if (const char* mode=std::getenv("X360_METRO_TEXT_FIT"); mode && std::string_view(mode)=="1") metro_allow_terminal_header_glyph(ctx);\n')
             continue
         if pc==GLYPH_REQUEST and name=="text_glyph_request":
             result.append(prefix+'if (std::getenv("X360_METRO_BOOT")) metro_glyph_request_observe(ctx);\n')
@@ -601,8 +599,7 @@ def insert(source,points):
     if not hits:return source,hits
     font=FONT_HEADER if set(hits)&(set(FONT_PATH_RETURNS)|FONT_DESCRIPTORS|FONT_PATCH_RETURNS) else ""
     header=HEADER_PROBE if set(hits)&(HEADER_KIND.keys()|METRIC_KIND.keys()|{DRAW_LAYOUT,HEADER_FIT}|set(GLYPH_POINTS)|set(LINE_STEPS)|{GLYPH_REQUEST,GLYPH_ATLAS}|set(GLYPH_BUILD)) else ""
-    fit='#include <string_view>\n'+HEADER_FIT_SOURCE.read_text()+"\n" if HEADER_FIT in hits else ""
-    return MARK+"\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"+font+header+fit+"".join(result),hits
+    return MARK+"\n#include <atomic>\n#include <cstdio>\n#include <cstdlib>\n"+font+header+"".join(result),hits
 
 def instrument(folder):
     report={}
