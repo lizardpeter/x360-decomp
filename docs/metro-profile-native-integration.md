@@ -108,3 +108,15 @@ The original animation drops any update gap over 100 ms (9800EA30), so it only f
 - perf: one host thread runs llvmpipe's compiled vertex work at a full core, the serial part; the four llvmpipe raster threads are about 45% busy each. The original ring-buffer wait (98030058 → 98021200) spun a fifth core until the codegen turned Xenon `cctpl`/`db16cyc` into a host yield and pause. That is correct but did not shorten frames.
 
 So the step needs a real GPU (or a faster software one); the guest and host logic is behaving as on hardware. The gate is not relaxed.
+
+### The Guide press closed a message box (December 2026)
+
+Profile creation through the Guide last passed in run 48748490321. From 08aa83d (the gateway key
+exchange answered) the capture's Guide press no longer opened the Guide. Run 49903359465 shows why:
+the console's machine logon ends 0x80151924, XAM's package manager finds no system update storage
+(\Content\0000000000000000\FFFE07DF\00000002) and XAM loads a message box
+(XamShowMessageBoxUI, app request at 816C56CC). With a system app loaded (81AA2188), XAM's Guide
+button handler unloads the app stack (816CAF08, XamAppUnloadStackEx, at 816F0D1C) instead of
+calling _ShowHudApp (816F0D40), as a console does with a message box up. The create-profile run had
+no system partitions; it now gets the same system extended and auxiliary partitions as the Live
+sign-in run, so it starts as a complete console with empty profile storage.

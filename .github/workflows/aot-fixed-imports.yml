@@ -443,6 +443,11 @@ jobs:
         if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true
         env:
           METRO_CAPTURE_VARIANT: create-profile
+          # Empty profile storage on an otherwise complete console. Without its system partitions
+          # the machine logon fails (0x80151924), XAM puts up a message box (XamShowMessageBoxUI)
+          # and the Guide button unloads that app instead of opening the Guide (816F0D1C).
+          X360_METRO_SYSTEM_EXT: ${{ github.workspace }}/build/system-ext-partition
+          X360_METRO_SYSTEM_AUX: ${{ github.workspace }}/build/system-aux-partition
         run: |
           if ! command -v tesseract >/dev/null; then
             sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
