@@ -371,3 +371,12 @@ machine account (XEMACS), Kerberos AS (XEAS) and TGS (XETGS), then the gateway.
   Dash.Search.lex, Dash.Social.lex, Dash.MP.ContentExplorer.lex) are recompiled with the
   dashboard at guest paths sap/online/20446700/<name>.
 
+- Run 49805804692: the Guide's gamer picture is grey because the profile has none: XAM opens
+  tile_64.png and pp_64.png in the profile package and finds neither. createprofile follows
+  XamProfileCreate with XamWriteGamerTile (90104A68: title FFFE07D1 and the picker's pictures, -1
+  each when none was chosen, for which XAM's Tiles::WriteGamerTileMessageHandler picks a default
+  picture at random), and the provisioning now makes that call once the member is signed in. It
+  ends 0x65B (ERROR_FUNCTION_FAILED): XAM looks for the default pictures in the dashboard's gamer
+  picture pack, \Content\0000000000000000\FFFE07D1\00020000\, which the project's console does
+  not have. It comes with a retail console's hard drive, not the system update, so it is an input
+  still to source.
