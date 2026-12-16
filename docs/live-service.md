@@ -390,3 +390,10 @@ machine account (XEMACS), Kerberos AS (XEAS) and TGS (XETGS), then the gateway.
   answer is an Atom feed with live:totalItems and live:numItems in the http://www.live.com/marketplace
   namespace. services/live/marketplace.py answers the member's history as that feed with no entries,
   since the project's accounts have bought nothing; other history methods still get 501.
+- The 2011 layout's blanks, from its dashhome.xml: the empty tile under The Guild is the Gold
+  member's slot "AG: Paid Ad Placeholder" (Dashboard.Slot.Advertising.lzp, the ad service, as the
+  other layouts' Sponsored tiles); the grey tile under Open Tray is a bare
+  slot://Dash.MP.ContentExplorer.lex, without the scene arguments the 2012 and 2013 hubs give it;
+  the pre-release hub is the Madrid (2011 update) beta channel the file carries unconditionally.
+  The manifest also names afplayer.xex as a system extension, which 17559's system online manifest
+  does not list. Why its Open Tray tile draws without the disc icon is not yet known.
