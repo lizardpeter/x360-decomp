@@ -7,8 +7,9 @@ software: XDemUpd::ReportLoadFailure (817F4ED0) reaches the package manager, whi
 update and returns the console to firmware (816EB2A0, 816E8CC8). A module whose code is not
 recompiled cannot be loaded here, so every partition module the hosted boot reaches is
 recompiled with the dashboard: Xam.Community.xex (loaded by XAM at startup) and the modules the
-dashboard loads (its codecs, dashnui, closed captions, the NUI pregame and search), and the
-Guide's two-factor sign-in app the Live logon loads. Modules that run as titles in the
+dashboard loads (its codecs, dashnui, closed captions, the NUI pregame and search), the
+Guide's two-factor sign-in app the Live logon loads, and the avatar mini creator a new profile
+opens. Modules that run as titles in the
 dashboard's place (AvatarEditor, BiometricSetup) are not part of this set.
 
 Each module is read from the staged partition (tools/stage_system_ext_partition.py, already
@@ -72,6 +73,12 @@ SPECS = {
     "Guide.TFA": ("37ab4391015c23f044719c806959be5fc87659d61cd5cec4c75ce288ede5a9e5",
                   "b9d284279a2d053e561966cf027e9ec938b0277cbcfcdb25d33c3438a840bffb",
                   0x90100000, 712704, 0x90116168, 1454, {"xam.xex": 245, "xboxkrnl.exe": 40}),
+    # The avatar mini creator, which the new-profile flow loads after createprofile writes the
+    # profile (run 49923088349: refused as unrecompiled, then ExTerminateTitleProcess).
+    "Guide.AvatarMiniCreator": ("1b93032f2cec407d75e6718204624675ef4886bac576a87c60b1f0dcfb81960d",
+                                "047c9e9c2ec552b8f787e452a328d9b693e4bc8a3656e3afcdc726ae7d09c856",
+                                0x90100000, 475136, 0x90104BB0, 143,
+                                {"xam.xex": 79, "xboxkrnl.exe": 7}),
 }
 
 # Online system extensions: file name -> (target.toml source, then as SPECS).

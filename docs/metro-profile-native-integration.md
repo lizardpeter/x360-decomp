@@ -126,3 +126,9 @@ keyboard again. Typing then missed: the capture read the focused key while the h
 moving between keys, so it pressed down twice, then up twice, and entered s for x and o for p; the
 third attempt ran out of the step's 360 seconds. The capture now waits until two reads a few
 frames apart agree before moving again or entering a key, and the step has 720 seconds.
+
+After the keyboard fix (run 49923088349) the original flow wrote the profile package, then opened
+the avatar mini creator for it: XAM loaded \sep\20449700\Guide.AvatarMiniCreator.xex, which was not
+recompiled, so the load was refused (C0000135), XAM called ExTerminateTitleProcess (a stub) and the
+dashboard stopped presenting frames. The module is now recompiled with the other system extended
+partition modules (tools/stage_system_ext_modules.py), its XAM imports routed to the original XAM.
