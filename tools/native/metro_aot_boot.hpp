@@ -394,7 +394,7 @@ namespace live_account {
 inline constexpr rex::u32 kProfileCreate=0x816DC468, kGetCreationStatus=0x816D78A0,
     kCreateEnumerator=0x816DB860, kEnumerate=0x816D7860, kSaveAccountInfo=0x816DAFC8,
     kLoadAccountInfo=0x816DB020, kUserLogon=0x8199C630,
-    kSetUserPresetWindowsLiveCreds=0x816DD1F0, kGuideReady=0x81AAC264;
+    kSetUserPresetWindowsLiveCreds=0x816DD1F0, kGuideReady=0x81AAC264, kWriteGamerTile=0x81670E08;
 // XamProfileGetCreationStatus answers E_PENDING until the creation task ends, then frees it.
 inline constexpr rex::u32 kInfoSize=0x17C, kPending=0x8000000A;
 
@@ -429,6 +429,7 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
     const fs::path marker=REX_PATHS().user_root.Get()/"live-profile";
     rex::u64 xuid=0;
     if(std::ifstream saved(marker);saved){std::string t;saved>>t;xuid=std::stoull(t,nullptr,16);}
+    const bool new_profile=!xuid;
     if(!xuid){
         // A new account record carries only the gamertag; XAM sets its flags.
         std::copy(record.begin()+0x08,record.begin()+0x28,host+0x08);
@@ -490,7 +491,7 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
             return fail("windows_live_id");
         const rex::u64 online=be64(record.data()+0x28);
         auto worker=std::make_unique<rex::kernel::KernelThread>(runtime,0,0,
-            [&runtime,xuid,online,member,password]() -> int {
+            [&runtime,xuid,online,member,password,new_profile]() -> int {
                 auto* self=rex::kernel::KernelThread::GetCallingThread();
                 auto& guest=runtime.GetGuestMemory();
                 auto area=guest.Allocate(0x1000,16,rex::kernel::GuestProtect::kReadWrite,
@@ -527,6 +528,15 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
                          <<std::hex<<preset<<std::dec<<std::endl;
                 const auto live=run(kUserLogon,{a,0x120424,0});
                 MetroLine{}<<"METRO_LIVE join live_signin=0x"<<std::hex<<live<<std::dec<<std::endl;
+                // createprofile follows XamProfileCreate with the new profile's gamer picture
+                // (90104A68): XamWriteGamerTile (export 0x2F0) for the signed-in creating user (here
+                // user 0, once signed in), the dashboard's title FFFE07D1 and the pictures chosen in
+                // its picker, -1 each when none was, for which XAM (Tiles::WriteGamerTileMessage-
+                // Handler) picks one of the title's default pictures at random.
+                if(new_profile){
+                    const auto tile=run(kWriteGamerTile,{0,0xFFFE07D1u,0xFFFFFFFFu,0xFFFFFFFFu,0,0});
+                    MetroLine{}<<"METRO_LIVE gamer_tile=0x"<<std::hex<<tile<<std::dec<<std::endl;
+                }
                 (void)guest.Free(a);
                 return 0;
             },0,true);
