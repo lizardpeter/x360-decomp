@@ -155,6 +155,17 @@ FILTER_TRACE={
                      # reference) starts the Live logon through a vtable call (+0x40, target in
                      # r11 at 8199D524), waits for it (+0x4C, result r3 at 8199D55C) and keeps
                      # the logon result in r31 (8199D5D8) before mapping it to user errors.
+                     # The system app slot (81AA2188): with an app loaded, the Guide button
+                     # unloads the app stack (XamAppUnloadStackEx via 816CAF08 at 816F0D1C)
+                     # instead of showing the Guide (_ShowHudApp at 816F0D40). Requests
+                     # (XamAppRequestLoadEx 816CAC60, the app at r28 stored 816CAD48), the
+                     # load (816CDA18: app r30, status r29) and the UI thread's writes of the
+                     # slot (816CE3FC r28, 816CE4D4 r23).
+                     0x816CAC60:("XamAppRequestLoadEx","entry",("r3","lr")),
+                     0x816CAD48:("XamAppRequestLoadEx","accepted",("r28",)),
+                     0x816CDA18:("XamAppLoad","loaded",("r30","r29")),
+                     0x816CE3FC:("XamUIThread","app_slot",("r28",)),
+                     0x816CE4D4:("XamUIThread","app_slot_clear",("r23",)),
                      0x8199C838:("XamUserLogonTaskProc","entry",("r3","lr")),
                      0x8199D524:("XamUserLogonTaskProc","logon_start",("r11","r6")),
                      0x8199D55C:("XamUserLogonTaskProc","logon_wait",("r3",)),
