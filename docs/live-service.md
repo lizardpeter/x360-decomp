@@ -288,6 +288,18 @@ The service now answers it (services/live/web.py, liveid.py, xsig.py):
   experiment was the service's part; this service enrols none, so it leaves treatment slots out of
   the unsigned genuine homes it serves (epix.assign_treatments) and the groups keep their ordinary
   slots. A signed file is still served unchanged.
+- The 2012 layout is an export of Epix's preview server (<description>PREVIEW</description>,
+  infomode "description"), which sent testers every audience's content at once. The dashboard
+  showed it as such: "Culture: [en-US]" in place of the gamertag, two social hubs, six tv hubs
+  tagged [C] and [B][C] (one per TV provider app), tester hubs (pre-release, playgrounds), and a
+  "Gold subscription is about to expire" hero. The targeting is written into the labels: [B]/[C]/[H]
+  channel tags and each slot's description3 ("Validation - Green | Current", "Subscription Tier -
+  Silver", "Game Played - RockBand"). The retail service evaluated it per console; this one does
+  so for its member (epix.assign_preview_audience): a retail Gold console with no TV provider app
+  and no subscription ending, that has not played the targeted games. It keeps the Avatar Store
+  social hub every retail manifest names and the tv hub for no provider installed, drops the
+  tagged slots of other audiences, strips the tags, and takes infomode Gamertag. The 2012 home
+  becomes bing, home, social, tv, video, games, music, apps, settings; no slot group is emptied.
 - Runs 49419710206 and 49427498821: every EcoIsFamily() slot condition evaluated true, so each
   slot group took its family slot, and the two whose family slot opens a zune: video page stayed
   empty on the 2013 home. EcoIsFamily reads a dashboard global that 9232BBE0 sets when

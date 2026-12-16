@@ -769,6 +769,39 @@ class EpixTreatmentTest(unittest.TestCase):
         self.assertIs(epix.assign_treatments(plain), plain)
 
 
+class EpixPreviewAudienceTest(unittest.TestCase):
+    HOME = (b'<manifest>\r\n  <infomode>description</infomode>\r\n  <description>PREVIEW</description>\r\n'
+            b'  <description2>Culture: [en-US]</description2>\r\n'
+            b'  <channel>\r\n    <id>HOME</id>\r\n    <channeldef><description>home</description><slotgroup>'
+            b'<slot><name>A</name><description3>Current</description3></slot>'
+            b'<slot><name>B</name><description3>Validation - Green | Current</description3></slot>'
+            b'<slot><name>C</name><description3>Current | Sub Ending - 1, 15, Xbox LIVE 3 mo. Gold Membership</description3></slot>'
+            b'<slot><name>D</name><description3>Game Not Played - ZumbaFit | Start: May-15-2012 09:00 UTC</description3></slot>'
+            b'<slot><name>E</name><description3>Game Played - ZumbaFit | Start: May-15-2012 09:00 UTC</description3></slot>'
+            b'</slotgroup></channeldef>\r\n  </channel>\r\n'
+            b'  <channel>\r\n    <id>SOCIAL</id>\r\n    <description>[B] social</description>\r\n'
+            b'    <definitionpath>channel://dash.social.lex/epix:DashSocialApps.xml</definitionpath>\r\n  </channel>\r\n'
+            b'  <channel>\r\n    <id>SOCIAL</id>\r\n    <description>[B] social</description>\r\n'
+            b'    <definitionpath>channel://dash.social.lex/avatareditor:storelist:storefront</definitionpath>\r\n  </channel>\r\n'
+            b'  <channel>\r\n    <id>TV___FIOS_INSTALLED</id>\r\n    <channeldef><description>[C] tv</description></channeldef>\r\n  </channel>\r\n'
+            b'  <channel>\r\n    <id>TV___NOT_INSTALLED</id>\r\n    <channeldef><description>[C] tv</description></channeldef>\r\n  </channel>\r\n'
+            b'  <channel>\r\n    <id>PLAYGROUNDS</id>\r\n    <channeldef><description>[H] playgrounds</description></channeldef>\r\n  </channel>\r\n'
+            b'</manifest>')
+
+    def test_member_gets_its_own_audience(self):
+        served = ElementTree.fromstring(epix.assign_preview_audience(self.HOME))
+        self.assertEqual(served.findtext("infomode"), "Gamertag")
+        self.assertIsNone(served.find("description2"))
+        self.assertEqual([c.findtext("id") for c in served.findall("channel")], ["HOME", "SOCIAL", "TV___NOT_INSTALLED"])
+        self.assertIn("storefront", served.findall("channel")[1].findtext("definitionpath"))
+        self.assertEqual([s.findtext("name") for s in served.iter("slot")], ["A", "D"])
+        self.assertEqual([d.text for d in served.iter("description")][1:], ["home", "social", "tv"])
+
+    def test_retail_manifests_are_unchanged(self):
+        plain = b"<manifest><infomode>Gamertag</infomode><channel><id>SOCIAL</id></channel></manifest>"
+        self.assertIs(epix.assign_preview_audience(plain), plain)
+
+
 class EpixLayoutTest(unittest.TestCase):
     XML = b'\xef\xbb\xbf<?xml version="1.0" encoding="utf-8"?>\r\n<manifest><id>dashhome</id></manifest>'
 

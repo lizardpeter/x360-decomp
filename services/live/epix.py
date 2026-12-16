@@ -226,6 +226,53 @@ def assign_treatments(data: bytes) -> bytes:
     return SLOT_TREATMENT.sub(b"", data)
 
 
+# The 2012 layout is an export of Epix's preview server (<description>PREVIEW</description>,
+# infomode "description", which shows "Culture: [en-US]" in place of the gamertag). Preview sent
+# testers every audience's content at once, with the targeting written into the labels: channel
+# names tagged [B]/[C]/[H] and each slot's description3 ("Validation - Green | Current",
+# "Subscription Tier - Silver", "Game Played - RockBand"). The retail service evaluated that
+# targeting and sent each console only its own. assign_preview_audience does that for the
+# project's member: a retail console (not in a beta, validation or take-home audience), Gold, no
+# TV provider app installed, no subscription about to end, none of the targeted games played.
+PREVIEW = b"<description>PREVIEW</description>"
+CHANNEL = re.compile(rb"[ \t]*<channel>.*?</channel>\s*", re.S)
+SLOT = re.compile(rb"[ \t]*<slot\b[^>]*>.*?</slot>\s*", re.S)
+# Channels for other audiences: tester-only hubs, and TV hubs for a provider app being installed.
+PREVIEW_ONLY_CHANNEL = re.compile(rb"<id>(?:PRE_RELEASE_\w*|PLAYGROUNDS|TV___(?!NOT_)\w*INSTALLED\w*)</id>")
+# Slot targeting the member does not meet.
+OTHER_AUDIENCE_SLOT = re.compile(rb"<description3>[^<]*(?:Validation - |Beta - |TakeHome - |Hidden|"
+                                 rb"Subscription Tier - Silver|Subscription Type:|Sub Ending|"
+                                 rb"(?<!Not )Game Played - )")
+PREVIEW_TAG = re.compile(rb"(<description>)(?:\[[A-Z]\])+ ")
+
+
+def assign_preview_audience(data: bytes) -> bytes:
+    """A preview-server export as the retail service sent it to the member (PREVIEW)."""
+    if PREVIEW not in data:
+        return data
+    channels, social = [], []
+    for match in CHANNEL.finditer(data):
+        block = match.group(0)
+        if PREVIEW_ONLY_CHANNEL.search(block):
+            continue
+        if b"<id>SOCIAL</id>" in block:
+            social.append(block)
+        channels.append(block)
+    # Two social hubs: the retail one is the Avatar Store storefront every retail manifest names.
+    if len(social) > 1:
+        keep = next((b for b in social if b"avatareditor:storelist:storefront" in b), social[0])
+        channels = [b for b in channels if b not in social or b is keep]
+    first = CHANNEL.search(data)
+    head = data[:first.start()] if first else data
+    tail = data[[m for m in CHANNEL.finditer(data)][-1].end():] if first else b""
+    body = b"".join(channels)
+    body = SLOT.sub(lambda m: b"" if OTHER_AUDIENCE_SLOT.search(m.group(0)) else m.group(0), body)
+    body = PREVIEW_TAG.sub(rb"\1", body)
+    head = head.replace(b"<infomode>description</infomode>", b"<infomode>Gamertag</infomode>")
+    head = re.sub(rb"[ \t]*<description2>Culture: [^<]*</description2>\s*", b"", head, count=1)
+    return head + body + tail
+
+
 # Layouts: the service's own home, and genuine homes staged under <content>/epix/<name>/ (their
 # dashhome.xml, the other Epix XML they name, and assets/ with the images they show, by asset
 # id). Which one the console gets is <state>/epix-layout (one line, a layout name), read on each
@@ -273,7 +320,7 @@ def lookup(path: str) -> bytes | None:
     if not file.is_file():
         return None
     data = genuine_file(file.read_bytes())
-    return data if data[:4] == XSIGNER_MAGIC else assign_treatments(data)
+    return data if data[:4] == XSIGNER_MAGIC else assign_preview_audience(assign_treatments(data))
 
 
 ASSET = re.compile(r"(?:/assets|/shaxam/[0-9]{4})/[0-9a-f]{2}/[0-9a-f]{2}/([0-9a-f\-]{36})\."
