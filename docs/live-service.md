@@ -378,5 +378,5 @@ machine account (XEMACS), Kerberos AS (XEAS) and TGS (XETGS), then the gateway.
   picture at random), and the provisioning now makes that call once the member is signed in. It
   ends 0x65B (ERROR_FUNCTION_FAILED): XAM looks for the default pictures in the dashboard's gamer
   picture pack, \Content\0000000000000000\FFFE07D1\00020000\, which the project's console does
-  not have. It comes with a retail console's hard drive, not the system update, so it is an input
-  still to source.
+  not have. The 17559 system update carries no package of that type (content type 00020000), so
+  it is an input still to source.
