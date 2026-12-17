@@ -193,6 +193,8 @@ objects = {o["name"]: o for o in bb.scene["objects"]}
 rigged = 0
 for name, b in bind.items():
     o = objects[name]
+    if o["ps"] == "A4A965C189287B99":
+        continue  # captured ribbon pieces: the ribbons are generated from the rig below
     m = np.load(export_dir / o["mesh"])
     mesh = bb.build_mesh(name, m["position"], m["triangles"], m["interpolators"], False)
     mesh.materials.append(bb.material(o))
@@ -207,10 +209,48 @@ for name, b in bind.items():
     bb.constant_keys(obj)
     rigged += 1
 
-# Geometry the original rebuilds every frame: from the capture, in view space, under the camera.
+# Ribbons, generated from the rig as the original does (bootanim_ribbons.py), one mesh per
+# frame in the rig's world, shown by a frame switch.
+import bootanim_ribbons as RB  # noqa: E402
+
+ribbon_material_source = next(o for o in bb.scene["objects"] if o["ps"] == "A4A965C189287B99")
+ribbon_material = bb.material(ribbon_material_source, 0)
+sides = RB.SIDES
+quads = np.array([[i * sides + k, i * sides + (k + 1) % sides, (i + 1) * sides + (k + 1) % sides, (i + 1) * sides + k]
+                  for i in range(RB.SAMPLES - 1) for k in range(sides)])
+ribbons = bpy.data.collections.new("Ribbons (generated per frame)")
+bb.frames_root().children.link(ribbons)
+for j, r in enumerate(rig["ribbon_defs"]):
+    name = f"{r['kind']}{r['index']:02d}"
+    col = bpy.data.collections.new(f"{name} frames")
+    ribbons.children.link(col)
+    shown = []
+    for f in range(1, END + 1):
+        g = RB.generate(rig, r, f / FPS)
+        mesh = bpy.data.meshes.new(f"{name}_{f:05d}")
+        if g is not None:
+            pos, colr = g
+            mesh.from_pydata(pos.tolist(), [], quads.tolist())
+            attr = mesh.attributes.new("o0", "FLOAT_COLOR", "POINT")
+            attr.data.foreach_set("color", colr.astype(np.float32).ravel())
+            mesh.update()
+            shown.append(f)
+        mesh.materials.append(ribbon_material)
+        child = bpy.data.objects.new(f"{name}_{f:05d}", mesh)
+        col.objects.link(child)
+    obj = bpy.data.objects.new(name, bpy.data.meshes.new(name))
+    sc.collection.objects.link(obj)
+    obj.parent = root
+    bb.frame_switch_modifier(obj, col, 1)
+    obj["nurbs_curve"] = r["nurbs"]
+    bb.set_visibility(obj, shown)
+    bb.constant_keys(obj)
+
+# Geometry still taken from the capture (view space, under the camera): what the rig does not
+# describe yet (background, floor, glints).
 baked = 0
 for o in bb.scene["objects"]:
-    if o["name"] in bind or o["static"]:
+    if o["name"] in bind or o["static"] or o["ps"] == "A4A965C189287B99":
         continue
     obj = bb.per_frame_object(o, parent=cam)
     bb.tag(obj, o)

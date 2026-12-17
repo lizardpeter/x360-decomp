@@ -13,7 +13,7 @@ The original stores a Maya scene, quantized, in its .data section and rebuilds i
   curve a Bezier in time with handles at a third of the tangents (98014B08, 98014D50).
 - channels A: 184 xyz channels, each axis a constant float or a curve index (flag bits).
 - channels B: 462 xyz channels with quantized constants; NURBS control points.
-- transforms: 60 nodes of 8 bytes (9805DBB0): scale pivot, scale, scale pivot translate, rotate
+- transforms: 62 nodes of 8 bytes (9805DBB0): scale pivot, scale, scale pivot translate, rotate
   pivot, rotate, rotate pivot translate, translate (or 0x9E: a motion path), parent; channel A
   indices, FF for none. The matrix (98015D58) is Maya's: -sp S sp spt -rp R rp rpt T, then the
   parent's, with row vectors (D3DX), R = Rx(x) Ry(-y) Rz(z) in radians (980155F0).
@@ -34,10 +34,11 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 BASE = 0x98000000
 FLT_MAX = struct.unpack(">f", b"\x7f\x7f\xff\xff")[0]
-N_KEYS, N_CURVES, N_CHANNELS_A, N_CHANNELS_B, N_TRANSFORMS, N_NURBS = 1422, 666, 184, 462, 60, 29
+N_KEYS, N_CURVES, N_CHANNELS_A, N_CHANNELS_B, N_TRANSFORMS, N_NURBS = 1422, 666, 184, 462, 62, 29
 
 
 class Image:
@@ -308,6 +309,8 @@ def decode(data):
            "channels_b": decode_channels_b(im), "transforms": decode_transforms(im)}
     rig["nurbs"] = decode_nurbs(im, rig["channels_b"])
     rig["ribbons"] = decode_ribbons(im)
+    import bootanim_ribbons
+    rig["ribbon_defs"] = bootanim_ribbons.decode(im, rig)
     return rig
 
 

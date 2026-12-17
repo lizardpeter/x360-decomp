@@ -100,3 +100,20 @@ scene from the rig: 60 nodes as empties in Maya's pivot order with the original 
 F-curves (handles chosen so Blender reproduces the Hermite segments exactly), the camera on
 node 6, meshes on their nodes. The ribbons, background and floor still come from the capture
 (view space, under the camera); the ribbons are the NURBS curves and channels B, which are next.
+
+## Ribbons from the rig (bootanim_ribbons.py)
+
+The ribbons are generated as the original does (980164B8, 9801B2F8, 98015AF8, 98013F60):
+130 samples between the animated start and end along the ribbon's NURBS curve, each with the
+curve's point, unit tangent, a normal (the curve's fixed up vector, or T x C'' normalised) and
+B = N x T; six vertices at 60 degree steps, P - B cos(a) w0 + N sin(a) w1, w1 = 0.4 w0, with
+w0 from a width profile curve built at runtime from the ribbon's entries (Maya linear and
+spline tangents); colour from the ribbon's colour ramp, alpha 1 - its transparency ramp, both
+with curve-animated entries. The three intro streaks use fixed colours, a shifted section and
+fades, and are not drawn after 2 s. Checked against the capture: within 0.001 to 0.04 pixels
+on screen at the capture's time (the capture reads vertex buffers as the GPU consumes them, so
+a few draws show the next frame's ribbon). The 100-entry profile table is reused from its end
+by the last ribbons (98012E14).
+
+The orb is not stored: 98019820 builds a UV sphere; 98019C48, 9801A3B0 and 98011C70 build the
+other meshes, from the profile tables at 980631CC among others. Porting them is next.
