@@ -115,5 +115,21 @@ on screen at the capture's time (the capture reads vertex buffers as the GPU con
 a few draws show the next frame's ribbon). The 100-entry profile table is reused from its end
 by the last ribbons (98012E14).
 
-The orb is not stored: 98019820 builds a UV sphere; 98019C48, 9801A3B0 and 98011C70 build the
-other meshes, from the profile tables at 980631CC among others. Porting them is next.
+## Meshes from the xex (bootanim_meshes.py)
+
+No mesh is loaded from a file; bootanim.xex builds them all at startup, and the port rebuilds
+them from the same data (`bootanim_rig.py --meshes`). Each matches the captured vertex buffer
+to float precision, with the same triangles in the same order:
+
+| Mesh | Built by | Data | Captured as |
+|---|---|---|---|
+| orb, inner orb | 98019820 UV sphere, 92 slices x 92 stacks, radius 0.4598149 / 0.4498149 | none | E0E887 8556 vertices |
+| glass shell | 980188A0 (3 x s16 per vertex), normal = unit position, uv sphere-mapped (9801FA30) | 9806AC50, strip 98071A18 | E0E887 4684 |
+| X face | 98018BC8 (5 x s16: position, uv) | 98063510, strip 98067B98 | 237416 / 1161A7 1805 |
+| X sides | 98018BC8, smooth normals (9801A3B0 with 98019018) | 98068B40, strip 9806A908 | 237416 / E0E887 762 |
+| lettering (3 shapes, the last drawn twice) | 9801A9A8 triangle lists in the plane z = -7.9667 | table 980631CC, points 98061390 / 98061980 | 237416 205 / 438 / 117 |
+
+Strip indices are delta coded (98018798: a signed byte per index, 0x80 escaping to 16 bits).
+The sphere map is uv = asin((n Rx(1.09956) Ry(pi/2)).xy) / pi + 0.5. The Blender rig build
+uses these meshes for every rigged object they cover; the glint (BC83CA, 19 vertices) and
+98019C48's quad (0.36 x 2.16, uv 0..1) are not yet placed from source.

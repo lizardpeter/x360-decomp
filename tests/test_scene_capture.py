@@ -51,6 +51,51 @@ class SceneDecodeTest(unittest.TestCase):
             self.assertEqual(mesh["exports"].tolist(), [0, 1])
 
 
+
+class BuiltMeshTests(unittest.TestCase):
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "tools" / "scene_capture"))
+        import bootanim_meshes
+        self.m = bootanim_meshes
+
+    def test_delta_indices(self):
+        # absolute 5, +1, -2, escape to +300, then -1
+        data = bytes([5, 1, 0xFE, 0x80, 300 & 0xFF, 300 >> 8, 0xFF])
+        self.assertEqual(self.m.decode_indices(data, len(data)).tolist(), [5, 6, 4, 304, 303])
+
+    def test_escaped_first_index(self):
+        data = bytes([0x80, 0x34, 0x12])
+        self.assertEqual(self.m.decode_indices(data, 3).tolist(), [0x1234])
+
+    def test_textured_vertex(self):
+        import numpy as np
+        data = np.array([100, -200, 0, 50, -50], ">i2").tobytes()
+        pos, uv = self.m.decode_textured(data, len(data), 100.0, 0.5, 50.0, 0.25)
+        np.testing.assert_allclose(pos[0], [1.5, -1.5, 0.5])
+        np.testing.assert_allclose(uv[0], [1.25, -0.75])
+
+    def test_sphere_layout(self):
+        import numpy as np
+        pos, normal, uv, strip = self.m.sphere(2.0, slices=8, stacks=5)
+        self.assertEqual(len(pos), 9 * 5)
+        np.testing.assert_allclose(pos[0], [2, 0, 0], atol=1e-6)
+        np.testing.assert_allclose(pos[-1], [-2, 0, 0], atol=1e-5)
+        np.testing.assert_allclose(np.linalg.norm(normal, axis=1), 1, atol=1e-6)
+        self.assertEqual(strip[:4].tolist(), [0, 9, 1, 10])
+        self.assertEqual(len(strip), 2 * 4 * 9)
+        np.testing.assert_allclose(uv[0], [0.5, 0.5], atol=1e-6)
+
+    def test_strip_winding_and_degenerates(self):
+        import numpy as np
+        tris = self.m.strip_to_list(np.array([0, 1, 2, 3, 3, 4]))
+        self.assertEqual(tris.tolist(), [[0, 1, 2], [2, 1, 3]])
+
+    def test_smooth_normals_flat(self):
+        import numpy as np
+        pos = np.float32([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]])
+        n = self.m.smooth_normals(pos, np.array([0, 1, 2, 3]))
+        np.testing.assert_allclose(np.abs(n[:, 2]), 1, atol=1e-6)
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -1,7 +1,7 @@
 """Builds the boot animation in Blender from the original's own rig (bootanim_rig.py).
 
 Run with Blender:
-  blender -b --python tools/scene_capture/blender_rig.py -- <rig.json> <bind.json> <export dir> <out.blend>
+  blender -b --python tools/scene_capture/blender_rig.py -- <rig.json> <bind.json> <export dir> <out.blend> [meshes.npz]
 
 - Every transform node of the rig becomes up to three empties, in Maya's order (column vectors:
   T(t) T(rpt) T(rp) R T(-rp) T(spt) T(sp) S T(-sp)): one with location t + rpt + rp and
@@ -36,6 +36,27 @@ argv = sys.argv[sys.argv.index("--") + 1:]
 rig = json.loads(Path(argv[0]).read_text())
 bind = json.loads(Path(argv[1]).read_text())
 export_dir, out_path = Path(argv[2]), Path(argv[3])
+# Optional: the meshes the xex builds (bootanim_rig.py --meshes), used instead of the captured
+# vertex buffers for every rigged mesh they cover.
+built = {}
+if len(argv) > 4:
+    with np.load(argv[4]) as z:
+        for key in z.files:
+            mesh_name, field = key.split(".")
+            built.setdefault(mesh_name, {})[field] = z[key]
+
+
+def built_mesh(captured):
+    """The built mesh that is the same geometry as a captured one: same vertex count, and the
+    closest bounding radius (the orb and its inner shell share a count). None if none fits."""
+    n = len(captured["position"])
+    r = float(np.abs(captured["position"]).max())
+    fits = [(abs(float(np.abs(m["position"]).max()) - r), k) for k, m in built.items() if len(m["position"]) == n]
+    if not fits or min(fits)[0] > 1e-3:
+        return None
+    return min(fits)[1]
+
+
 last_key = max(k[0] for c in rig["curves"] for k in c["keys"])
 END = max(int(round(last_key * FPS)) + 15, 180)
 bb.configure(export_dir, fps=FPS, frame_range=(1, END))
@@ -191,12 +212,22 @@ cam.data.clip_end = p[2, 3] / (1.0 - p[2, 2]) if abs(1.0 - p[2, 2]) > 1e-9 else 
 
 objects = {o["name"]: o for o in bb.scene["objects"]}
 rigged = 0
+from_xex = 0
 for name, b in bind.items():
     o = objects[name]
     if o["ps"] == "A4A965C189287B99":
         continue  # captured ribbon pieces: the ribbons are generated from the rig below
     m = np.load(export_dir / o["mesh"])
-    mesh = bb.build_mesh(name, m["position"], m["triangles"], m["interpolators"], False)
+    source = built_mesh(m) if built else None
+    if source:
+        g = built[source]
+        interp = np.zeros((len(g["position"]), 16, 4), np.float32)
+        interp[:, 0, :2] = g["uv"]  # o0 is the texture coordinate in every rigged mesh's shader
+        mesh = bb.build_mesh(name, g["position"], g["triangles"], interp, False)
+        mesh["built_from_xex"] = source
+        from_xex += 1
+    else:
+        mesh = bb.build_mesh(name, m["position"], m["triangles"], m["interpolators"], False)
     mesh.materials.append(bb.material(o))
     obj = bpy.data.objects.new(name, mesh)
     sc.collection.objects.link(obj)
@@ -260,4 +291,4 @@ for o in bb.scene["objects"]:
 
 out_path.parent.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(out_path), compress=True)
-print(f"RIG_BUILD nodes={len(nodes_out)} rigged_meshes={rigged} per_frame={baked} frames=1..{END} saved={out_path}")
+print(f"RIG_BUILD nodes={len(nodes_out)} rigged_meshes={rigged} from_xex={from_xex} per_frame={baked} frames=1..{END} saved={out_path}")

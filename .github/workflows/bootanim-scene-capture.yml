@@ -150,9 +150,9 @@ jobs:
       - name: Decode the original rig and build the rig-driven Blender scene
         if: always() && steps.capture.outcome != 'skipped'
         run: |
-          python tools/scene_capture/bootanim_rig.py build/bootanim-native/inputs/bootanim.xex --lzx build/lzx_adapter.so --out build/scene/rig.json | tee build/receipts/scene-rig.json
+          python tools/scene_capture/bootanim_rig.py build/bootanim-native/inputs/bootanim.xex --lzx build/lzx_adapter.so --out build/scene/rig.json --meshes build/scene/meshes.npz | tee build/receipts/scene-rig.json
           python tools/scene_capture/rig_bind.py build/scene/rig.json build/scene/export --out build/scene/bind.json | tee build/receipts/scene-bind.txt
-          blender -b --python tools/scene_capture/blender_rig.py -- build/scene/rig.json build/scene/bind.json build/scene/export build/scene/blender/bootanim-rig.blend 2>&1 | tee build/receipts/scene-blender-rig.log | grep -E 'RIG_BUILD|Error|Traceback'
+          blender -b --python tools/scene_capture/blender_rig.py -- build/scene/rig.json build/scene/bind.json build/scene/export build/scene/blender/bootanim-rig.blend build/scene/meshes.npz 2>&1 | tee build/receipts/scene-blender-rig.log | grep -E 'RIG_BUILD|Error|Traceback'
           test -f build/scene/blender/bootanim-rig.blend
       - name: Pack the capture
         if: always() && steps.capture.outcome != 'skipped'

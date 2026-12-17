@@ -319,6 +319,7 @@ def main():
     ap.add_argument("xex", type=Path)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--lzx", default=str(ROOT / "build" / "lzx_adapter.so"))
+    ap.add_argument("--meshes", type=Path, help="also write the meshes the xex builds (npz)")
     a = ap.parse_args()
     import decode_image
     res = decode_image.decode(a.xex.read_bytes(), a.lzx)
@@ -326,6 +327,12 @@ def main():
     rig = decode(image)
     a.out.write_text(json.dumps(rig))
     print(json.dumps({k: len(v) for k, v in rig.items()}))
+    if a.meshes:
+        import numpy as np
+        import bootanim_meshes
+        built = bootanim_meshes.build_all(image)
+        np.savez_compressed(a.meshes, **{f"{k}.{f}": v for k, m in built.items() for f, v in m.items()})
+        print(json.dumps({k: [len(m["position"]), len(m["triangles"])] for k, m in built.items()}))
 
 
 if __name__ == "__main__":
