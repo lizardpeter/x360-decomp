@@ -143,6 +143,7 @@ jobs:
         if: always() && steps.capture.outcome != 'skipped'
         run: |
           sudo apt-get install -y -q blender python3-numpy > /dev/null
+          python -m pip install pillow
           python tools/scene_capture/export.py build/scene/capture --out build/scene/export | tee build/receipts/scene-export.json
           blender -b --python tools/scene_capture/blender_build.py -- build/scene/export build/scene/blender/bootanim.blend 2>&1 | tee build/receipts/scene-blender.log | grep -E 'SCENE_BUILD|Error|Traceback'
           test -f build/scene/blender/bootanim.blend

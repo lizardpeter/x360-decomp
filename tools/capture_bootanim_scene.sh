@@ -3,6 +3,8 @@
 # Diagnostic only: the guest clock steps one 60 Hz frame per presented frame
 # (X360_GUEST_CLOCK_STEP_US), so a slow software renderer still sees the original's own
 # frame timing, and the SDK draw capture (X360_DRAW_CAPTURE_DIR) writes what each draw submits.
+# Resolves are read back to guest memory, so render targets the original samples as textures
+# (the floor's shadow map) are captured with their contents.
 # Usage: capture_bootanim_scene.sh <native> <inputs> <out> [first:last] [every] [seconds]
 set -euo pipefail
 native="$(realpath "$1")"
@@ -24,6 +26,7 @@ mode_height="${METRO_CAPTURE_HEIGHT:-720}"
   --ui.video_mode_width="$mode_width" --ui.video_mode_height="$mode_height" \
   --gpu.driver=vulkan --gpu.vulkan.sparse_shared_memory=false \
   --gpu.resolution_scale_x=1 --gpu.resolution_scale_y=1 --gpu.xenos.async_shader_compilation=false \
+  --gpu.xenos.readback_resolve=full \
   > "$out/bootanim-scene.log" 2>&1 &
 pid=$!
 trap 'kill -KILL "$pid" 2>/dev/null || true' EXIT

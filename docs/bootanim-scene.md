@@ -46,3 +46,22 @@ frame. `tools/scene_capture/blender_build.py` (run inside Blender) builds the ca
 projection, keys each rigid object's transform per frame, drives deforming ones with a .pc2 Mesh
 Cache, hides objects on frames they are not drawn, and keeps every exported interpolator as a
 point attribute (o0 also as the UV map) for rebuilding materials.
+
+## First results (run 49965177525)
+
+The capture covers the whole animation: 235 presented frames, 22424 draws. The main 1280x720
+surface (RB_SURFACE_INFO 14020500) is drawn with predicated tiling, three screen tiles a frame;
+the export keeps the first tile. Other surfaces hold the shadow map, blur and glow passes.
+The camera projection is the same on every frame (P00 1.9444, P11 3.4568, near 0.01).
+
+Materials rebuilt from the pixel shaders: vertex color (ribbons, A4A965), constant color (the
+letters, 54AAA6, c0 keyed for their fade), textured glints (91DC8C), the background vignette
+(27CAA1: c0.x + c255.x + (c255.y - c255.x)(c255.z - c255.w(|x|^3 + y^2))), the orb and logo
+shell (6B9D33: texture times ambient c1 plus five spot lights c3-c22 and five directional
+lights c23-c32, alpha faded by object height) and the X (3A9B99: two scrolling textures with a
+saturation change and a blend toward c255). Colors are gamma encoded in the original and are
+converted to linear in Blender, whose view transform is set to Standard.
+
+Still open: the floor's shadow is a render target (resolved on the GPU), so it needs
+`--gpu.xenos.readback_resolve=full`, now set in the capture script; the glow passes on the other
+surfaces are not rebuilt yet.

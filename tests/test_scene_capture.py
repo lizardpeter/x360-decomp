@@ -81,3 +81,19 @@ class SceneExportTest(unittest.TestCase):
         import export
         blob = struct.pack(">2f", 1.5, -2.0)
         self.assertEqual(export.dwords(blob, 2).view(np.float32).tolist(), [1.5, -2.0])
+
+
+@unittest.skipIf(np is None, "numpy not installed")
+class SceneTextureTest(unittest.TestCase):
+    def test_linear_argb_with_swizzle(self):
+        import textures
+        # 2x1 k_8_8_8_8, 8in32 endian, linear, 256-byte row pitch; swizzle identity (0,1,2,3).
+        row = struct.pack(">II", 0x40302010, 0x80706050) + bytes(248)
+        fetch = [0, 6 | (2 << 6), 0, (0 | 1 << 3 | 2 << 6 | 3 << 9) << 1, 0, 1 << 9]
+        img = textures.decode(row, fetch, 2, 1)
+        self.assertEqual(img[0].tolist(), [[0x10, 0x20, 0x30, 0x40], [0x50, 0x60, 0x70, 0x80]])
+
+    def test_tiled_offsets_are_a_permutation(self):
+        import textures
+        offs = {textures.tiled_offset_2d(x, y, 32, 2) for x in range(32) for y in range(32)}
+        self.assertEqual(offs, set(range(0, 32 * 32 * 4, 4)))
