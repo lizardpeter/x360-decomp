@@ -1,0 +1,168 @@
+name: Boot animation scene capture
+on:
+  workflow_dispatch:
+    inputs:
+      frames:
+        description: first:last presented frames to capture
+        default: '0:100000'
+      every:
+        description: capture every Nth frame
+        default: '1'
+  push:
+    paths:
+      - 'tools/capture_bootanim_scene.sh'
+      - 'tools/scene_capture/**'
+      - '.github/workflows/bootanim-scene-capture.yml'
+permissions:
+  contents: read
+concurrency:
+  group: bootanim-scene-capture-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  bootanim-scene:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check staging and original input
+        run: |
+          python -m unittest discover -s tests -p test_metro_bootanim_aot.py
+          python -m unittest discover -s tests -p test_bootanim_pcm_evidence.py
+          python tools/fetch_originals.py --only dash --only dash_basic --only pirs
+          mkdir -p build/receipts
+      - uses: actions/checkout@v4
+        with:
+          repository: lizardpeter/rexglue-sdk
+          ref: 7a9e377c30e7e03d5fd5dfecbe690e2fa66e670a
+          path: build/sdk-source
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the pinned SDK fork
+        run: python tools/verify_sdk_fork.py build/sdk-source
+      - name: Set up pinned SDK's documented build toolchain
+        uses: ./build/sdk-source/.github/actions/setup-toolchain
+        with:
+          platform: linux-amd64
+      - name: Prepare persistent compiler cache
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/build/compiler-cache" >> "$GITHUB_ENV"
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
+      - name: Restore compiler cache across SDK and title builds
+        uses: actions/cache/restore@v4
+        with:
+          path: build/compiler-cache
+          key: metro-bootanim-clang20-ccache-${{ github.run_id }}
+          restore-keys: |
+            metro-clang20-ccache-
+      - name: Configure compiler cache limit
+        run: ccache --max-size=3G
+      - name: Restore exact patched SDK installation
+        id: sdk_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build/sdk-source/out/install/linux-amd64
+          key: rexglue-linux-amd64-debug-release-7a9e377c30e7
+      - name: Build corrected SDK
+        if: steps.sdk_cache.outputs.cache-hit != 'true'
+        working-directory: build/sdk-source
+        run: |
+          cmake --preset linux-amd64 -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20 '-DCMAKE_CONFIGURATION_TYPES=Debug;Release' -DREXGLUE_BUILD_TESTS=OFF -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DREXGLUE_GCC_INSTALL_DIR="$REXGLUE_GCC_INSTALL_DIR"
+          cmake --build out/build/linux-amd64 --target install --parallel 4
+      - name: Select verified patched SDK installation
+        run: |
+          test -x build/sdk-source/out/install/linux-amd64/bin/rexglue
+          echo "SDK=$(realpath build/sdk-source/out/install/linux-amd64)" >> "$GITHUB_ENV"
+      - name: Cache successful SDK build before guest tests
+        if: steps.sdk_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/sdk-source/out/install/linux-amd64
+          key: ${{ steps.sdk_cache.outputs.cache-primary-key }}
+        continue-on-error: true
+      - name: Stage hash-verified original and generate callable module
+        run: |
+          source=build/sdk-source/thirdparty/libmspack/libmspack/mspack
+          cc -shared -fPIC -O2 -I"$source" tools/lzx_adapter.c "$source/lzxd.c" -o build/lzx_adapter.so
+          python tools/stage_metro_bootanim_aot.py build/bootanim-native --lzx build/lzx_adapter.so --receipt build/receipts/bootanim-input.json
+          folder="$PWD/build/bootanim-native"
+          cd "$folder"
+          set +e
+          "$SDK/bin/rexglue" --log-file "$folder/codegen-detail.log" codegen metro_bootanim_manifest.toml > codegen.log 2>&1
+          status=$?
+          set -e
+          cd "$GITHUB_WORKSPACE"
+          python tools/aot_diagnostics.py "$folder/codegen-detail.log" --output build/receipts/bootanim-codegen-diagnostics.json
+          python tools/aot_receipt.py "$folder/generated" --status "$status" --output build/receipts/bootanim-generated.json
+          test "$status" -eq 0
+          python tools/instrument_metro_intro.py "$folder/generated" --receipt build/receipts/bootanim-phase-probes.json
+      - name: Compile and link the original boot-animation module
+        run: |
+          folder="$PWD/build/bootanim-native"
+          cmake -S "$folder" -B "$folder/native" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++-20 -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_FLAGS="--gcc-install-dir=$REXGLUE_GCC_INSTALL_DIR" '-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG' -DREXGLUE_RECOMP_OPTIMIZATION_RELEASE=O2 -DREXGLUE_RECOMP_DEBUG_INFO_RELEASE=line-tables-only -DCMAKE_PREFIX_PATH="$SDK"
+          set +e
+          cmake --build "$folder/native" --parallel 2 > "$folder/build.log" 2>&1
+          status=$?
+          set -e
+          python tools/aot_diagnostics.py "$folder/build.log" --output build/receipts/bootanim-build.json
+          if [ "$status" -ne 0 ]; then tail -n 80 "$folder/build.log"; fi
+          test "$status" -eq 0
+      - name: Verify actual native registration of the three original exports
+        run: |
+          folder="$PWD/build/bootanim-native"
+          cd "$folder/native"
+          set -o pipefail
+          LD_LIBRARY_PATH="$SDK/lib:${LD_LIBRARY_PATH:-}" ./metro_bootanim_probe | tee "$GITHUB_WORKSPACE/build/receipts/bootanim-native-registration.txt"
+          for addr in 98020e60 98020ec8 98020ed8; do
+            grep -Fxq "BOOTANIM_NATIVE pass export $addr" "$GITHUB_WORKSPACE/build/receipts/bootanim-native-registration.txt"
+          done
+      - name: Record the original boot animation's draws with a stepped guest clock
+        id: capture
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth xdotool imagemagick mesa-vulkan-drivers zstd
+          folder="$PWD/build/bootanim-native"
+          set +e
+          METRO_CAPTURE_WIDTH=1280 METRO_CAPTURE_HEIGHT=720 timeout --kill-after=10s 4800s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_bootanim_scene.sh "$folder/native" "$folder/inputs" "$PWD/build/scene" "${{ github.event.inputs.frames || '0:100000' }}" "${{ github.event.inputs.every || '1' }}" 4700
+          status=$?
+          set -e
+          cp build/scene/receipt.txt build/receipts/scene-receipt.txt || true
+          grep -v '^METRO_INTRO frames' build/scene/bootanim-scene.log | tail -n 400 > build/receipts/scene-log-tail.txt || true
+          exit "$status"
+      - name: Decode the capture into a scene
+        if: always() && steps.capture.outcome != 'skipped'
+        run: |
+          python -m pip install numpy
+          python tools/scene_capture/decode.py build/scene/capture --out build/scene/scene --receipt build/receipts/scene-decode.json
+      - name: Pack the capture
+        if: always() && steps.capture.outcome != 'skipped'
+        run: |
+          tar -C build/scene -cf - capture scene screens | zstd -T0 -10 -o build/bootanim-scene.tar.zst
+          ls -l build/bootanim-scene.tar.zst
+      - name: Upload the capture (original artwork; not committed)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bootanim-scene-capture
+          path: build/bootanim-scene.tar.zst
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload metadata only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bootanim-scene-receipt
+          path: build/receipts/
+          if-no-files-found: ignore
+      - name: Save reusable compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: build/compiler-cache
+          key: metro-bootanim-clang20-ccache-${{ github.run_id }}
+        continue-on-error: true
