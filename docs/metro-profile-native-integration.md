@@ -137,3 +137,7 @@ With the module recompiled (run 49932696791) the avatar mini creator opens after
 written ("Express yourself with an avatar. Select one here, or customize your own.") with the new
 gamertag and gamer picture above it, and waits for a choice. The profile-create capture now takes
 the highlighted avatar with A, as a player would, before checking the signed-in screens.
+
+Run 49941039646 completed the original flow: after the avatar choice the Save Profile summary
+shows "You now have your very own offline profile.", the new gamertag with the random default
+gamer picture, and the gamertag signed in at the top right of Home. The capture leaves it with Done.

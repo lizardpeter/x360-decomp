@@ -510,14 +510,22 @@ else: print(f"{int((cy-332)//40.5)} {int((cx-384)//50.8)}")'
   wait_frames "$before" 30 20 >/dev/null || profile_failed signin_frames_stalled
   full_screen profile-signed-in || profile_failed signin_capture_failed
   shows_gamertag profile-signed-in || true
-  pulse_key BackSpace 2000 || profile_failed signin_back_input_failed
+  # The flow ends on its Save Profile summary (Join Xbox Live, Customize Profile, Done; run
+  # 49941039646): take Done, two rows below the focused Join Xbox Live, as a player would.
+  if grep -Fiq 'Customize Profile' "$out/profile-signed-in.txt"; then
+    pulse_key s 0002 || profile_failed signin_done_input_failed
+    pulse_key s 0002 || profile_failed signin_done_input_failed
+    pulse_key space 1000 || profile_failed signin_done_input_failed
+  else
+    pulse_key BackSpace 2000 || profile_failed signin_back_input_failed
+  fi
   before="$(read_frame)"
-  wait_frames "$before" 30 >/dev/null || profile_failed home_frames_stalled
+  wait_frames "$before" 30 20 >/dev/null || profile_failed home_frames_stalled
   full_screen profile-home || profile_failed home_capture_failed
   shows_gamertag profile-home || true
   pulse_key F9 0400 || profile_failed signin_guide_input_failed
   before="$(read_frame)"
-  wait_frames "$before" 30 >/dev/null || profile_failed signin_guide_frames_stalled
+  wait_frames "$before" 30 20 >/dev/null || profile_failed signin_guide_frames_stalled
   full_screen profile-guide-signed-in || profile_failed signin_guide_capture_failed
   shows_gamertag profile-guide-signed-in || true
   printf 'sign_in_verified=%s\n' "$signed_in" | tee -a "$out/receipt.txt"
