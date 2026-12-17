@@ -492,8 +492,22 @@ else: print(f"{int((cy-332)//40.5)} {int((cx-384)//50.8)}")'
   }
   signed_in=false
   shows_gamertag() { grep -Fiq "$gamertag" "$out/$1.txt" && signed_in=true; }
+  # With the profile written, the original flow opens the avatar mini creator
+  # (Guide.AvatarMiniCreator, run 49932696791: "Express yourself with an avatar"). It draws
+  # nothing new while it waits for a choice, so take the highlighted avatar with A, as a player
+  # would, and A again on any confirmation, until it closes.
+  avatar_chosen=false
+  for attempt in 1 2 3 4; do
+    profile_screen "profile-avatar-$attempt" || profile_failed avatar_capture_failed
+    grep -Eiq 'avatar|customi[sz]e' "$out/profile-avatar-$attempt.txt" || break
+    pulse_key space 1000 || profile_failed avatar_input_failed
+    avatar_chosen=true
+    before="$(read_frame)"
+    wait_frames "$before" 4 20 >/dev/null || profile_failed avatar_frames_stalled
+  done
+  printf 'profile_avatar_chosen=%s\n' "$avatar_chosen" >> "$out/receipt.txt"
   before="$(read_frame)"
-  wait_frames "$before" 30 >/dev/null || profile_failed signin_frames_stalled
+  wait_frames "$before" 30 20 >/dev/null || profile_failed signin_frames_stalled
   full_screen profile-signed-in || profile_failed signin_capture_failed
   shows_gamertag profile-signed-in || true
   pulse_key BackSpace 2000 || profile_failed signin_back_input_failed

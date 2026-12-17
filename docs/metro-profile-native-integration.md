@@ -132,3 +132,8 @@ the avatar mini creator for it: XAM loaded \sep\20449700\Guide.AvatarMiniCreator
 recompiled, so the load was refused (C0000135), XAM called ExTerminateTitleProcess (a stub) and the
 dashboard stopped presenting frames. The module is now recompiled with the other system extended
 partition modules (tools/stage_system_ext_modules.py), its XAM imports routed to the original XAM.
+
+With the module recompiled (run 49932696791) the avatar mini creator opens after the profile is
+written ("Express yourself with an avatar. Select one here, or customize your own.") with the new
+gamertag and gamer picture above it, and waits for a choice. The profile-create capture now takes
+the highlighted avatar with A, as a player would, before checking the signed-in screens.
