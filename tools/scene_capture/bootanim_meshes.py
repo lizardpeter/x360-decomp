@@ -255,3 +255,87 @@ CAPTURE_MATCH = {
     ("237416", 1805, 0): "x_face", ("1161A7", 1805, 0): "x_face",
     ("237416", 205, 0): "letters_0", ("237416", 438, 0): "letters_1", ("237416", 117, 0): "letters_2",
 }
+
+
+# --- The glint (9801DC88 / 9801CA28) -------------------------------------------------------------
+
+GLINT_CENTRE = (0.06199999898672104, 1.0180000066757202, 1.1610000133514404)   # 980028D8..D0
+GLINT_TOWARD = (-0.041999999433755875, 1.4800000190734863, 2.1610000133514404)  # 980028CC..C4
+GLINT_SIDE = (-0.6650000214576721, -0.746999979019165, 0.0)                    # 98063478
+GLINT_PROFILES = (                                                              # 98063484, 980634A4
+    ((0.0, 0.8), (0.5, 0.65), (1.1, 0.25), (0.6, -0.1)),
+    ((0.0, 1.0), (0.8, 0.7), (1.4, -0.2), (0.4, -0.4)),
+)
+
+
+# 9801DF38's two flares: the profiles at 980634C4 / 980634E4, at half scale (98063504) and full.
+FLARE_PROFILES = (
+    ((0.0, 1.5), (1.2999999523162842, 0.0), (2.0, -3.0), (0.0, -3.0)),
+    ((0.0, 1.5), (0.5, 1.5), (1.25, 1.0), (0.0, -3.0)),
+)
+FLARE_SCALES = (0.5, 1.0)
+
+
+def glint(profiles=GLINT_PROFILES, scale: float = 1.0):
+    """9801CA28: a 19-vertex triangle fan in world space (drawn through the main camera).
+
+    d = unit(toward - centre) (x taken as toward.x), the fan's centre c + 0.25 d; B =
+    unit(side x d) and A = unit(side) made perpendicular to d. Four petals of the two profiles
+    (x along B, -A, -B, A; y along d): centre, profile 1 reversed on B, profile 1 on -A, centre,
+    centre, profile 2 reversed on -B, profile 2 on A. Texture u = 0.2 + 0.8 k / 3 along a petal,
+    v = 0; the centre is (0, 1)."""
+    c = np.array(GLINT_CENTRE, np.float64)
+    t = np.array(GLINT_TOWARD, np.float64)
+    d = np.array([t[0], t[1] - c[1], t[2] - c[2]])
+    d /= np.sqrt(d[1] ** 2 + d[2] ** 2 + 0.0017639999277889729)
+    side = np.array(GLINT_SIDE, np.float64)
+    side /= np.linalg.norm(side)
+    b = np.cross(side, d)
+    b /= np.linalg.norm(b)
+    a = np.cross(d, b)              # side made perpendicular to d
+    a /= np.linalg.norm(a)
+    centre = c + 0.25 * d
+    p1, p2 = (np.array(p, np.float64) * scale for p in profiles)
+    u = 0.2 + 0.8 * np.arange(4) / 3
+
+    def petal(prof, axis, reverse):
+        pts = [centre + x * axis + y * d for x, y in prof]
+        uvs = [(uu, 0.0) for uu in u]
+        return (pts[::-1], uvs[::-1]) if reverse else (pts, uvs)
+
+    pos, uv = [centre], [(0.0, 1.0)]
+    for prof, axis, rev in ((p1, b, True), (p1, -a, False)):
+        q, w = petal(prof, axis, rev)
+        pos += q
+        uv += w
+    pos += [centre, centre]
+    uv += [(0.0, 1.0), (0.0, 1.0)]
+    for prof, axis, rev in ((p2, -b, True), (p2, a, False)):
+        q, w = petal(prof, axis, rev)
+        pos += q
+        uv += w
+    tris = np.array([(0, i, i + 1) for i in range(1, len(pos) - 1)], np.int32)
+    return np.array(pos, np.float32), np.array(uv, np.float32), tris
+
+
+def glint_pulse(t: float) -> float:
+    """1 - |2u - 1|, u = sat((t - 4.8333) * 1.2); 0 until 4.8333 s (9801DC88, 9801DF38)."""
+    if t <= 4.833333492279053:
+        return 0.0
+    u = min(max((t - 4.833333492279053) * 1.2000004053115845, 0.0), 1.0)
+    return 1.0 - abs(u * 2.0 - 1.0)
+
+
+def flare_colours(t: float):
+    """9801DF38's two draws: (1, 1, 1, sat(2.5 f)) alpha-blended, then (0.3 f, 0.3 f, 0.3 f, 1)
+    with SRC_ALPHA, ONE; f = glint_pulse(t)."""
+    f = glint_pulse(t)
+    return (1.0, 1.0, 1.0, min(f * 2.5, 1.0)), (0.3 * f, 0.3 * f, 0.3 * f, 1.0)
+
+
+def glint_alpha(t: float) -> float:
+    """9801DC88: c0.w = (1 - |2u - 1|) 0.75, u = sat((t - 4.8333) * 1.2); not drawn before."""
+    if t <= 4.833333492279053:
+        return 0.0
+    u = min(max((t - 4.833333492279053) * 1.2000004053115845, 0.0), 1.0)
+    return (1.0 - abs(u * 2.0 - 1.0)) * 0.75

@@ -32,15 +32,22 @@ import numpy as np
 from mathutils import Matrix
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bootanim_meshes as M  # noqa: E402
 import bootanim_post as P  # noqa: E402
+import bootanim_textures as T  # noqa: E402
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 out_path = Path(argv[0])
+# Optional: the decoded rig (bootanim_rig.py) and built meshes (--meshes), for the lettering in
+# the floor shadow; without them it is left out.
+rig_path = Path(argv[1]) if len(argv) > 1 else None
+meshes_path = Path(argv[2]) if len(argv) > 2 else None
 
 main = bpy.context.scene
 FPS = main.render.fps
 START, END = main.frame_start, main.frame_end
-PASS = {"A": 1, "B": 2, "C": 3, "D": 4, "E": 5, "F": 6, "G": 7, "FLOOR_UV": 8}
+PASS = {"A": 1, "B": 2, "C": 3, "D": 4, "E": 5, "F": 6, "G": 7, "FLOOR_UV": 8, "FLARE1": 9, "FLARE2": 10}
+HOLDOUT = 3.0
 OWN = 2.0
 
 # Captured objects by their role in the original's mesh list (980104A8, +0xE0).
@@ -166,11 +173,19 @@ def pass_switch(mat):
     links.new(colour, emit.inputs["Color"])
     clear = nodes.new("ShaderNodeBsdfTransparent")
     flat = nodes.new("ShaderNodeMixShader")
-    links.new(math_node(nodes, links, "MINIMUM", alpha, 1.0), flat.inputs["Fac"])
+    links.new(math_node(nodes, links, "MINIMUM", alpha, 1.0), flat.inputs["Fac"])   # a > 1: special
     links.new(clear.outputs[0], flat.inputs[1])
     links.new(emit.outputs[0], flat.inputs[2])
     is_post = math_node(nodes, links, "GREATER_THAN", post, 0.5)
-    own = math_node(nodes, links, "GREATER_THAN", alpha, 1.5)
+    own = math_node(nodes, links, "MULTIPLY", math_node(nodes, links, "GREATER_THAN", alpha, 1.5),
+                    math_node(nodes, links, "LESS_THAN", alpha, 2.5))
+    holdout = math_node(nodes, links, "GREATER_THAN", alpha, 2.5)
+    hold = nodes.new("ShaderNodeHoldout")
+    flat_h = nodes.new("ShaderNodeMixShader")
+    links.new(holdout, flat_h.inputs["Fac"])
+    links.new(flat.outputs[0], flat_h.inputs[1])
+    links.new(hold.outputs[0], flat_h.inputs[2])
+    flat = flat_h
     use_flat = math_node(nodes, links, "MULTIPLY", is_post, math_node(nodes, links, "SUBTRACT", 1.0, own))
     final = nodes.new("ShaderNodeMixShader")
     links.new(use_flat, final.inputs["Fac"])
@@ -280,6 +295,136 @@ set_pass(rays, PASS["E"], P.RAY)
 set_pass(stars, PASS["D"], P.GREEN)
 
 
+# --- Glint (main pass, 9801DC88) and flares (after the composite, 9801DF38) ------------------------
+
+def texture_image(name, rgba):
+    """A generated texture as a packed image (rgba rows top first, uint8)."""
+    h, w = rgba.shape[:2]
+    img = bpy.data.images.new(name, w, h, alpha=True)
+    img.pixels = (np.flipud(rgba).astype(np.float32) / 255.0).ravel()
+    img.alpha_mode = "STRAIGHT"
+    img.pack()
+    return img
+
+
+# 9800F5A8: +0xF0 from the noise seeded 0x2CC (glint, coloured), +0xF4 from 0x13B (white). The
+# original's seeds do not matter (its rand() is hardware random); these make the build repeatable.
+tex_glint = texture_image("glint texture +0xF0 (980204E0)", T.star_texture(0x2CC, glint=True))
+tex_flare = texture_image("flare texture +0xF4 (980204E0)", T.star_texture(0x13B, glint=False))
+
+
+def fan_object(name, profiles, scale):
+    pos, uv, tris = M.glint(profiles, scale)
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(pos.tolist(), [], tris.tolist())
+    layer_uv = me.uv_layers.new(name="UVMap")
+    for poly in me.polygons:
+        for li, vi in zip(poly.loop_indices, poly.vertices):
+            layer_uv.data[li].uv = (float(uv[vi, 0]), 1.0 - float(uv[vi, 1]))
+    obj = bpy.data.objects.new(name, me)
+    main.collection.objects.link(obj)
+    obj.parent = root
+    obj.matrix_parent_inverse.identity()
+    return obj
+
+
+def textured_material(name, image, visible_pass, gamma_to_linear):
+    """tex * c0 (pixel shader 91DC8C2A): emission tex.rgb * c0.rgb, alpha tex.a * c0.a, with c0
+    the object's "c0" property. Drawn in the main render (visible_pass 0, colours converted
+    with gamma 2.2 like the other materials) or only in its own post pass (GPU values)."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nodes, links = nt.nodes, nt.links
+    nodes.clear()
+    out = nodes.new("ShaderNodeOutputMaterial")
+    texn = nodes.new("ShaderNodeTexImage")
+    texn.image = image
+    texn.interpolation = "Linear"
+    texn.extension = "CLIP"
+    c0 = attr(nodes, "OBJECT", "c0")
+    rgb = nodes.new("ShaderNodeMix")
+    rgb.data_type = "RGBA"
+    rgb.blend_type = "MULTIPLY"
+    rgb.inputs["Factor"].default_value = 1.0
+    links.new(texn.outputs["Color"], rgb.inputs[6])
+    links.new(c0.outputs["Color"], rgb.inputs[7])
+    colour = rgb.outputs[2]
+    if gamma_to_linear:
+        g = nodes.new("ShaderNodeGamma")
+        g.inputs["Gamma"].default_value = 2.2
+        links.new(colour, g.inputs["Color"])
+        colour = g.outputs[0]
+    emit = nodes.new("ShaderNodeEmission")
+    links.new(colour, emit.inputs["Color"])
+    alpha = math_node(nodes, links, "MULTIPLY", texn.outputs["Alpha"], c0.outputs["Alpha"], clamp=True)
+    post = attr(nodes, "VIEW_LAYER", "post_pass").outputs["Fac"]
+    shown = math_node(nodes, links, "COMPARE", post, float(visible_pass))
+    shown.node.inputs[2].default_value = 0.25
+    fac = math_node(nodes, links, "MULTIPLY", alpha, shown)
+    clear = nodes.new("ShaderNodeBsdfTransparent")
+    mix = nodes.new("ShaderNodeMixShader")
+    links.new(fac, mix.inputs["Fac"])
+    links.new(clear.outputs[0], mix.inputs[1])
+    links.new(emit.outputs[0], mix.inputs[2])
+    links.new(mix.outputs[0], out.inputs["Surface"])
+    mat.blend_method = "BLEND"
+    mat["post_switch"] = 1
+    return mat
+
+
+def key_c0(obj, fn):
+    for f in range(START, END + 1):
+        obj["c0"] = list(fn(f / FPS))
+        obj.keyframe_insert('["c0"]', frame=f)
+    for fc in obj.animation_data.action.fcurves:
+        for k in fc.keyframe_points:
+            k.interpolation = "CONSTANT"
+
+
+# The captured glint is replaced by the one built from source.
+captured_glint = objects.get("obj063")
+if captured_glint is not None:
+    if captured_glint.animation_data:
+        captured_glint.animation_data_clear()
+    captured_glint.hide_render = True
+glint_obj = fan_object("glint (9801DC88 / 9801CA28)", M.GLINT_PROFILES, 1.0)
+glint_obj.data.materials.append(textured_material("glint 91DC8C (+0xF0)", tex_glint, 0, True))
+key_c0(glint_obj, lambda t: (1.0, 1.0, 1.0, M.glint_alpha(t)))
+flares = []
+for i, (prof_scale, n) in enumerate(zip(M.FLARE_SCALES, ("FLARE1", "FLARE2"))):
+    fo = fan_object(f"flare {i + 1} (9801DF38)", M.FLARE_PROFILES, prof_scale)
+    fo.data.materials.append(textured_material(f"flare {i + 1} 91DC8C (+0xF4)", tex_flare, PASS[n], False))
+    key_c0(fo, lambda t, i=i: M.flare_colours(t)[i])
+    flares.append(fo)
+# The flares are drawn after the composite, behind the shell (primed into depth first): the
+# flare scene holds the shell in a holdout collection (below).
+
+
+# --- Lettering in the floor shadow (98011660) -----------------------------------------------------
+
+letter_shadows = []
+if rig_path and meshes_path and rig_path.exists() and meshes_path.exists():
+    import json
+    import bootanim_rig as R
+    rig = json.loads(rig_path.read_text())
+    curve = rig["curves"][P.LETTER_ALPHA_CURVE]
+    shadow_m = Matrix(P.letter_shadow_matrix().T.tolist())
+    with np.load(meshes_path) as z:
+        for k in (0, 1):
+            pos, tri = z[f"letters_{k}.position"], z[f"letters_{k}.triangles"]
+            me = bpy.data.meshes.new(f"lettering {k} shadow")
+            me.from_pydata(pos.tolist(), [], tri.tolist())
+            me.materials.append(flat_mat)
+            o = bpy.data.objects.new(f"lettering {k} in the floor shadow (98011944)", me)
+            main.collection.objects.link(o)
+            o.parent = root
+            o.matrix_parent_inverse.identity()
+            o.matrix_basis = shadow_m
+            key_pass(o, PASS["G"], lambda t: (1.0, 1.0, 1.0, max(R.eval_curve(curve, t), 0.0)))
+            letter_shadows.append(o)
+
+
 # --- Scenes and view layers ----------------------------------------------------------------------
 
 def flat_render_settings(scene, w, h):
@@ -323,6 +468,22 @@ vl_uv = layer(main, "floor UV", PASS["FLOOR_UV"])
 for vl in (vl_x, vl_uv):
     vl.samples = 1
     vl.use_pass_combined = True
+
+# The flares need a transparent film (their alpha is their coverage); same camera and size.
+flare_scene = bpy.data.scenes.new("Post flares")
+flat_render_settings(flare_scene, main.render.resolution_x, main.render.resolution_y)
+flare_scene.camera = camera
+flare_scene.world = masks.world
+for o in main.collection.objects:
+    flare_scene.collection.objects.link(o)
+for c in main.collection.children:
+    flare_scene.collection.children.link(c)
+default_flares = flare_scene.view_layers[0]
+vl_f1 = layer(flare_scene, "flare 1", PASS["FLARE1"])
+vl_f2 = layer(flare_scene, "flare 2", PASS["FLARE2"])
+flare_scene.view_layers.remove(default_flares)
+flare_scene.cycles.samples = 8
+flare_scene.cycles.filter_width = 1.5
 
 light_scene = bpy.data.scenes.new("Floor shadow light")
 # The original renders this pass into a 128 x 128 texture over an 11 x 18 ortho box
@@ -568,6 +729,11 @@ col = mix("MIX", tf0, tf4, red(k))
 col = mix("MIX", col, (0.69, 0.94, 0.22, 1.0), red(tf1))
 col = mix("MIX", col, tf6, red(tf5), clamp=True)
 final = mix("MIX", tf0, col, post_on.outputs[0])
+# 9801DF38 after the composite: flare 1 alpha-blended, flare 2 SRC_ALPHA, ONE (premultiplied
+# renders: over, then add).
+f1_rgb, f1_a = rl(flare_scene, vl_f1.name)
+final = mix("ADD", mix("MULTIPLY", final, inverse(f1_a)), f1_rgb, clamp=True)
+final = mix("ADD", final, rl(flare_scene, vl_f2.name)[0], clamp=True)
 linear = node("CompositorNodeGamma")
 linear.inputs["Gamma"].default_value = 2.2
 cl.new(final, linear.inputs["Image"])
@@ -608,6 +774,68 @@ if os.environ.get("POST_DEBUG_DIR"):
                        ("tf6", tf6), ("k", k), ("shadow", shadow), ("shadow_alpha", shadow_alpha), ("uv", uvp), ("g_raw", g)):
         dbg.file_slots.new(name)
         cl.new(sock, dbg.inputs[name])
+
+# Each post-only object lives only in the scene that draws it: the flares lie in the glint's
+# plane, and coincident surfaces make Cycles skip one of them at random (grain).
+def only_in(obj, keep):
+    for sc in (main, masks, flare_scene, light_scene):
+        if sc is not keep and obj.name in sc.collection.objects:
+            sc.collection.objects.unlink(obj)
+
+
+only_in(glint_obj, main)
+for o in flares:
+    only_in(o, flare_scene)
+# The flare scene needs only the shell (its occluder): the X face lies on the shell, and a
+# coincident transparent surface makes the holdout flicker.
+for o in list(flare_scene.collection.objects):
+    if o.type == "MESH" and o is not role["shell"] and o not in flares:
+        flare_scene.collection.objects.unlink(o)
+for c in list(flare_scene.collection.children):
+    flare_scene.collection.children.unlink(c)
+# The two flares are coplanar too: each view layer of the flare scene sees only its own.
+flare_colls = []
+for i, o in enumerate(flares):
+    coll = bpy.data.collections.new(f"flare {i + 1}")
+    flare_scene.collection.children.link(coll)
+    flare_scene.collection.objects.unlink(o)
+    coll.objects.link(o)
+    flare_colls.append(coll)
+occluder = bpy.data.collections.new("flare occluder (shell, depth only)")
+flare_scene.collection.children.link(occluder)
+flare_scene.collection.objects.unlink(role["shell"])
+occluder.objects.link(role["shell"])
+for i, vl in enumerate((vl_f1, vl_f2)):
+    for j, coll in enumerate(flare_colls):
+        vl.layer_collection.children[coll.name].exclude = (i != j)
+    # A per-layer holdout collection is exact; a holdout shader resolves stochastically
+    # behind the semi-transparent flares.
+    vl.layer_collection.children[occluder.name].holdout = True
+for o in (rays, stars):
+    only_in(o, masks)
+for o in letter_shadows:
+    only_in(o, light_scene)
+
+# The glint, flares and post-only fans are drawn on top in the original; in Cycles their emission
+# would also light the shaded meshes (grain). Camera rays only, and no emission sampling.
+for o in [glint_obj, rays, stars] + flares + letter_shadows:
+    for vis in ("visible_diffuse", "visible_glossy", "visible_transmission", "visible_volume_scatter", "visible_shadow"):
+        setattr(o, vis, False)
+    for slot in o.material_slots:
+        if slot.material:
+            slot.material.cycles.emission_sampling = "NONE"
+for m in bpy.data.materials:
+    if m.get("post_switch"):
+        m.cycles.emission_sampling = "NONE"
+
+# The glint, the flares and the alpha-blended X and shells stack many transparent layers; paths
+# cut off at Cycles' default 8 transparent bounces render black (speckles).
+# Cycles also ends paths through transparent surfaces at random (Russian roulette) unless the
+# minimum transparent bounces covers them, which turns faint layers into noise.
+for sc in (main, masks, flare_scene, light_scene):
+    sc.cycles.transparent_max_bounces = 64
+    sc.cycles.min_transparent_bounces = 64
+    sc.cycles.max_bounces = max(sc.cycles.max_bounces, 64)
 
 main.render.use_compositing = True
 bpy.ops.wm.save_as_mainfile(filepath=str(out_path))

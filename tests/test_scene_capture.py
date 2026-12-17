@@ -130,6 +130,52 @@ class PostTests(unittest.TestCase):
         np.testing.assert_allclose(m[:, :3], [[-0.181818, 0, 0], [0, 0.011056, -0.010051],
                                               [0, 0.110560, 0.001005], [0.272727, -0.773365, 0.083372]], atol=2e-6)
 
+
+class GlintTests(unittest.TestCase):
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "tools" / "scene_capture"))
+        import bootanim_meshes, bootanim_post, bootanim_textures
+        self.m, self.p, self.t = bootanim_meshes, bootanim_post, bootanim_textures
+
+    def test_glint_fan(self):
+        import numpy as np
+        pos, uv, tris = self.m.glint()
+        self.assertEqual(len(pos), 19)
+        self.assertEqual(len(tris), 17)
+        # centre c + 0.25 d, as captured
+        np.testing.assert_allclose(pos[0], [0.0525, 1.1228, 1.3878], atol=1e-4)
+        np.testing.assert_allclose(uv[1], [1.0, 0.0])
+        np.testing.assert_allclose(uv[0], [0.0, 1.0])
+
+    def test_glint_timing(self):
+        self.assertEqual(self.m.glint_alpha(4.8), 0.0)
+        self.assertAlmostEqual(self.m.glint_alpha(4.8333 + 0.5 / 1.2), 0.75, places=3)
+        f1, f2 = self.m.flare_colours(4.8333 + 0.5 / 1.2)
+        self.assertAlmostEqual(f1[3], 1.0)
+        self.assertAlmostEqual(f2[0], 0.3, places=3)
+
+    def test_star_texture_colour(self):
+        import numpy as np
+        tex = self.t.star_texture(1, 32, 32, glint=True)
+        # red and green depend only on the radius: the centre (bottom-left) is (240, 250, 0)
+        self.assertEqual(tuple(tex[-1, 0, :3]), (240, 250, 0))
+        self.assertTrue((tex[..., 2] == 0).all())
+        white = self.t.star_texture(1, 32, 32, glint=False)
+        self.assertTrue((white[..., :3] == 255).all())
+        self.assertLessEqual(int(white[..., 3].max()), 25)
+
+    def test_noise_is_gradient_noise(self):
+        import numpy as np
+        n = self.t.Noise(3)
+        self.assertTrue(np.allclose(n(np.arange(8, dtype=np.float32)), 0.0))   # zero at lattice points
+        self.assertLessEqual(float(np.abs(n(np.linspace(0, 50, 999, dtype=np.float32))).max()), 1.0)
+
+    def test_letter_shadow_matrix(self):
+        import numpy as np
+        m = self.p.letter_shadow_matrix()
+        np.testing.assert_allclose(m[0, :3], [0.89897, 0.0, 0.04313], atol=1e-5)
+        np.testing.assert_allclose(m[1, :3], [0.05751, 0.0, -1.19862], atol=1e-5)
+
 if __name__ == "__main__":
     unittest.main()
 

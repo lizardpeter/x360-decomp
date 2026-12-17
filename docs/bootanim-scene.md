@@ -177,5 +177,26 @@ and the floor's projective UVs, a scene with the light camera for G, and a compo
 
 Checked at frame 150 against the readback capture: tf2, tf3, tf5 and tf6 match the captured
 textures (mean error 0.001-0.002), tf4 within 0.01, the floor shadow's peak 0.198 against 0.22.
-Not yet from source: the glint (91DC8C), the lettering in the floor shadow, and the two flares
-drawn after the composite.
+## Glint, flares and the lettering's shadow
+
+- The glint (9801DC88) is a 19-vertex fan built by 9801CA28 in world space: centre c + 0.25 d
+  (c and the direction toward from 980028C4..D8), four petals of two 4-point profiles (98063484,
+  980634A4) along B, -A, -B, A with A = (-0.665, -0.747, 0) made perpendicular to d and B =
+  A x d; it matches the captured vertices to 1e-7 and the triangles exactly. Its alpha is
+  (1 - |2u - 1|) 0.75 with u = sat((t - 4.8333) 1.2).
+- After the composite, 9801DF38 primes the shell into depth and draws two more fans (profiles
+  980634C4 / 980634E4, at half and full scale) with the white texture: alpha-blended at
+  sat(2.5 f), then additively (SRC_ALPHA, ONE) at grey 0.3 f.
+- The textures are procedural (bootanim_textures.py): 9801ADA8 shuffles a 256-entry
+  permutation for 1D gradient noise (twelve gradients +-1 and 0, quintic fade), and 980204E0
+  renders a quarter star from a 6-octave profile over the angle and a radius falloff. The
+  original shuffles with the console's hardware random source (its srand is empty), so its
+  textures differ every boot; the port's red, green and blue match the captured texture
+  exactly and its alpha differs only in the noise.
+- The lettering in the floor shadow (98011944) is the two lettering meshes through a fixed
+  matrix (letter_shadow_matrix, exact against the capture) at the alpha of rig curve 6.
+
+In Blender each of these lives only in the scene that draws it (coincident surfaces make Cycles
+skip one at random), the flares in a transparent-film scene with the shell as a holdout
+collection, and the scenes keep every transparent bounce (min_transparent_bounces 64): Russian
+roulette on transparent bounces otherwise turns faint layers into noise.

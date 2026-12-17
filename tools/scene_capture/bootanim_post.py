@@ -198,3 +198,22 @@ def shadow_texture_matrix() -> np.ndarray:
     """+0x130: shadow_light() with the clip-to-texture bias (u = 0.5 x + 0.5, v = -0.5 y + 0.5)."""
     bias = np.array([[0.5, 0, 0, 0], [0, -0.5, 0, 0], [0, 0, 1, 0], [0.5, 0.5, 0, 1]])
     return shadow_light() @ bias
+
+
+# The lettering in the floor shadow (98011660 at 98011944): the two lettering meshes (slots 0x14,
+# 0x18) drawn white at their alpha (+0x58: rig curve 6, set by 9801F298) through a fixed
+# flattening matrix in place of their own: diag(0.9, 1.2, 1) Rx(-pi/2) (the static at 98067964),
+# z translation -7.2 (98059270, plus the never-written static at 98067960), then a rotation
+# about y and the translation (-0.1617, 0.7373, 5.957) (98002318..2C).
+LETTER_ALPHA_CURVE = 6
+
+
+def letter_shadow_matrix() -> np.ndarray:
+    c, s = math.cos(-1.5707963705062866), math.sin(-1.5707963705062866)
+    rx = np.array([[1, 0, 0, 0], [0, c, s, 0], [0, -s, c, 0], [0, 0, 0, 1.0]])
+    m = np.diag([0.8999999761581421, 1.2000000476837158, 1.0, 1.0]) @ rx
+    m[3, 2] += -7.199999809265137
+    ry = np.array([[0.9988508820533752, 0, 0.04792633280158043, 0], [0, 1, 0, 0],
+                   [-0.04792633280158043, 0, 0.9988508820533752, 0],
+                   [-0.16171026229858398, 0.7372909784317017, 5.957000732421875, 1]])
+    return m @ ry
