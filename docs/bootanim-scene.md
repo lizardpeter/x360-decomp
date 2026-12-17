@@ -5,7 +5,7 @@ side project rebuilds that scene for Blender from what the original actually sub
 
 ## Capture
 
-Two SDK diagnostics (fork 7a9e377c30e7), both off unless their environment variable is set:
+Two SDK diagnostics (fork ef44b9427364), both off unless their environment variable is set:
 
 - `X360_GUEST_CLOCK_STEP_US`: guest time advances by this step per presented frame instead of
   with host time. The animation discards update gaps over 100 ms, so on a software renderer
@@ -29,3 +29,8 @@ recover the camera projection, convert to view space and write Alembic and textu
 
 The capture and everything derived from it is Microsoft's artwork: it is never committed. It
 goes to R2 beside the boot animation's source files. Only the tools, tests and docs are in git.
+
+The first capture (run 49950867867) stopped after one frame: vblanks are generated from guest
+time, so with the clock advancing only on swaps the guest waited forever for the vblank it
+presents on. The stepped clock now advances once per vblank, and each vblank after the first
+waits for the guest to present a frame.

@@ -73,7 +73,18 @@ def main():
     p.add_argument("--receipt", type=Path)
     a = p.parse_args()
     cap = a.capture
-    lines = [json.loads(l) for l in (cap / "draws.jsonl").read_text().splitlines() if l.strip()]
+    lines = []
+    raw = (cap / "draws.jsonl").read_text().splitlines()
+    for n, l in enumerate(raw):
+        try:
+            lines.append(json.loads(l))
+        except json.JSONDecodeError:
+            # A capture cut off mid-write ends in a partial line; anything else is corrupt.
+            if n != len(raw) - 1:
+                raise
+    # Draws of a frame that never presented are incomplete: keep presented frames only.
+    presented = {r["frame"] for r in lines if r.get("t") == "frame"}
+    lines = [r for r in lines if r["t"] == "capture" or r.get("frame") in presented]
     header = lines[0]
     assert header["t"] == "capture" and header["export_slots"] == EXPORT_SLOTS, header
     verts = np.memmap(cap / "verts.bin", dtype="<f4", mode="r")
