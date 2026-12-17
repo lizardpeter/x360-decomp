@@ -1,0 +1,614 @@
+"""Adds the boot animation's post-processing to the rig scene (blender_rig.py), from the
+original's own passes (bootanim_post.py).
+
+Run with Blender, on the .blend blender_rig.py wrote:
+  blender -b <bootanim-rig.blend> --python tools/scene_capture/blender_post.py -- <out.blend>
+
+The original renders, before the main pass, a set of flat-colour mask passes of the same
+meshes (980104A8: A-F at 320 x 180 except F at 1280 x 720) and a floor-shadow pass from a
+light camera (98011660, 128 x 128), blurs them with its 9-tap Gaussian (9800FFF8), then
+composites them over the main pass (9800EBF0, pixel shader B82218). Here:
+
+- Every material gets a pass switch: the view layer's "post_pass" property selects a pass, and
+  each object's "pass_<n>" property (r, g, b, a) gives its flat colour in that pass (a = 0: not
+  drawn; a = 2: its own shader). Ribbons read it from their instancer.
+- Scene "Post masks 320 x 180" (same objects and camera) has one view layer per low-resolution
+  pass; the main scene gets view layers for pass F's X mask and for the floor's shadow UVs;
+  scene "Floor shadow light" renders pass G through the original's light camera.
+- The compositor does the original's blurs exactly (integer texel taps, its weights), the cuts,
+  pass F's sweep quads (98010330) as boxes, the floor shadow (B417DC: black at alpha
+  shadow * o1.x, through the floor's projective texture coordinate), and B82218, in the GPU's
+  gamma space (the build's materials convert with gamma 2.2).
+
+Not yet from source: the lettering in the floor shadow (98011660 flattens the two lettering
+meshes with their own alpha), the two flares drawn after the composite, and the glint.
+"""
+import math
+import sys
+from pathlib import Path
+
+import bpy
+import numpy as np
+from mathutils import Matrix
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bootanim_post as P  # noqa: E402
+
+argv = sys.argv[sys.argv.index("--") + 1:]
+out_path = Path(argv[0])
+
+main = bpy.context.scene
+FPS = main.render.fps
+START, END = main.frame_start, main.frame_end
+PASS = {"A": 1, "B": 2, "C": 3, "D": 4, "E": 5, "F": 6, "G": 7, "FLOOR_UV": 8}
+OWN = 2.0
+
+# Captured objects by their role in the original's mesh list (980104A8, +0xE0).
+ROLE = {"shell": "obj047", "x_side": "obj058", "x_face": "obj057", "orb": "obj004"}
+objects = {o.name.split("_")[0]: o for o in main.objects}
+role = {k: objects[v] for k, v in ROLE.items()}
+ribbons = [o for o in main.objects if o.name.startswith(("ribbon", "streak"))]
+floor = objects["obj003"]
+camera = main.camera
+root = next(o for o in main.objects if o.type == "EMPTY" and o.parent is None and o.name.startswith("Boot"))
+
+
+# --- Per-object pass colours --------------------------------------------------------------------
+
+def set_pass(obj, n, rgba):
+    obj[f"pass_{n}"] = list(rgba)
+
+
+def key_pass(obj, n, fn):
+    """Per-frame constant keys for a timed colour."""
+    prop = f"pass_{n}"
+    obj[prop] = list(fn(START / FPS))
+    for f in range(START, END + 1):
+        obj[prop] = list(fn(f / FPS))
+        obj.keyframe_insert(f'["{prop}"]', frame=f)
+    for fc in obj.animation_data.action.fcurves:
+        if fc.data_path == f'["{prop}"]':
+            for k in fc.keyframe_points:
+                k.interpolation = "CONSTANT"
+
+
+B, W = P.BLACK, P.WHITE
+for n, spec in P.passes(0.0).items():
+    for name, colour in spec["draw"]:
+        c = (0.0, 0.0, 0.0, OWN) if colour == "own" else colour
+        if name == "ribbons":
+            for r in ribbons:
+                set_pass(r, PASS[n], c)
+        elif name in role:
+            set_pass(role[name], PASS[n], c)
+# The orb's grey in pass A is timed.
+key_pass(role["orb"], PASS["A"], lambda t: (P.orb_mask_grey(t),) * 3 + (1.0,))
+# Pass F's cut needs the X alone (the sweep quads are applied in the compositor).
+# Floor shadow (pass G, light camera +0x128): ribbons white, the orb, shell and X at their alpha.
+for r in ribbons:
+    set_pass(r, PASS["G"], W)
+ALPHA_ON = 3.1666667461395264                       # 9801F298: shell and X alpha 1 after 3.1667 s
+for k in ("shell", "x_side", "x_face"):
+    key_pass(role[k], PASS["G"], lambda t: (1.0, 1.0, 1.0, 1.0 if t > ALPHA_ON else 0.0))
+key_pass(role["orb"], PASS["G"], lambda t: (1.0, 1.0, 1.0, max(1.0 - max(t - 4.3333001136779785, 0.0) * 4.500450134277344, 0.0)))
+# Floor UV pass: everything drawn after the floor occludes it.
+for o in list(role.values()) + ribbons + [objects[k] for k in ("obj048", "obj059", "obj060", "obj061", "obj062", "obj044", "obj045")]:
+    set_pass(o, PASS["FLOOR_UV"], B)
+
+
+# --- Material pass switch -----------------------------------------------------------------------
+
+def attr(nodes, kind, name):
+    a = nodes.new("ShaderNodeAttribute")
+    a.attribute_type = kind
+    a.attribute_name = name
+    return a
+
+
+def math_node(nodes, links, op, a, b=None, clamp=False):
+    m = nodes.new("ShaderNodeMath")
+    m.operation = op
+    m.use_clamp = clamp
+    for i, v in enumerate((a, b)):
+        if v is None:
+            continue
+        if isinstance(v, (int, float)):
+            m.inputs[i].default_value = v
+        else:
+            links.new(v, m.inputs[i])
+    return m.outputs[0]
+
+
+def pass_switch(mat):
+    """Route the material's surface through the pass switch (idempotent)."""
+    if mat.get("post_switch"):
+        return
+    mat["post_switch"] = 1
+    nt = mat.node_tree
+    nodes, links = nt.nodes, nt.links
+    out = next(n for n in nodes if n.bl_idname == "ShaderNodeOutputMaterial" and n.is_active_output)
+    original = out.inputs["Surface"].links[0].from_socket if out.inputs["Surface"].links else None
+    post = attr(nodes, "VIEW_LAYER", "post_pass").outputs["Fac"]
+    colour = None
+    alpha = None
+    for n in range(1, len(PASS) + 1):
+        sel = math_node(nodes, links, "COMPARE", post, float(n))
+        sel.node.inputs[2].default_value = 0.25
+        # The object's own value, else its instancer's (ribbons are instanced from per-frame
+        # collections; for an object that is not instanced the instancer lookup returns the
+        # object's own value, so the two must not be added).
+        own_attr = attr(nodes, "OBJECT", f"pass_{n}")
+        inst_attr = attr(nodes, "INSTANCER", f"pass_{n}")
+        has_own = math_node(nodes, links, "GREATER_THAN", own_attr.outputs["Alpha"], 0.0)
+        pick = nodes.new("ShaderNodeMix")
+        pick.data_type = "RGBA"
+        links.new(has_own, pick.inputs["Factor"])
+        links.new(inst_attr.outputs["Color"], pick.inputs[6])
+        links.new(own_attr.outputs["Color"], pick.inputs[7])
+        a_n = math_node(nodes, links, "MAXIMUM", own_attr.outputs["Alpha"],
+                        math_node(nodes, links, "MULTIPLY", inst_attr.outputs["Alpha"],
+                                  math_node(nodes, links, "SUBTRACT", 1.0, has_own)))
+        scaled = nodes.new("ShaderNodeVectorMath")
+        scaled.operation = "SCALE"
+        links.new(pick.outputs[2], scaled.inputs[0])
+        links.new(sel, scaled.inputs["Scale"])
+        if colour is None:
+            colour = scaled.outputs[0]
+        else:
+            add = nodes.new("ShaderNodeVectorMath")
+            add.operation = "ADD"
+            links.new(colour, add.inputs[0])
+            links.new(scaled.outputs[0], add.inputs[1])
+            colour = add.outputs[0]
+        term = math_node(nodes, links, "MULTIPLY", a_n, sel)
+        alpha = term if alpha is None else math_node(nodes, links, "ADD", alpha, term)
+    emit = nodes.new("ShaderNodeEmission")
+    links.new(colour, emit.inputs["Color"])
+    clear = nodes.new("ShaderNodeBsdfTransparent")
+    flat = nodes.new("ShaderNodeMixShader")
+    links.new(math_node(nodes, links, "MINIMUM", alpha, 1.0), flat.inputs["Fac"])
+    links.new(clear.outputs[0], flat.inputs[1])
+    links.new(emit.outputs[0], flat.inputs[2])
+    is_post = math_node(nodes, links, "GREATER_THAN", post, 0.5)
+    own = math_node(nodes, links, "GREATER_THAN", alpha, 1.5)
+    use_flat = math_node(nodes, links, "MULTIPLY", is_post, math_node(nodes, links, "SUBTRACT", 1.0, own))
+    final = nodes.new("ShaderNodeMixShader")
+    links.new(use_flat, final.inputs["Fac"])
+    if original is None:   # post-only geometry: nothing in the normal render
+        original = nodes.new("ShaderNodeBsdfTransparent").outputs[0]
+    links.new(original, final.inputs[1])
+    links.new(flat.outputs[0], final.inputs[2])
+    links.new(final.outputs[0], out.inputs["Surface"])
+    mat.blend_method = "BLEND"
+
+
+def floor_material():
+    """The floor (B417DC): drawn by the compositor in the main pass; in the floor-UV pass it
+    outputs (u, v, o1.x) with u, v = o0.xy / o0.w (the light's projective coordinate)."""
+    mat = bpy.data.materials.new("floor (shadow receiver)")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nodes, links = nt.nodes, nt.links
+    nodes.clear()
+    out = nodes.new("ShaderNodeOutputMaterial")
+    post = attr(nodes, "VIEW_LAYER", "post_pass").outputs["Fac"]
+    o0 = attr(nodes, "GEOMETRY", "o0")
+    o1 = attr(nodes, "GEOMETRY", "o1")
+    sep = nodes.new("ShaderNodeSeparateXYZ")
+    links.new(o0.outputs["Vector"], sep.inputs[0])
+    sep1 = nodes.new("ShaderNodeSeparateXYZ")
+    links.new(o1.outputs["Vector"], sep1.inputs[0])
+    comb = nodes.new("ShaderNodeCombineXYZ")
+    u = math_node(nodes, links, "DIVIDE", sep.outputs["X"], o0.outputs["Alpha"])
+    u = math_node(nodes, links, "MULTIPLY_ADD", math_node(nodes, links, "SUBTRACT", u, 0.5), 11.0 / LIGHT_W_FOR_UV)
+    u.node.inputs[2].default_value = 0.5
+    links.new(u, comb.inputs["X"])
+    links.new(math_node(nodes, links, "DIVIDE", sep.outputs["Y"], o0.outputs["Alpha"]), comb.inputs["Y"])
+    links.new(sep1.outputs["X"], comb.inputs["Z"])
+    emit = nodes.new("ShaderNodeEmission")
+    links.new(comb.outputs[0], emit.inputs["Color"])
+    clear = nodes.new("ShaderNodeBsdfTransparent")
+    mix = nodes.new("ShaderNodeMixShader")
+    is_uv = math_node(nodes, links, "COMPARE", post, float(PASS["FLOOR_UV"]))
+    is_uv.node.inputs[2].default_value = 0.25
+    links.new(is_uv, mix.inputs["Fac"])
+    links.new(clear.outputs[0], mix.inputs[1])
+    links.new(emit.outputs[0], mix.inputs[2])
+    links.new(mix.outputs[0], out.inputs["Surface"])
+    mat.blend_method = "BLEND"
+    mat["post_switch"] = 1
+    return mat
+
+
+LIGHT_W_FOR_UV = 18.0 * main.render.resolution_x / main.render.resolution_y
+receiver = floor_material()
+for m in bpy.data.materials:
+    if m.use_nodes and not m.get("post_switch") and m.users:
+        pass_switch(m)
+# The floor's per-frame meshes carry the captured material; replace it everywhere it is used.
+for me in bpy.data.meshes:
+    for i, m in enumerate(me.materials):
+        if m and m.name.startswith("obj003_"):
+            me.materials[i] = receiver
+
+
+# --- Extra source geometry -----------------------------------------------------------------------
+
+def camera_space_fans(name, fans, d=1.0):
+    """Clip-space triangle fans (z = 0, w = 1) as a mesh in front of the main camera."""
+    proj = np.array(main.camera.data["projection"]) if "projection" in main.camera.data else None
+    p00 = proj[0, 0] if proj is not None else 1.0 / math.tan(main.camera.data.angle_x / 2)
+    p11 = proj[1, 1] if proj is not None else p00 * main.render.resolution_x / main.render.resolution_y
+    verts, faces = [], []
+    for fan in fans:
+        base = len(verts)
+        verts += [(x * d / p00, y * d / p11, -d) for x, y in fan]
+        faces += [(base, base + i, base + i + 1) for i in range(1, len(fan) - 1)]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    obj = bpy.data.objects.new(name, me)
+    main.collection.objects.link(obj)
+    obj.parent = camera
+    obj.matrix_parent_inverse.identity()
+    return obj
+
+
+def world_fans(name, fans):
+    verts, faces = [], []
+    for fan in fans:
+        base = len(verts)
+        verts += list(fan)
+        faces += [(base, base + i, base + i + 1) for i in range(1, len(fan) - 1)]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    obj = bpy.data.objects.new(name, me)
+    main.collection.objects.link(obj)
+    obj.parent = root
+    obj.matrix_parent_inverse.identity()
+    return obj
+
+
+flat_mat = bpy.data.materials.new("post-only (flat colour)")
+flat_mat.use_nodes = True
+flat_mat.node_tree.nodes.remove(flat_mat.node_tree.nodes["Principled BSDF"])
+pass_switch(flat_mat)
+rays = camera_space_fans("rays (pass E, 980022D0 98002294 98002258)", P.RAY_FANS)
+stars = world_fans("green fans (pass D, 98059204 980591E0)", P.STAR_FANS)
+for o in (rays, stars):
+    o.data.materials.append(flat_mat)
+set_pass(rays, PASS["E"], P.RAY)
+set_pass(stars, PASS["D"], P.GREEN)
+
+
+# --- Scenes and view layers ----------------------------------------------------------------------
+
+def flat_render_settings(scene, w, h):
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 1
+    scene.cycles.use_denoising = False
+    scene.cycles.pixel_filter_type = "BOX"
+    scene.cycles.filter_width = 0.01
+    scene.render.film_transparent = True
+    scene.render.resolution_x, scene.render.resolution_y = w, h
+    scene.render.resolution_percentage = 100
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "None"
+    scene.render.fps = FPS
+    scene.frame_start, scene.frame_end = START, END
+
+
+def layer(scene, name, n):
+    vl = scene.view_layers.new(name)
+    vl["post_pass"] = float(n)
+    return vl
+
+
+masks = bpy.data.scenes.new("Post masks 320 x 180")
+flat_render_settings(masks, 320, 180)
+masks.camera = camera
+masks.world = bpy.data.worlds.new("black")
+for o in main.collection.objects:
+    masks.collection.objects.link(o)
+for c in main.collection.children:
+    masks.collection.children.link(c)
+default_masks = masks.view_layers[0]
+for n in "ABCDE":
+    layer(masks, n, PASS[n])
+masks.view_layers.remove(default_masks)
+
+main.view_layers[0].name = "main"
+main.view_layers[0]["post_pass"] = 0.0
+vl_x = layer(main, "F X mask", PASS["F"])
+vl_uv = layer(main, "floor UV", PASS["FLOOR_UV"])
+for vl in (vl_x, vl_uv):
+    vl.samples = 1
+    vl.use_pass_combined = True
+
+light_scene = bpy.data.scenes.new("Floor shadow light")
+# The original renders this pass into a 128 x 128 texture over an 11 x 18 ortho box
+# (anisotropic texels). The compositor stretches a render layer whose aspect differs from the
+# canvas, so this renders the canvas aspect with square pixels instead: a 32 x 18 view around
+# the same centre, the original box in its middle (u' = 0.5 + (u - 0.5) * 11 / 32).
+flat_render_settings(light_scene, main.render.resolution_x, main.render.resolution_y)
+light_scene.world = masks.world
+for o in main.collection.objects:
+    light_scene.collection.objects.link(o)
+for c in main.collection.children:
+    light_scene.collection.children.link(c)
+LIGHT_W, LIGHT_H = 18.0 * main.render.resolution_x / main.render.resolution_y, 18.0
+lc = bpy.data.cameras.new("light +0x128")
+lc.type = "ORTHO"
+lc.ortho_scale = LIGHT_W                     # OrthoOffCenterRH(-7, 4, -10, 8, 1, 100), widened
+lc.sensor_fit = "HORIZONTAL"
+lc.shift_x, lc.shift_y = -1.5 / LIGHT_W, -1.0 / LIGHT_W
+lc.clip_start, lc.clip_end = 1.0, 100.0
+lcam = bpy.data.objects.new("floor shadow light (9800F5A8)", lc)
+light_scene.collection.objects.link(lcam)
+lcam.parent = root
+lcam.matrix_parent_inverse.identity()
+view = P._lookat_rh((0, 10, 7), (0, 0, 8), (0, 1, 0))
+lcam.matrix_basis = Matrix(np.linalg.inv(view).T.tolist())
+light_scene.camera = lcam
+default_light = light_scene.view_layers[0]
+layer(light_scene, "G", PASS["G"])
+light_scene.view_layers.remove(default_light)
+
+
+# --- Compositor -----------------------------------------------------------------------------------
+
+main.use_nodes = True
+ct = main.node_tree
+ct.execution_mode = "FULL_FRAME"   # the tiled compositor re-runs the deep blur graph per tile
+cn, cl = ct.nodes, ct.links
+cn.clear()
+col_x = [0]
+
+
+def node(kind, **kw):
+    n = cn.new(kind)
+    n.location = (col_x[0], -len(cn) * 4)
+    for k, v in kw.items():
+        setattr(n, k, v)
+    return n
+
+
+def rl(scene, layer_name):
+    n = node("CompositorNodeRLayers", scene=scene, layer=layer_name)
+    return n.outputs["Image"], n.outputs["Alpha"]
+
+
+def rgb(colour):
+    n = node("CompositorNodeRGB")
+    n.outputs[0].default_value = tuple(colour[:3]) + (1.0,)
+    return n.outputs[0]
+
+
+def value(v):
+    n = node("CompositorNodeValue")
+    n.outputs[0].default_value = v
+    return n.outputs[0]
+
+
+def mix(kind, a, b, fac=1.0, clamp=False):
+    n = node("CompositorNodeMixRGB", blend_type=kind, use_clamp=clamp)
+    if isinstance(fac, (int, float)):
+        n.inputs["Fac"].default_value = fac
+    else:
+        cl.new(fac, n.inputs["Fac"])
+    for i, v in ((1, a), (2, b)):
+        if isinstance(v, tuple):
+            n.inputs[i].default_value = v
+        else:
+            cl.new(v, n.inputs[i])
+    return n.outputs[0]
+
+
+def over_clear(layer, colour):
+    """A premultiplied render over the pass's clear colour: rgb + clear * (1 - alpha). The
+    render is the first input so the result keeps its own resolution (a node takes its size from
+    its first input; a constant there would scale the pass to the canvas)."""
+    img, alpha = layer
+    if not any(colour[:3]):
+        return img
+    behind = mix("MULTIPLY", alpha, (1.0, 1.0, 1.0, 1.0))
+    behind = mix("SUBTRACT", behind, behind)               # zero image at the pass's size
+    behind = mix("ADD", behind, (1.0, 1.0, 1.0, 1.0))      # one
+    behind = mix("SUBTRACT", behind, alpha)                # 1 - alpha
+    behind = mix("MULTIPLY", behind, tuple(colour[:3]) + (1.0,))
+    return mix("ADD", img, behind)
+
+
+def kernel_image(params):
+    """The original's H + V blur as one 9 x 9 kernel (the outer product of its taps), stored
+    as a float image normalised to its peak (Bokeh Blur normalises the kernel's sum)."""
+    _, w = P.blur_kernel(*params, 1)
+    k = np.outer(w, w)
+    name = f"blur kernel gain {params[0]:.4f} sigma {params[1]:.4f} (9800FFF8)"
+    if name in bpy.data.images:
+        return bpy.data.images[name], float(w.sum()) ** 2
+    img = bpy.data.images.new(name, 9, 9, float_buffer=True, alpha=False)
+    px = np.ones((9, 9, 4), np.float32)
+    px[..., :3] = (k / k.max())[..., None]
+    img.pixels = px.ravel()
+    img.file_format = "OPEN_EXR"
+    img.pack()
+    return img, float(w.sum()) ** 2
+
+
+def blur(img, params, w, h):
+    """One 9800FFF8 pass pair (horizontal then vertical): out(x, y) = sum w_i w_j
+    in(x + i - 4, y + j - 4). Bokeh Blur with the 9 x 9 kernel is exact when its size is
+    512 / max(width, height) (the kernel then spans exactly the 9 texels); it normalises, so the
+    original's gain (sum w)^2 is applied after."""
+    kimg, gain = kernel_image(params)
+    kn = node("CompositorNodeImage")
+    kn.image = kimg
+    b = node("CompositorNodeBokehBlur", use_variable_size=False)
+    cl.new(img, b.inputs["Image"])
+    cl.new(kn.outputs[0], b.inputs["Bokeh"])
+    b.inputs["Size"].default_value = 512.0 / max(w, h)
+    col_x[0] += 300
+    # Every pass resolves to an 8-bit texture, so values saturate at 1 after each blur.
+    return mix("MULTIPLY", b.outputs[0], (gain, gain, gain, 1.0), clamp=True)
+
+
+def red(img):
+    s = node("CompositorNodeSepRGBA")
+    cl.new(img, s.inputs[0])
+    return s.outputs["R"]
+
+
+def inverse(img):
+    """1 - img for img in 0..1, keeping img's resolution (|img - 1|, img first)."""
+    return mix("DIFFERENCE", img, (1.0, 1.0, 1.0, 1.0))
+
+
+spec = P.passes(0.0)
+tex = {}
+for n in "ABCDE":
+    s = spec[n]
+    img = over_clear(rl(masks, n), s["clear"])
+    raw = img
+    for step in s["post"]:
+        if step == "blur":
+            img = blur(img, s["blur"], 320, 180)
+        # ("cut", mesh) in pass B: 980104A8 redraws the X black over the blurred image, but
+        # without pass F's 98022448(1) that draw fails its depth test; the captured texture
+        # shows no cut, so it is left out.
+    tex[n] = img
+
+# Pass F: the X, minus the sweep's black quads (98010330, timed boxes), blurred, X cut out.
+xmask = over_clear(rl(main, vl_x.name), (0, 0, 0, 0))
+boxes = []
+for q in range(2):
+    b = node("CompositorNodeBoxMask")
+    boxes.append(b)
+    cl.new(value(0.0), b.inputs["Mask"])
+    b.inputs["Value"].default_value = 1.0
+img = xmask
+for b in boxes:
+    img = mix("MULTIPLY", img, inverse(b.outputs["Mask"]))
+img = blur(blur(img, P.BLUR["F"], 1280, 720), P.BLUR["F"], 1280, 720)
+# Here the redraw does cut: 98022448(1) changes the depth state before it (pass B has no such
+# call), and the captured texture shows the X removed.
+tex["F"] = mix("MULTIPLY", img, inverse(xmask))
+
+# Floor shadow: pass G blurred once (98011660), looked up through the floor's UV pass.
+g = over_clear(rl(light_scene, "G"), (0, 0, 0, 0))
+
+
+def blur_aniso(img, params, step_x, step_y, canvas):
+    """The original's 9-tap H + V blur on a texture whose texels are step_x x step_y canvas
+    pixels: its taps, linearly interpolated between texels, as one Bokeh kernel. Approximate:
+    the original also rasterises at the coarse texel grid."""
+    _, w = P.blur_kernel(*params, 1)
+    r = int(math.ceil(4 * max(step_x, step_y)))
+    d = np.arange(-r, r + 1, dtype=np.float64)
+    kx = np.interp(d / step_x, np.arange(-4, 5), w, left=0, right=0)
+    ky = np.interp(d / step_y, np.arange(-4, 5), w, left=0, right=0)
+    k = np.outer(ky, kx)
+    name = f"blur kernel gain {params[0]:.4f} sigma {params[1]:.4f} step {step_x:.4f} x {step_y:.4f}"
+    kimg = bpy.data.images.new(name, len(d), len(d), float_buffer=True, alpha=False)
+    px = np.ones((len(d), len(d), 4), np.float32)
+    px[..., :3] = (k / k.max())[..., None]
+    kimg.pixels = px.ravel()
+    kimg.file_format = "OPEN_EXR"
+    kimg.pack()
+    kn = node("CompositorNodeImage")
+    kn.image = kimg
+    b = node("CompositorNodeBokehBlur", use_variable_size=False)
+    cl.new(img, b.inputs["Image"])
+    cl.new(kn.outputs[0], b.inputs["Bokeh"])
+    b.inputs["Size"].default_value = r * 128.0 / max(canvas)
+    gain = float(w.sum()) ** 2
+    return mix("MULTIPLY", b.outputs[0], (gain, gain, gain, 1.0), clamp=True)
+
+
+canvas = (main.render.resolution_x, main.render.resolution_y)
+px_per_unit = canvas[1] / LIGHT_H
+shadow = blur_aniso(g, P.BLUR["G"], 11.0 / 128 * px_per_unit, 18.0 / 128 * px_per_unit, canvas)
+uvp = rl(main, vl_uv.name)[0]
+sep = node("CompositorNodeSepRGBA")
+cl.new(uvp, sep.inputs[0])
+comb = node("CompositorNodeCombRGBA")
+cl.new(sep.outputs["R"], comb.inputs["R"])
+cl.new(mix("SUBTRACT", (1.0, 1.0, 1.0, 1.0), sep.outputs["G"]), comb.inputs["G"])
+cl.new(sep.outputs["A"], comb.inputs["B"])   # Map UV reads coverage from the third channel
+comb.inputs["A"].default_value = 1.0
+mapuv = node("CompositorNodeMapUV")
+cl.new(shadow, mapuv.inputs["Image"])
+cl.new(comb.outputs[0], mapuv.inputs["UV"])
+shadow_alpha = mix("MULTIPLY", mix("MULTIPLY", red(mapuv.outputs[0]), sep.outputs["B"]), sep.outputs["A"])
+
+main_gpu = node("CompositorNodeGamma")
+main_gpu.inputs["Gamma"].default_value = 1.0 / 2.2
+cl.new(rl(main, "main")[0], main_gpu.inputs["Image"])
+tf0 = mix("MULTIPLY", main_gpu.outputs[0], inverse(shadow_alpha))
+
+
+def upscale(img):
+    n = node("CompositorNodeScale", space="ABSOLUTE")
+    cl.new(img, n.inputs["Image"])
+    n.inputs["X"].default_value = main.render.resolution_x
+    n.inputs["Y"].default_value = main.render.resolution_y
+    return n.outputs[0]
+
+
+tf1, tf2, tf3, tf4, tf6 = (upscale(tex[k]) for k in "ABCDE")
+tf5 = tex["F"]
+glow = node("CompositorNodeValue")
+glow.name = glow.label = "c0.x (glow strength, 9800EBF0)"
+post_on = node("CompositorNodeValue")
+post_on.name = post_on.label = "composite on (t > 4.2 s, 980021DC)"
+# B82218: k = sat(tf2.x c0.x - (1 - tf3.x) 0.1 - tf1.x); lerp(tf0, tf4, k); lerp(., c255, tf1.x);
+# lerp(., tf6, tf5.x).
+k = mix("SUBTRACT", mix("MULTIPLY", red(tf2), glow.outputs[0]), mix("MULTIPLY", inverse(red(tf3)), (0.1, 0.1, 0.1, 1.0)))
+k = mix("SUBTRACT", k, red(tf1), clamp=True)
+col = mix("MIX", tf0, tf4, red(k))
+col = mix("MIX", col, (0.69, 0.94, 0.22, 1.0), red(tf1))
+col = mix("MIX", col, tf6, red(tf5), clamp=True)
+final = mix("MIX", tf0, col, post_on.outputs[0])
+linear = node("CompositorNodeGamma")
+linear.inputs["Gamma"].default_value = 2.2
+cl.new(final, linear.inputs["Image"])
+out = node("CompositorNodeComposite")
+cl.new(linear.outputs[0], out.inputs["Image"])
+viewer = node("CompositorNodeViewer")
+cl.new(linear.outputs[0], viewer.inputs["Image"])
+
+# Timed compositor values: per-frame constant keys from the original's formulas.
+for f in range(START, END + 1):
+    t = f / FPS
+    glow.outputs[0].default_value = P.glow_strength(t)
+    glow.outputs[0].keyframe_insert("default_value", frame=f)
+    post_on.outputs[0].default_value = 1.0 if t > P.POST_START else 0.0
+    post_on.outputs[0].keyframe_insert("default_value", frame=f)
+    quads = P.sweep_quads(t)
+    for i, b in enumerate(boxes):
+        if i < len(quads):
+            x0, y0, x1, y1 = quads[i]
+            b.x, b.y = (x0 + x1) / 2, 1.0 - (y0 + y1) / 2
+            b.width, b.height = max(x1 - x0, 0.0), y1 - y0
+        else:
+            b.width = b.height = 0.0
+        for prop in ("x", "y", "width", "height"):
+            b.keyframe_insert(prop, frame=f)
+if ct.animation_data and ct.animation_data.action:
+    for fc in ct.animation_data.action.fcurves:
+        for kp in fc.keyframe_points:
+            kp.interpolation = "CONSTANT"
+
+# Optional: write every intermediate (POST_DEBUG_DIR) to check the graph against a capture.
+import os  # noqa: E402
+if os.environ.get("POST_DEBUG_DIR"):
+    dbg = node("CompositorNodeOutputFile", base_path=os.environ["POST_DEBUG_DIR"])
+    dbg.format.file_format = "OPEN_EXR"
+    dbg.file_slots.clear()
+    for name, sock in (("tf0", tf0), ("tf1", tf1), ("tf2", tf2), ("tf3", tf3), ("tf4", tf4), ("tf5", tf5),
+                       ("tf6", tf6), ("k", k), ("shadow", shadow), ("shadow_alpha", shadow_alpha), ("uv", uvp), ("g_raw", g)):
+        dbg.file_slots.new(name)
+        cl.new(sock, dbg.inputs[name])
+
+main.render.use_compositing = True
+bpy.ops.wm.save_as_mainfile(filepath=str(out_path))
+print(f"POST_BUILD masks={len(masks.view_layers)} main_layers={len(main.view_layers)} saved={out_path}")

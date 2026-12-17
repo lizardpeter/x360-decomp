@@ -133,3 +133,49 @@ Strip indices are delta coded (98018798: a signed byte per index, 0x80 escaping 
 The sphere map is uv = asin((n Rx(1.09956) Ry(pi/2)).xy) / pi + 0.5. The Blender rig build
 uses these meshes for every rigged object they cover; the glint (BC83CA, 19 vertices) and
 98019C48's quad (0.36 x 2.16, uv 0..1) are not yet placed from source.
+
+## Post-processing from the xex (bootanim_post.py, blender_post.py)
+
+A frame (9800FB30) runs the mask passes (980104A8), the floor shadow (98011660), the main pass
+(9801EF68) and the composite (9800EBF0). From the code:
+
+| Pass | Target | Clear | Drawn | Post | Used as |
+|---|---|---|---|---|---|
+| A | 320 x 180 | black | orb grey sat((t - 4.2333) * 6), shell, X and ribbons black | 2 x blur (0.30, 0.40) | tf1 flash mask |
+| B | 320 x 180 | black | X face white, rest black | blur (0.33, 0.60), X face redrawn black, blur | tf2 rim |
+| C | 320 x 180 | white | shell, X sides, ribbons white, X face black | 2 x blur (0.28, 0.40) | tf3 |
+| D | 320 x 180 | 98059240 green | shell, sides and two fans (98059204, 980591E0) green, X face in its shader | 2 x blur (0.30, 0.40) | tf4 glow colour |
+| E | 320 x 180 | FFFF88 | three ray fans (98002258...) in 980591C8 | none | tf6 |
+| F | 1280 x 720 | black | X face white, sweep quads black (98010330) | 2 x blur (0.35, 1.10), X face redrawn black | tf5 |
+| G | 128 x 128 | black | ribbons, orb, shell, X at their alpha, lettering flattened | blur (0.13, 0.50) | floor shadow |
+
+The blur (9800FFF8) has 9 taps at whole texels, weight gain * exp(-(x/4)^2 / 2 sigma^2) /
+sqrt(2 pi sigma^2). Pass G's light (9800F5A8, camera +0x128) is LookAtRH((0, 10, 7), (0, 0, 8),
+(0, 1, 0)) * OrthoOffCenterRH(-7, 4, -10, 8, 1, 100), matching the capture to 1e-6. The X face's
+brightness (9801E320) pulses: (cos(|int((t - 3.1667) * 30) mod 101 - 50| * 0.02 pi) * 0.4 + 0.6)
+* 0.7, and the composite's c0.x is ((g * 1.6667 - 0.2) * 1.25) * 0.4 until 6.467 s. The
+composite (B82218) is k = sat(tf2 c0.x - (1 - tf3) 0.1 - tf1), lerp(main, tf4, k), lerp toward
+(0.69, 0.94, 0.22) by tf1, lerp toward tf6 by tf5; recomposing a captured frame from its seven
+captured inputs this way reproduces the presented frame. All of these values match the
+capture (tests/test_scene_capture.py PostTests).
+
+blender_post.py builds this in Blender: a pass switch in every material (view layer
+"post_pass", object "pass_<n>" colours), a 320 x 180 scene for A-E, view layers for F's X mask
+and the floor's projective UVs, a scene with the light camera for G, and a compositor graph
+(full-frame execution) with the blurs, sweep boxes, the floor shadow (Map UV) and B82218.
+
+- Each blur is one Bokeh Blur with the 9 x 9 outer product of the original's taps as its kernel
+  image, times (sum w)^2 (Bokeh normalises). It is exact when its size is 512 / max(width,
+  height) of its input; chains of shifted copies are exact too but Blender 4.0 re-evaluates
+  them per tap, which grows exponentially with nesting. Every pass resolves to 8 bits in the
+  original, so each blur is clamped to 0..1.
+- Pass B's redraw of the X does not cut in the original (no 98022448(1) before it, so it fails
+  the depth test; the captured texture is an uncut blurred X); pass F's does.
+- Pass G is rendered at the canvas aspect with square pixels (a 32 x 18 view around the light
+  box; the floor maps u into it), because Blender stretches render layers of another aspect;
+  its blur is therefore the original's taps interpolated onto 3.44 x 5.63 pixel texels.
+
+Checked at frame 150 against the readback capture: tf2, tf3, tf5 and tf6 match the captured
+textures (mean error 0.001-0.002), tf4 within 0.01, the floor shadow's peak 0.198 against 0.22.
+Not yet from source: the glint (91DC8C), the lettering in the floor shadow, and the two flares
+drawn after the composite.

@@ -154,6 +154,7 @@ jobs:
           python tools/scene_capture/rig_bind.py build/scene/rig.json build/scene/export --out build/scene/bind.json | tee build/receipts/scene-bind.txt
           blender -b --python tools/scene_capture/blender_rig.py -- build/scene/rig.json build/scene/bind.json build/scene/export build/scene/blender/bootanim-rig.blend build/scene/meshes.npz 2>&1 | tee build/receipts/scene-blender-rig.log | grep -E 'RIG_BUILD|Error|Traceback'
           test -f build/scene/blender/bootanim-rig.blend
+          blender -b build/scene/blender/bootanim-rig.blend --python tools/scene_capture/blender_post.py -- build/scene/blender/bootanim-rig.blend 2>&1 | tee build/receipts/scene-blender-post.log | grep -E 'POST_BUILD|Error|Traceback'
       - name: Pack the capture
         if: always() && steps.capture.outcome != 'skipped'
         run: |

@@ -96,6 +96,40 @@ class BuiltMeshTests(unittest.TestCase):
         n = self.m.smooth_normals(pos, np.array([0, 1, 2, 3]))
         np.testing.assert_allclose(np.abs(n[:, 2]), 1, atol=1e-6)
 
+
+class PostTests(unittest.TestCase):
+    """Values checked against a capture of the original (frame 150 at 30 fps unless noted)."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "tools" / "scene_capture"))
+        import bootanim_post
+        self.p = bootanim_post
+
+    def test_blur_kernel(self):
+        off, w = self.p.blur_kernel(*self.p.BLUR["A"], 320)
+        self.assertAlmostEqual(float(off[0]), -0.0125, places=6)
+        self.assertAlmostEqual(float(w[4]), 0.299207, places=5)
+        self.assertAlmostEqual(float(self.p.blur_kernel(*self.p.BLUR["G"], 128)[1][4]), 0.103725, places=5)
+
+    def test_glow_strength(self):
+        for frame, want in ((135, 0.43), (150, 0.476), (165, 0.336), (180, 0.125), (195, 0.0)):
+            self.assertAlmostEqual(self.p.glow_strength(frame / 30), want, places=3)
+
+    def test_x_brightness(self):
+        for frame, want in ((132, 0.598), (147, 0.699), (165, 0.523), (180, 0.27)):
+            self.assertAlmostEqual(self.p.x_brightness(frame / 30), want, places=3)
+
+    def test_sweep(self):
+        q = [tuple(round(v, 3) for v in self.p.quad_ndc(x)) for x in self.p.sweep_quads(150 / 30)]
+        self.assertEqual(q, [(-0.5, 0.8, -0.187, -0.5), (-0.079, 0.8, 0.5, -0.5)])
+        self.assertEqual(len(self.p.sweep_quads(4.5)), 1)
+
+    def test_shadow_light(self):
+        import numpy as np
+        m = self.p.shadow_light()
+        np.testing.assert_allclose(m[:, :3], [[-0.181818, 0, 0], [0, 0.011056, -0.010051],
+                                              [0, 0.110560, 0.001005], [0.272727, -0.773365, 0.083372]], atol=2e-6)
+
 if __name__ == "__main__":
     unittest.main()
 
