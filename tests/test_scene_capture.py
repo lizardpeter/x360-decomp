@@ -53,3 +53,31 @@ class SceneDecodeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(np is None, "numpy not installed")
+class SceneExportTest(unittest.TestCase):
+    def test_projection_split(self):
+        import export
+        p = np.array([[1.8, 0, 0.05, 0], [0, 3.2, -0.02, 0], [0, 0, 1.001, -0.1], [0, 0, 1, 0]])
+        a, b = 0.4, 1.1
+        rot = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]]) @ \
+            np.array([[1, 0, 0], [0, np.cos(b), -np.sin(b)], [0, np.sin(b), np.cos(b)]])
+        n = np.eye(4)
+        n[:3, :3] = 2.5 * rot
+        n[:3, 3] = [0.3, -0.7, 12.0]
+        got_p, got_n = export.split_projection(p @ n)
+        np.testing.assert_allclose(got_p, p, atol=1e-9)
+        np.testing.assert_allclose(got_n, n, atol=1e-9)
+
+    def test_fetch_parsing(self):
+        import export
+        text = ("vfetch_full r1.xyz1, r0.x, vf0, DataFormat=FMT_32_32_32_FLOAT, Stride=8, Signed=true\n"
+                "vfetch_mini r3.xyz_, Offset=3, DataFormat=FMT_32_32_32_FLOAT, Signed=true\n"
+                "vfetch_mini r2.xy__, Offset=6, DataFormat=FMT_32_32_FLOAT, Signed=true\n")
+        self.assertEqual(export.fetches(text), [(1, 0, 3, 95, 8), (3, 3, 3, 95, 8), (2, 6, 2, 95, 8)])
+
+    def test_big_endian_dwords(self):
+        import export
+        blob = struct.pack(">2f", 1.5, -2.0)
+        self.assertEqual(export.dwords(blob, 2).view(np.float32).tolist(), [1.5, -2.0])

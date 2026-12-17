@@ -66,13 +66,8 @@ def triangles(prim, idx):
     return np.array([t for t in tris if len(t) == 3 and len(set(t)) == 3], dtype=np.uint32).reshape(-1, 3)
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("capture", type=Path)
-    p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--receipt", type=Path)
-    a = p.parse_args()
-    cap = a.capture
+def records(cap):
+    """The capture's records: header first, then draws, copies and frames of presented frames."""
     lines = []
     raw = (cap / "draws.jsonl").read_text().splitlines()
     for n, l in enumerate(raw):
@@ -84,27 +79,45 @@ def main():
                 raise
     # Draws of a frame that never presented are incomplete: keep presented frames only.
     presented = {r["frame"] for r in lines if r.get("t") == "frame"}
-    lines = [r for r in lines if r["t"] == "capture" or r.get("frame") in presented]
+    return [r for r in lines if r["t"] == "capture" or r.get("frame") in presented]
+
+
+def replay(cap):
+    """Yields (record, register file) for each record after the header; the register file is the
+    full guest register state at that draw, updated in place, so copy what must outlive a step."""
+    lines = records(cap)
     header = lines[0]
     assert header["t"] == "capture" and header["export_slots"] == EXPORT_SLOTS, header
+    regs_raw = np.fromfile(cap / "regs.bin", dtype="<u4")
+    regfile = np.zeros(0x5003, dtype=np.uint32)
+    for rec in lines[1:]:
+        if rec["t"] == "draw":
+            off, n = rec["regs"]
+            pairs = regs_raw[off // 4: off // 4 + n * 2].reshape(-1, 2)
+            regfile[pairs[:, 0]] = pairs[:, 1]
+        yield rec, regfile
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("capture", type=Path)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--receipt", type=Path)
+    a = p.parse_args()
+    cap = a.capture
     verts = np.memmap(cap / "verts.bin", dtype="<f4", mode="r")
     idx = np.memmap(cap / "idx.bin", dtype="<u4", mode="r")
-    regs_raw = np.fromfile(cap / "regs.bin", dtype="<u4")
     out = a.out
     (out / "meshes").mkdir(parents=True, exist_ok=True)
-    regfile = np.zeros(0x5003, dtype=np.uint32)
     draws, frames, copies = [], [], Counter()
     shader_use = Counter()
     targets = Counter()
     uninterpreted = 0
-    for rec in lines[1:]:
+    for rec, regfile in replay(cap):
         if rec["t"] == "frame":
             frames.append(rec); continue
         if rec["t"] == "copy":
             copies[rec["frame"]] += 1; continue
-        off, n = rec["regs"]
-        pairs = regs_raw[off // 4: off // 4 + n * 2].reshape(-1, 2)
-        regfile[pairs[:, 0]] = pairs[:, 1]
         state = {k: int(regfile[v]) for k, v in STATE_REGS.items()}
         shader_use[(rec["vs"], rec["ps"])] += 1
         targets[(state["RB_SURFACE_INFO"], state["RB_COLOR_INFO"], state["RB_DEPTH_INFO"])] += 1
