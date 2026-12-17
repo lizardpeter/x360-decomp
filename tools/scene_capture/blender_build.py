@@ -22,19 +22,26 @@ import bpy
 import numpy as np
 from mathutils import Matrix
 
-argv = sys.argv[sys.argv.index("--") + 1:]
-scene_dir, out_path = Path(argv[0]), Path(argv[1])
-scene = json.loads((scene_dir / "scene.json").read_text())
-frames = scene["frames"]
-first, last = frames[0], frames[-1]
+scene_dir = out_path = scene = sc = None
+# True when fixed meshes are built mirrored into Blender's z (the capture-only build); the rig
+# build keeps the original's object space.
+OBJECT_MIRRORED = True
+first = last = 0
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-sc = bpy.context.scene
-sc.render.fps = scene["fps"]
-sc.frame_start, sc.frame_end = first, last
-sc.render.resolution_x, sc.render.resolution_y = 1280, 720
-sc.render.film_transparent = False
-sc.view_settings.view_transform = "Standard"  # the original's output is plain gamma-encoded color
+
+def configure(directory, fps=None, frame_range=None):
+    """Loads an export directory and starts an empty Blender scene for it."""
+    global scene_dir, scene, sc, first, last
+    scene_dir = Path(directory)
+    scene = json.loads((scene_dir / "scene.json").read_text())
+    first, last = frame_range or (scene["frames"][0], scene["frames"][-1])
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    sc.render.fps = fps or scene["fps"]
+    sc.frame_start, sc.frame_end = first, last
+    sc.render.resolution_x, sc.render.resolution_y = 1280, 720
+    sc.render.film_transparent = False
+    sc.view_settings.view_transform = "Standard"  # the original's output is plain gamma-encoded color
 
 D3D_TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1, 0), (0, 0, 0, 1)))
 VERTEX_COLOR_PS = {"A4A965C189287B99"}
@@ -48,25 +55,29 @@ def constant_keys(owner):
             k.interpolation = "CONSTANT"
 
 
-# Camera
-cam_data = bpy.data.cameras.new("Camera")
-cam = bpy.data.objects.new("Camera", cam_data)
-sc.collection.objects.link(cam)
-sc.camera = cam
-cam_data.sensor_fit = "HORIZONTAL"
-previous = None
-for c in scene["camera"]:
-    p = np.array(c["projection"])
-    p00, p11, p02, p12, p22, p23 = p[0, 0], p[1, 1], p[0, 2], p[1, 2], p[2, 2], p[2, 3]
-    values = (cam_data.sensor_width * p00 / 2.0, -p02 / 2.0, -p12 * p00 / (2.0 * p11),
-              max(-p23 / p22, 1e-4), p23 / (1.0 - p22) if abs(1.0 - p22) > 1e-9 else 1e6)
-    if values == previous:
-        continue
-    previous = values
-    cam_data.lens, cam_data.shift_x, cam_data.shift_y, cam_data.clip_start, cam_data.clip_end = values
-    for prop in ("lens", "shift_x", "shift_y", "clip_start", "clip_end"):
-        cam_data.keyframe_insert(prop, frame=c["frame"])
-constant_keys(cam_data)
+def camera_from_projection():
+    """The capture's view-space camera: at the origin, with the recovered projection."""
+    cam_data = bpy.data.cameras.new("Camera")
+    cam = bpy.data.objects.new("Camera", cam_data)
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    cam_data.sensor_fit = "HORIZONTAL"
+    previous = None
+    for c in scene["camera"]:
+        p = np.array(c["projection"])
+        p00, p11, p02, p12, p22, p23 = p[0, 0], p[1, 1], p[0, 2], p[1, 2], p[2, 2], p[2, 3]
+        values = (cam_data.sensor_width * p00 / 2.0, -p02 / 2.0, -p12 * p00 / (2.0 * p11),
+                  max(-p23 / p22, 1e-4), p23 / (1.0 - p22) if abs(1.0 - p22) > 1e-9 else 1e6)
+        if values == previous:
+            continue
+        previous = values
+        cam_data.lens, cam_data.shift_x, cam_data.shift_y, cam_data.clip_start, cam_data.clip_end = values
+        for prop in ("lens", "shift_x", "shift_y", "clip_start", "clip_end"):
+            cam_data.keyframe_insert(prop, frame=c["frame"])
+    constant_keys(cam_data)
+
+
+    return cam
 
 
 BLEND_FACTORS = {0: "zero", 1: "one", 4: "src_color", 5: "one_minus_src_color", 6: "src_alpha",
@@ -232,7 +243,8 @@ def lighting_space(nodes, links, o, frame):
     to_object.vector_type = "NORMAL"
     to_object.convert_from, to_object.convert_to = "WORLD", "OBJECT"
     links.new(geo.outputs["Normal"], to_object.inputs["Vector"])
-    mirror = (1.0, 1.0, -1.0)  # Blender's object space is the original's with z negated
+    # Blender's object space is the original's, with z negated when the mesh was mirrored.
+    mirror = (1.0, 1.0, -1.0) if OBJECT_MIRRORED else (1.0, 1.0, 1.0)
 
     def rotate(v):
         v = vmath(nodes, links, "MULTIPLY", v, mirror)
@@ -278,7 +290,7 @@ def lit_orb(nodes, links, o, frame, images):
     coords = nodes.new("ShaderNodeTexCoord")
     z = nodes.new("ShaderNodeSeparateXYZ")
     links.new(coords.outputs["Object"], z.inputs[0])
-    obj_z = math(nodes, links, "MULTIPLY", z.outputs["Z"], -1.0)
+    obj_z = math(nodes, links, "MULTIPLY", z.outputs["Z"], -1.0 if OBJECT_MIRRORED else 1.0)
     c255 = nodes.new("ShaderNodeSeparateXYZ"); links.new(c[255][0], c255.inputs[0])
     c33 = nodes.new("ShaderNodeSeparateXYZ"); links.new(c[33][0], c33.inputs[0])
     num = math(nodes, links, "ADD", math(nodes, links, "SUBTRACT", c255.outputs["Y"], c33.outputs["Y"]),
@@ -525,55 +537,80 @@ def set_visibility(obj, drawn):
             previous = hidden
 
 
-frames_root = bpy.data.collections.new("Per-frame meshes (not rendered directly)")
-for o in scene["objects"]:
-    if o["static"]:
-        mat = material(o)
-        m = np.load(scene_dir / o["mesh"])
-        # Mirror the mesh into Blender's z and conjugate its transform (C N C): a proper
-        # rotation and positive scale that Blender's location, rotation and scale can hold.
-        mesh = build_mesh(o["name"], m["position"] * np.array([1.0, 1.0, -1.0]), m["triangles"],
-                          m["interpolators"], True)
-        mesh.materials.append(mat)
-        obj = bpy.data.objects.new(o["name"], mesh)
-        sc.collection.objects.link(obj)
-        drawn = []
-        for fr, n in zip(o["frames"], o["matrices"]):
-            if n is None:
-                continue  # scaled to nothing on this frame
-            drawn.append(fr)
-            obj.matrix_world = D3D_TO_BLENDER @ Matrix(n) @ D3D_TO_BLENDER
-            for prop in ("location", "rotation_euler", "scale"):
-                obj.keyframe_insert(prop, frame=fr)
-    else:
-        varies = (bool(o.get("frame_images")) or len({tuple(c) for c in o["ps_c0"]}) > 1
-                  or len(set(o.get("blend", []))) > 1)
-        shared = None if varies else material(o, 0)
-        col = bpy.data.collections.new(f"{o['name']} frames")
-        frames_root.children.link(col)
-        files = dict(zip(o["frames"], o["frame_meshes"]))
-        start, end = o["frames"][0], o["frames"][-1]
-        for fr in range(start, end + 1):
-            if fr in files:
-                m = np.load(scene_dir / files[fr])
-                pos = m["position"] * np.array([1.0, 1.0, -1.0])
-                mesh = build_mesh(f"{o['name']}_{fr:05d}", pos, m["triangles"], m["interpolators"], True)
-            else:
-                mesh = bpy.data.meshes.new(f"{o['name']}_{fr:05d}")  # not drawn on this frame
-            k = o["frames"].index(fr) if fr in files else 0
-            mesh.materials.append(shared or material(o, k))
-            child = bpy.data.objects.new(f"{o['name']}_{fr:05d}", mesh)
-            col.objects.link(child)
-        obj = bpy.data.objects.new(o["name"], bpy.data.meshes.new(o["name"]))
-        sc.collection.objects.link(obj)
-        frame_switch_modifier(obj, col, start)
-        drawn = o["frames"]
+def per_frame_object(o, parent=None):
+    """An object showing the per-frame meshes of o (view space) through a frame switch."""
+    varies = (bool(o.get("frame_images")) or len({tuple(c) for c in o["ps_c0"]}) > 1
+              or len(set(o.get("blend", []))) > 1)
+    shared = None if varies else material(o, 0)
+    col = bpy.data.collections.new(f"{o['name']} frames")
+    frames_root().children.link(col)
+    files = dict(zip(o["frames"], o["frame_meshes"]))
+    start, end = o["frames"][0], o["frames"][-1]
+    for fr in range(start, end + 1):
+        if fr in files:
+            m = np.load(scene_dir / files[fr])
+            pos = m["position"] * np.array([1.0, 1.0, -1.0])
+            mesh = build_mesh(f"{o['name']}_{fr:05d}", pos, m["triangles"], m["interpolators"], True)
+        else:
+            mesh = bpy.data.meshes.new(f"{o['name']}_{fr:05d}")  # not drawn on this frame
+        k = o["frames"].index(fr) if fr in files else 0
+        mesh.materials.append(shared or material(o, k))
+        child = bpy.data.objects.new(f"{o['name']}_{fr:05d}", mesh)
+        col.objects.link(child)
+    obj = bpy.data.objects.new(o["name"], bpy.data.meshes.new(o["name"]))
+    sc.collection.objects.link(obj)
+    if parent is not None:
+        obj.parent = parent
+    frame_switch_modifier(obj, col, start)
+    return obj
+
+
+def frames_root():
+    name = "Per-frame meshes (not rendered directly)"
+    return bpy.data.collections.get(name) or bpy.data.collections.new(name)
+
+
+def tag(obj, o):
     obj["vertex_shader"], obj["pixel_shader"] = o["vs"], o["ps"]
     obj["textures"] = json.dumps(o["images"])
     obj["state"] = json.dumps(o["state"])
-    set_visibility(obj, drawn)
-    constant_keys(obj)
 
-out_path.parent.mkdir(parents=True, exist_ok=True)
-bpy.ops.wm.save_as_mainfile(filepath=str(out_path), compress=True)
-print(f"SCENE_BUILD objects={len(scene['objects'])} frames={first}..{last} saved={out_path}")
+
+def main():
+    global out_path
+    argv = sys.argv[sys.argv.index("--") + 1:]
+    configure(argv[0])
+    out_path = Path(argv[1])
+    camera_from_projection()
+    for o in scene["objects"]:
+        if o["static"]:
+            mat = material(o)
+            m = np.load(scene_dir / o["mesh"])
+            # Mirror the mesh into Blender's z and conjugate its transform (C N C): a proper
+            # rotation and positive scale that Blender's location, rotation and scale can hold.
+            mesh = build_mesh(o["name"], m["position"] * np.array([1.0, 1.0, -1.0]), m["triangles"],
+                              m["interpolators"], True)
+            mesh.materials.append(mat)
+            obj = bpy.data.objects.new(o["name"], mesh)
+            sc.collection.objects.link(obj)
+            drawn = []
+            for fr, n in zip(o["frames"], o["matrices"]):
+                if n is None:
+                    continue  # scaled to nothing on this frame
+                drawn.append(fr)
+                obj.matrix_world = D3D_TO_BLENDER @ Matrix(n) @ D3D_TO_BLENDER
+                for prop in ("location", "rotation_euler", "scale"):
+                    obj.keyframe_insert(prop, frame=fr)
+        else:
+            obj = per_frame_object(o)
+            drawn = o["frames"]
+        tag(obj, o)
+        set_visibility(obj, drawn)
+        constant_keys(obj)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(out_path), compress=True)
+    print(f"SCENE_BUILD objects={len(scene['objects'])} frames={first}..{last} saved={out_path}")
+
+
+if __name__ == "__main__":
+    main()

@@ -97,3 +97,44 @@ class SceneTextureTest(unittest.TestCase):
         import textures
         offs = {textures.tiled_offset_2d(x, y, 32, 2) for x in range(32) for y in range(32)}
         self.assertEqual(offs, set(range(0, 32 * 32 * 4, 4)))
+
+
+@unittest.skipIf(np is None, "numpy not installed")
+class BootanimRigTest(unittest.TestCase):
+    def test_hermite_matches_bezier_with_third_handles(self):
+        import bootanim_rig as R
+        # An unweighted key pair: Maya's Hermite uses the handle slopes only, which equals a
+        # Bezier with handles a third of the way along the segment.
+        x = (0.0, 2.0 / 3.0, 4.0 / 3.0, 2.0)
+        y = (1.0, 1.4, 2.6, 3.0)
+        for t in (0.25, 1.0, 1.75):
+            self.assertAlmostEqual(R.hermite(x, y, t), R.bezier_in_time(x, y, t), places=6)
+
+    def test_curve_steps_and_holds(self):
+        import bootanim_rig as R
+        curve = {"weighted": False, "keys": [[0.0, 1.0, 1.0, 0.0, 0.0, 0.0], [1.0, 5.0, 1.0, 0.0, 1.0, 0.0]]}
+        self.assertEqual(R.eval_curve(curve, -1.0), 1.0)   # constant before the first key
+        self.assertEqual(R.eval_curve(curve, 0.5), 1.0)    # out tangent (0, 0): step
+        self.assertEqual(R.eval_curve(curve, 2.0), 5.0)    # constant after the last key
+
+    def test_rotation_is_blender_xyz_euler(self):
+        import bootanim_rig as R
+        x, y, z = 0.3, -0.7, 1.1
+        row = R.rotation((x, y, z))[:3, :3]
+        cx, sx, cy, sy, cz, sz = np.cos(x), np.sin(x), np.cos(y), np.sin(y), np.cos(z), np.sin(z)
+        rx = np.array([[1, 0, 0], [0, cx, -sx], [0, sx, cx]])
+        ry = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
+        rz = np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]])
+        np.testing.assert_allclose(row.T, rz @ ry @ rx, atol=1e-12)
+
+    def test_nurbs_endpoints_interpolate(self):
+        import bootanim_rig as R
+        rig = {"nurbs": [{"degree": 3, "refs": [1, 255], "cvs": [0, 1, 2, 3],
+                          "knots": [0, 0, 0, 0, 1, 1, 1, 1]}],
+               "channels_b": [[{"value": float(i)}, {"value": 0.0}, {"value": 0.0}] for i in range(4)],
+               "transforms": [None, {k: None for k in ("scale_pivot", "scale", "scale_pivot_translate",
+                                                       "rotate_pivot", "rotate", "rotate_pivot_translate",
+                                                       "translate", "parent")}],
+               "channels_a": [], "curves": []}
+        self.assertAlmostEqual(R.nurbs_point(rig, 0, 0.0, 0.0)[0], 0.0)
+        self.assertAlmostEqual(R.nurbs_point(rig, 0, 0.5, 0.0)[0], 1.5)

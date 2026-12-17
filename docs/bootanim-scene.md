@@ -65,3 +65,38 @@ converted to linear in Blender, whose view transform is set to Standard.
 Still open: the floor's shadow is a render target (resolved on the GPU), so it needs
 `--gpu.xenos.readback_resolve=full`, now set in the capture script; the glow passes on the other
 surfaces are not rebuilt yet.
+
+## The original rig (bootanim_rig.py)
+
+bootanim.xex carries no model files, but its .data section holds the Maya scene the animation
+was made from, quantized; 98016B48 rebuilds it at startup:
+
+| Data | Count | Where | Notes |
+|---|---|---|---|
+| keys | 1422 | 98059288 frame bytes, 98059818-9805C498 u16 fields | time (1/30 s), value, in and out tangent (x, y) |
+| curves | 666 | 9805CFB8 signed key counts | negative: weighted |
+| channels A | 184 | 9805D258 flags, 9805D310/D5F0/D8D0 | xyz, each a constant or a curve |
+| channels B | 462 | 9805DDA0 flags, 9805DF70/E310/E6B0 | NURBS control points |
+| transforms | 60 | 9805DBB0, 8 bytes | sp, S, spt, rp, R, rpt, T (or 0x9E: motion path), parent |
+| NURBS curves | 29 | 9805EED8, knots 9805EA50 | degree 3, non-rational |
+| ribbons | 25 + 3 | 98061078, 98061338 | reference curves and NURBS |
+
+Curve evaluation (98014F88) is Maya's animEngine (Hermite from handle slopes, weighted Bezier,
+step and step-next keys, constant infinity). The transform (98015D58) is Maya's
+`-sp S sp spt -rp R rp rpt T` with R = Rx Ry Rz (row vectors, radians), times the parent's.
+Node 4 follows NURBS curve 25 (98015CD0). The camera is node 6, its z row negated into the
+D3D view (98012338). A mesh is drawn with a fixed shape matrix S times its node's matrix
+(980633F8 for the orb).
+
+Checked against the capture: the camera recovered from the orb (node 51 with S) and from the
+second orb shell (node 49) agree to 1e-7, and S W V reproduces the captured matrices to 1e-6
+on frames whose capture time is exact. The capture's times sit up to one frame early on others
+(the stepped clock sometimes gives a presented frame one vblank instead of two). The animation
+runs 5.5 s at 30 keyframes a second.
+
+`rig_bind.py` finds each captured fixed mesh's node and shape matrix (the X parts: node 9 with a
+0.4366 scale; the letters: node 11; the orbs: nodes 51 and 49). `blender_rig.py` builds the
+scene from the rig: 60 nodes as empties in Maya's pivot order with the original keys as Bezier
+F-curves (handles chosen so Blender reproduces the Hermite segments exactly), the camera on
+node 6, meshes on their nodes. The ribbons, background and floor still come from the capture
+(view space, under the camera); the ribbons are the NURBS curves and channels B, which are next.
