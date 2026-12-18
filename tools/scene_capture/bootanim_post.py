@@ -278,3 +278,32 @@ def floor_o0():
     """The floor's o0: the light's projective coordinate, position x shadow_texture_matrix()."""
     m = np.array(shadow_texture_matrix())
     return [tuple(np.array([*p, 1.0]) @ m) for p in FLOOR_QUAD]
+
+
+# --- Scan-out gamma ramp (980282B0, 980345E8, 980342A8, 98034120) ---------------------------------
+# The front buffer goes out through the display controller's 256-entry LUT. D3D fills it from
+# VdGetCurrentDisplayGamma: the runtime's kernel reports type 2 (power 2.2222), for which
+# 98034120 builds table[i] = round(1023 * bt709_encode(srgb_decode(i / 1023))) (98033FC0 with 1,
+# then 98034070 with 0), and LUT[i] = table[i * 1023 / 255].
+DISPLAY_GAMMA_TYPE = 2
+
+
+def srgb_decode(x: float) -> float:
+    """98033FC0(x, 1)."""
+    if x <= 0.04045:
+        return x * 0.07739938050508499
+    return ((x + 0.054999999701976776) * 0.9478673338890076) ** 2.4000000953674316
+
+
+def bt709_encode(x: float) -> float:
+    """98034070(x, 0)."""
+    if x < 0.018:
+        return x * 4.5
+    return x ** 0.44999998807907104 * 1.0989999771118164 - 0.0989999994635582
+
+
+def scanout_lut():
+    """The 256 10-bit entries the display controller gets (DC_LUT_30_COLOR, per channel)."""
+    table = [min(max(int(bt709_encode(srgb_decode(i * 0.0009775171056389809)) * 1023.0 + 0.5), 0), 1023)
+             for i in range(1024)]
+    return [table[i * 0x3FF // 0xFF] for i in range(256)]

@@ -205,6 +205,22 @@ class RibbonDrawOrderTests(unittest.TestCase):
         self.assertEqual(drawn(149.99 / 30), 6)
 
 
+class ScanoutRampTests(unittest.TestCase):
+    def test_lut_ends_and_midpoint(self):
+        import bootanim_post as P
+        lut = P.scanout_lut()
+        self.assertEqual(len(lut), 256)
+        self.assertEqual((lut[0], lut[255]), (0, 1023))
+        self.assertEqual(lut[128], 462)
+
+    def test_matches_captured_greys(self):
+        import bootanim_post as P
+        lut = P.scanout_lut()
+        # Port (pre-ramp) grey -> presented grey in the capture, averaged over background areas.
+        for port, presented in ((153, 140.2), (211, 204.8), (241, 238.3)):
+            self.assertAlmostEqual(lut[port] / 1023 * 255, presented, delta=2.0)
+
+
 class GlintTests(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, str(ROOT / "tools" / "scene_capture"))

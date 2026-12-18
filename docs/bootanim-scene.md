@@ -284,3 +284,19 @@ roulette on transparent bounces otherwise turns faint layers into noise.
   for the ribbons. The compositor stacks the layers in the original's order for each time
   range. The floor shadow (B417DC) now darkens only the background, as it is drawn before
   everything else.
+
+## Scan-out gamma ramp (980282B0)
+
+- The presented frame goes through the display controller's 256-entry gamma LUT
+  (DC_LUT_30_COLOR). The boot animation's Direct3D fills it at 980343C8 with the default ramp
+  (980345E8), mapped through 98034120's table for VdGetCurrentDisplayGamma's type.
+- The runtime's kernel reports type 2 (power 2.2222). For that type each entry is
+  BT.709-encode(sRGB-decode(x)): 98033FC0(x, 1) then 98034070(x, 0)
+  (`bootanim_post.scanout_lut`). On a console the type follows the display settings, so
+  this is the output for that setting.
+- The capture's screens include the ramp; this was the "background 5-7 levels too bright"
+  difference. The compositor applies it last, as a continuous per-channel curve (under one
+  level from the 8-to-10-bit table). The "display gamma ramp" value node set to 0 gives the
+  framebuffer itself.
+- With the ramp, rendered frames 100 and 150 are within 0.0074 and 0.0051 mean error of the
+  capture (each render compared with the next screen image).

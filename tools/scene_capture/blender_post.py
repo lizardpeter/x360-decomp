@@ -998,10 +998,50 @@ final = mix("MIX", tf0, col, post_on.outputs[0])
 f1_rgb, f1_a = rl(flare_scene, vl_f1.name)
 final = mix("ADD", mix("MULTIPLY", final, inverse(f1_a)), f1_rgb, clamp=True)
 final = mix("ADD", final, rl(flare_scene, vl_f2.name)[0], clamp=True)
+
+
+# Scan-out (980282B0): the display controller's gamma ramp, sRGB decode then BT.709 encode for
+# VdGetCurrentDisplayGamma type 2 (bootanim_post.scanout_lut). Per channel, continuous (the
+# original's 8 to 10 bit table differs by under one level). "display gamma ramp" 0 turns it off.
+def cmath(op, a, b=None):
+    n = node("CompositorNodeMath", operation=op)
+    for i, x in enumerate((a, b)):
+        if x is None:
+            continue
+        if isinstance(x, (int, float)):
+            n.inputs[i].default_value = x
+        else:
+            cl.new(x, n.inputs[i])
+    return n.outputs[0]
+
+
+def scanout_channel(x):
+    low = cmath("LESS_THAN", x, 0.0404500001)                           # x <= 0.04045
+    lin = cmath("ADD", cmath("MULTIPLY", low, cmath("MULTIPLY", x, 0.07739938050508499)),
+                cmath("MULTIPLY", cmath("SUBTRACT", 1.0, low),
+                      cmath("POWER", cmath("MULTIPLY", cmath("ADD", x, 0.054999999701976776),
+                                           0.9478673338890076), 2.4000000953674316)))
+    low2 = cmath("LESS_THAN", lin, 0.018)
+    enc = cmath("SUBTRACT", cmath("MULTIPLY", cmath("POWER", lin, 0.44999998807907104), 1.0989999771118164),
+                0.0989999994635582)
+    return cmath("ADD", cmath("MULTIPLY", low2, cmath("MULTIPLY", lin, 4.5)),
+                 cmath("MULTIPLY", cmath("SUBTRACT", 1.0, low2), enc))
+
+
+sep_out = node("CompositorNodeSepRGBA")
+cl.new(final, sep_out.inputs[0])
+comb_out = node("CompositorNodeCombRGBA")
+for ch in "RGB":
+    cl.new(scanout_channel(sep_out.outputs[ch]), comb_out.inputs[ch])
+comb_out.inputs["A"].default_value = 1.0
+ramp_on = node("CompositorNodeValue")
+ramp_on.name = ramp_on.label = "display gamma ramp (scan-out, VdGetCurrentDisplayGamma type 2)"
+ramp_on.outputs[0].default_value = 1.0
+presented = mix("MIX", final, comb_out.outputs[0], ramp_on.outputs[0])
 out = node("CompositorNodeComposite")
-cl.new(final, out.inputs["Image"])
+cl.new(presented, out.inputs["Image"])
 viewer = node("CompositorNodeViewer")
-cl.new(final, viewer.inputs["Image"])
+cl.new(presented, viewer.inputs["Image"])
 
 # Timed compositor values: per-frame constant keys from the original's formulas.
 for f in range(START, END + 1):
