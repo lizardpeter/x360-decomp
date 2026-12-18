@@ -221,6 +221,20 @@ class ScanoutRampTests(unittest.TestCase):
             self.assertAlmostEqual(lut[port] / 1023 * 255, presented, delta=2.0)
 
 
+class OrbLightTests(unittest.TestCase):
+    def test_off_before_start(self):
+        import bootanim_post as P
+        self.assertIsNone(P.orb_light_colours(5.4))
+
+    def test_matches_capture_at_its_clock(self):
+        import bootanim_post as P
+        # Captured c11, c15, c19 at frame 180, whose clock read (180 - 0.51) / 30.
+        c11, c15, c19 = P.orb_light_colours(179.49 / 30)
+        self.assertAlmostEqual(c11[0], -0.133, places=3)
+        self.assertAlmostEqual(c15[0], 0.2217, places=3)
+        self.assertAlmostEqual(c19[0], 0.209, places=3)
+
+
 class GlintTests(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, str(ROOT / "tools" / "scene_capture"))

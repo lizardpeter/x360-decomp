@@ -300,3 +300,41 @@ roulette on transparent bounces otherwise turns faint layers into noise.
   framebuffer itself.
 - With the ramp, rendered frames 100 and 150 are within 0.0074 and 0.0051 mean error of the
   capture (each render compared with the next screen image).
+
+## The orb's lights (98019EE8, 98019338)
+
+- 98019EE8 sets the lit orb's (6B9D33) pixel constants:
+  - c0: the eye (camera +0xEC);
+  - c1 and c2: the object's +0x6C and +0x4C (c2.w is its alpha);
+  - c3-c22: the spot-light table at 98063208 (five records of colour, direction, position
+    and (cos, scale));
+  - c23-c32: the directional lights at 98063348.
+
+  These match the capture's constants value for value.
+- 98019338 animates three spot colours before each draw, from 5.5 s on. With
+  ramp = sat((t - 5.5) * 1.5):
+  - c11 = 0.25 cos(1.7 t) ramp;
+  - c15 = 0.35 (cos(1.7 t + 1.67) + 1) / 2 ramp;
+  - c19 = 0.3 (cos(1.7 t + 2) + 1) / 2 ramp.
+
+  98043B00 is cosf. At the capture's own clock (half a frame behind) this matches c11, c15
+  and c19 to 1e-4 at every frame from 166 to 180. `blender_post.py` keys them from
+  `orb_light_colours` (`key_constants`).
+
+## Checks across the animation
+
+Each render was compared with the next screen image, with the scan-out ramp applied. Mean
+absolute error by frame:
+
+| Frame | Error |
+|---|---|
+| 10 | 0.0073 |
+| 50 | 0.0065 |
+| 75 | 0.0070 |
+| 100 | 0.0074 |
+| 125 | 0.0050 |
+| 150 | 0.0051 |
+| 170 | 0.0051 |
+
+The remaining differences are the capture's half-frame clock on fast motion (the streaks' ends
+early on) and a slightly fainter floor shadow under the streaks.

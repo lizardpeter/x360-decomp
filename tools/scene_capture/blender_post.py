@@ -492,35 +492,51 @@ for m in bpy.data.materials:
 # Its constants from source instead of the capture (9801A198): c0 = the X colour (9801E320's
 # pulse, 9801F298's override while it lights up) with alpha +0x58, c1 = the scroll offsets
 # (9801F298). The capture's own c0 steps by the console's wall clock, so it jitters by a step.
-X_CONSTANTS = {0: P.x_face_colour, 1: P.x_scroll}
-for m in bpy.data.materials:
-    if "3A9B9930" not in m.name or not m.use_nodes:
-        continue
-    tree = m.node_tree
-    for k, fn in X_CONSTANTS.items():
-        # The rig's constant nodes (c<k>.xyz + c<k>.w) and any RGB node labelled c<k>.
-        targets = []
-        for n in tree.nodes:
-            if n.label == f"c{k}.xyz" or (n.label == f"c{k}" and n.bl_idname == "ShaderNodeCombineXYZ"):
-                targets += [(n.inputs[i], i) for i in range(3)]
-            elif n.label == f"c{k}.w":
-                targets.append((n.outputs[0], 3))
-            elif n.label == f"c{k}" and n.bl_idname == "ShaderNodeRGB":
-                targets.append((n.outputs[0], None))
-        paths = {s.path_from_id("default_value") for s, _ in targets}
-        action = tree.animation_data.action if tree.animation_data else None
-        if action:
-            for fc in [fc for fc in action.fcurves if fc.data_path in paths]:
-                action.fcurves.remove(fc)
-        for f in range(START, END + 1):
-            c = fn(f / FPS)
-            for sock, i in targets:
-                sock.default_value = c if i is None else c[i]
-                sock.keyframe_insert("default_value", frame=f)
-    if tree.animation_data and tree.animation_data.action:
-        for fc in tree.animation_data.action.fcurves:
-            for kp in fc.keyframe_points:
-                kp.interpolation = "CONSTANT"
+def key_constants(shader, constants):
+    """Re-key pixel shader constants c<k> of every material of this shader from source: each
+    function of t gives the RGBA value (replacing the capture's keys)."""
+    for m in bpy.data.materials:
+        if shader not in m.name or not m.use_nodes:
+            continue
+        tree = m.node_tree
+        for k, fn in constants.items():
+            # The rig's constant nodes (c<k>.xyz + c<k>.w) and any RGB node labelled c<k>.
+            targets = []
+            for n in tree.nodes:
+                if n.label == f"c{k}.xyz" or (n.label == f"c{k}" and n.bl_idname == "ShaderNodeCombineXYZ"):
+                    targets += [(n.inputs[i], i) for i in range(3)]
+                elif n.label == f"c{k}.w":
+                    targets.append((n.outputs[0], 3))
+                elif n.label == f"c{k}" and n.bl_idname == "ShaderNodeRGB":
+                    targets.append((n.outputs[0], None))
+            if not targets:
+                continue
+            paths = {s.path_from_id("default_value") for s, _ in targets}
+            action = tree.animation_data.action if tree.animation_data else None
+            if action:
+                for fc in [fc for fc in action.fcurves if fc.data_path in paths]:
+                    action.fcurves.remove(fc)
+            for f in range(START, END + 1):
+                c = fn(f / FPS)
+                for sock, i in targets:
+                    sock.default_value = c if i is None else c[i]
+                    sock.keyframe_insert("default_value", frame=f)
+        if tree.animation_data and tree.animation_data.action:
+            for fc in tree.animation_data.action.fcurves:
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "CONSTANT"
+
+
+key_constants("3A9B9930", {0: P.x_face_colour, 1: P.x_scroll})
+
+
+# The lit orb (6B9D33): its three animated spot colours from 98019338 (the table at 98063208 holds
+# 0 for them until 5.5 s).
+def orb_light(index):
+    return lambda t: (P.orb_light_colours(t) or ((0.0, 0.0, 0.0, 0.0),) * 3)[index]
+
+
+key_constants("6B9D3365", {11: orb_light(0), 15: orb_light(1), 19: orb_light(2)})
 
 
 # --- Lettering in the floor shadow (98011660) -----------------------------------------------------

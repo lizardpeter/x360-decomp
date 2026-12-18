@@ -307,3 +307,25 @@ def scanout_lut():
     table = [min(max(int(bt709_encode(srgb_decode(i * 0.0009775171056389809)) * 1023.0 + 0.5), 0), 1023)
              for i in range(1024)]
     return [table[i * 0x3FF // 0xFF] for i in range(256)]
+
+
+# --- The orb's animated spot lights (98019338) ----------------------------------------------------
+# 98019EE8 uploads the light table at 98063208 as PS c3-c22 (five spot lights: colour, direction,
+# position, (cos, scale)) and 98063348 as c23-c32 (five directional lights). Before each draw
+# 98019338 rewrites three spot colours (c11, c15, c19) from 5.5 s: with
+# ramp = sat((t - 5.5) * 1.5), c11 = 0.25 cos(1.7 t) ramp, c15 = 0.35 (cos(1.7 t + 1.67) + 1) / 2
+# ramp, c19 = 0.3 (cos(1.7 t + 2) + 1) / 2 ramp, each with w = 1.
+ORB_LIGHT_START = 5.5
+
+
+def orb_light_colours(t: float, loop_time=None):
+    """(c11, c15, c19) as RGBA, or None before 5.5 s (the table's own values stand)."""
+    t = _loop(t, loop_time)
+    if t < ORB_LIGHT_START:
+        return None
+    ramp = min(max((t - ORB_LIGHT_START) * 1.5000003576278687, 0.0), 1.0)
+    w = 1.7000000476837158
+    c11 = 0.25 * math.cos(w * t) * ramp
+    c15 = 0.3499999940395355 * (math.cos(w * t + 1.6699999570846558) + 1.0) * 0.5 * ramp
+    c19 = 0.30000001192092896 * (math.cos(w * t + 2.0) + 1.0) * 0.5 * ramp
+    return tuple((v, v, v, 1.0) for v in (c11, c15, c19))
