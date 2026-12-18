@@ -337,4 +337,20 @@ absolute error by frame:
 | 170 | 0.0051 |
 
 The remaining differences are the capture's half-frame clock on fast motion (the streaks' ends
-early on) and a slightly fainter floor shadow under the streaks.
+early on) and the floor shadow's peaks.
+
+## Floor shadow pass (98011660), checked against the capture
+
+- The captured floor draws (B417DC) carry their shadow texture (+0x120). Decoded at
+  frame 10, the port's shadow (light canvas cropped to the 11 x 18 box, at 128 x 128)
+  correlates 0.977 with it, with the same mean (0.0098 against 0.0097).
+- Its peaks are lower (0.186 against 0.216). The original rasterises the light pass straight
+  into 128 x 128 texels, so a thin ribbon lights whole texels. The port renders finer and
+  area-averages, which spreads the same total over more texels. Matching that would mean
+  rendering the light pass at 372 x 128 with non-square pixels.
+- While t < 2.433 s, 98011660 first renders the ribbons from the camera at +0x128's sibling
+  +0x12C, with the orb as a depth-only occluder. It blurs that twice (0.2, 1.0) into +0x11C,
+  which aliases +0x120's memory. The regular pass then clears and resolves into +0x120, so
+  the early result is overwritten; the decoded texture agrees.
+- Shadow-pass ribbons are 9801C0A0 draws of the whole strip in constant white (c0 =
+  (1, 1, 1, 1)), as the port draws them.
