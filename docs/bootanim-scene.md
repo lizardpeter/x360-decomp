@@ -200,3 +200,24 @@ In Blender each of these lives only in the scene that draws it (coincident surfa
 skip one at random), the flares in a transparent-film scene with the shell as a holdout
 collection, and the scenes keep every transparent bounce (min_transparent_bounces 64): Russian
 roulette on transparent bounces otherwise turns faint layers into noise.
+
+## The X's material from source
+
+- Textures: the X shader (3A9B99) samples +0xE8 and +0xEC, two 256 x 128 noise bands from
+  980200D8 (`bootanim_textures.band_texture`, seeds 0x13B and 0x2CC). The intensity is
+  ln(y)/ln(0.2) for y <= 1, with the colour lerping from (80, 160, 40) to (209, 224, 80) by y²,
+  and ln(2 - y)/ln(0.5) above 1, toward (250, 255, 105); the result is mixed with
+  (209, 224, 80). 98044050 is the natural log. Each row matches the captured textures; the
+  noise itself is hardware-random, so it differs on every boot.
+- c0 (9801A198 reads +0x6C..+0x74 and +0x58): the colour is 9801E320's pulse. Between
+  3.1667 s and 4.3333 s, 9801F298 overrides it with max((4.26 - t) 0.7, 0.2) + 0.62; alpha is
+  1 after 3.1667 s (`bootanim_post.x_face_colour`). The capture's steps follow the console's
+  wall clock, so they repeat or skip a step against the frame count. The port steps once per
+  1/30 s.
+- c1, the scroll (9801F298 at 9801F2D8, scene +0x28): with T = t + 24,
+  x = (int(242.952 T) mod 10001) * 1e-4 and y = 0.25 - (int(44.344 T) mod 10001) * 1e-4
+  (`bootanim_post.x_scroll`). It matches every captured frame to 1e-4.
+- c253 to c255 are the shader's literal constants: (4, 1/3, -1.6, 1/0.9) and
+  (0.3, 0.88, 0.12, 0.5).
+
+`blender_post.py` replaces the captured images and keys with these.

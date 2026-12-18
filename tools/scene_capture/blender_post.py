@@ -401,6 +401,61 @@ for i, (prof_scale, n) in enumerate(zip(M.FLARE_SCALES, ("FLARE1", "FLARE2"))):
 # flare scene holds the shell in a holdout collection (below).
 
 
+# --- The X's scrolling textures (980200D8) -------------------------------------------------------
+
+# The X's shader (3A9B99) samples +0xE8 and +0xEC, both 980200D8 noise bands (256 x 128). The
+# captured images are replaced by the port's (the original's noise is hardware-random anyway).
+X_BANDS = (T.band_texture(0x13B), T.band_texture(0x2CC))
+replaced = set()
+for m in bpy.data.materials:
+    if "3A9B9930" not in m.name or not m.use_nodes:
+        continue
+    nodes = [n for n in m.node_tree.nodes if n.bl_idname == "ShaderNodeTexImage" and n.image]
+    for slot, n in enumerate(sorted(nodes, key=lambda n: n.name)[:2]):
+        img = n.image
+        if img.name in replaced:
+            continue
+        rgba = X_BANDS[slot]
+        img.scale(rgba.shape[1], rgba.shape[0])
+        img.pixels = (np.flipud(rgba).astype(np.float32) / 255.0).ravel()
+        img.pack()
+        img.name = f"X band texture +0x{0xE8 + 4 * slot:X} (980200D8)"
+        replaced.add(img.name)
+
+# Its constants from source instead of the capture (9801A198): c0 = the X colour (9801E320's
+# pulse, 9801F298's override while it lights up) with alpha +0x58, c1 = the scroll offsets
+# (9801F298). The capture's own c0 steps by the console's wall clock, so it jitters by a step.
+X_CONSTANTS = {0: P.x_face_colour, 1: P.x_scroll}
+for m in bpy.data.materials:
+    if "3A9B9930" not in m.name or not m.use_nodes:
+        continue
+    tree = m.node_tree
+    for k, fn in X_CONSTANTS.items():
+        # The rig's constant nodes (c<k>.xyz + c<k>.w) and any RGB node labelled c<k>.
+        targets = []
+        for n in tree.nodes:
+            if n.label == f"c{k}.xyz":
+                targets += [(n.inputs[i], i) for i in range(3)]
+            elif n.label == f"c{k}.w":
+                targets.append((n.outputs[0], 3))
+            elif n.label == f"c{k}" and n.bl_idname == "ShaderNodeRGB":
+                targets.append((n.outputs[0], None))
+        paths = {s.path_from_id("default_value") for s, _ in targets}
+        action = tree.animation_data.action if tree.animation_data else None
+        if action:
+            for fc in [fc for fc in action.fcurves if fc.data_path in paths]:
+                action.fcurves.remove(fc)
+        for f in range(START, END + 1):
+            c = fn(f / FPS)
+            for sock, i in targets:
+                sock.default_value = c if i is None else c[i]
+                sock.keyframe_insert("default_value", frame=f)
+    if tree.animation_data and tree.animation_data.action:
+        for fc in tree.animation_data.action.fcurves:
+            for kp in fc.keyframe_points:
+                kp.interpolation = "CONSTANT"
+
+
 # --- Lettering in the floor shadow (98011660) -----------------------------------------------------
 
 letter_shadows = []

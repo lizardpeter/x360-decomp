@@ -53,27 +53,52 @@ def orb_mask_grey(t: float) -> float:
     return min(max((t - 4.233333110809326) * 5.999988555908203, 0.0), 1.0)
 
 
-def x_brightness(t: float, loop_time: float = 0.0) -> float:
+def _loop(t: float, loop_time):
+    """From 6 s the original reads its looping clock (global +0x24) + 6 instead of t; in the
+    capture that clock carries straight on, so by default it is t - 6."""
+    return (t - 6.0 if loop_time is None else loop_time) + 6.0 if t >= 6.0 else t
+
+
+def x_brightness(t: float, loop_time=None) -> float:
     """9801E320: the X face's colour (+0x6C), a triangle-wave-driven cosine pulse.
 
     n = int((t - 3.1667) * 30), k = |n mod 101 - 50|, g = (cos(k * 0.02 * pi) * 0.4 + 0.6) * 0.7;
     0 before 3.1667 s. From 6 s on the original uses its looping clock (global +0x24) + 6."""
     if t <= 3.1666667461395264:
         return 0.0
-    if t >= 6.0:
-        t = loop_time + 6.0
+    t = _loop(t, loop_time)
     n = int((t - 3.1666667461395264) * 30.0)
     k = abs((n - 101 * int(n / 101)) - 50)
     return (math.cos(k * 0.02 * math.pi) * 0.4 + 0.6) * 0.7
 
 
-def glow_strength(t: float, loop_time: float = 0.0) -> float:
+def glow_strength(t: float, loop_time=None) -> float:
     """Composite c0.x (9800EBF0): ((g * 1.6667 - 0.2) * 1.25) * 0.4 from the X brightness g,
     0 after 6.467 s."""
     if t > 6.4670000076293945:
         return 0.0
     g = x_brightness(t, loop_time)
     return ((g * 1.6666666269302368 - 0.2) * 1.25) * 0.4
+
+
+def x_face_colour(t: float, loop_time=None):
+    """The X face's c0 (9801A198 reads +0x6C..+0x74, +0x58): its grey is 9801E320's pulse, but
+    9801F298 overrides it with max((4.26 - t) 0.7, 0.2) + 0.62 between 3.1667 and 4.3333 s; its
+    alpha is 1 after 3.1667 s."""
+    if 3.1666667461395264 < t < 4.3333001136779785:
+        g = max((4.260000228881836 - t) * 0.699999988079071, 0.20000000298023224) + 0.6200000047683716
+    else:
+        g = x_brightness(t, loop_time)
+    return (g, g, g, 1.0 if t > 3.1666667461395264 else 0.0)
+
+
+def x_scroll(t: float, loop_time=None):
+    """The X shader's c1 (9801F298 at 9801F2D8, stored at the scene's +0x28): T = t + 24;
+    x = (int(T * 242.952) mod 10001) * 1e-4, y = 0.25 - (int(T * 44.344) mod 10001) * 1e-4."""
+    tt = _loop(t, loop_time) + 24.0
+    a = int(tt * 242.95201110839844) % 10001
+    b = int(tt * 44.34400177001953) % 10001
+    return (a * 9.999999747378752e-05, 0.25 - b * 9.999999747378752e-05, 0.0, 0.0)
 
 
 def sweep_quads(t: float):

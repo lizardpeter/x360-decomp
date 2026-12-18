@@ -97,3 +97,44 @@ def star_texture(seed: int, width: int = 256, height: int = 256, glint: bool = T
         for ch, v in enumerate(rgb + (alpha,)):
             out[row, :, ch] = np.trunc(np.asarray(v, np.float32)).astype(np.int64) & 0xFF
     return out
+
+
+def band_texture(seed: int, width: int = 256, height: int = 128) -> np.ndarray:
+    """980200D8: the X's scrolling texture (A8R8G8B8, opaque), RGBA uint8 rows top first.
+
+    Each column has a fractal profile p over s = 3 c / (width - 1) (5 octaves 0.4..6.4 at
+    amplitude 0.5 x 0.3^k, plus noise at 100, 200 and 10 s, times 0.5). Row r has y = 2 r /
+    (height - 1): above 1 its colour is (250, 255, 105) and its intensity ln(2 - y) / ln(0.5);
+    otherwise the colour runs (80, 160, 40) -> (209, 224, 80) with y^2 and the intensity is
+    ln(y) / ln(0.2) (98044050 is the natural log: infinite at the edges, 0 in the middle). A pixel mixes its row colour by q = min(min(p, 1) * intensity, 1) with
+    (209, 224, 80): R = colour.r q + 209 (1 - q), and so on."""
+    noise = Noise(seed)
+    s = np.arange(width, dtype=np.float32) / f32(width - 1) * f32(3.0)
+    total = np.zeros(width, np.float32)
+    amp = f32(0.5)
+    for k in (0.4000000059604645, 0.800000011920929, 1.600000023841858, 3.200000047683716, 6.400000095367432):
+        total += (noise(f32(k) * s * f32(1024.0)) + f32(1.0)) * amp
+        amp *= f32(0.30000001192092896)
+    for k in (100.0, 200.0, 10.0):
+        total += noise(s * f32(k)) * f32(0.5)
+    p = np.minimum(total, f32(1.0))
+    out = np.empty((height, width, 4), np.uint8)
+    out[..., 3] = 255
+    inv_h = f32(1.0) / f32(height - 1)
+    base = np.array([209.0, 224.0, 80.0], np.float32)
+    for row in range(height):
+        y = f32(row) * inv_h * f32(2.0)
+        if y > f32(1.0):
+            colour = np.array([250.0, 255.0, 105.0], np.float32)
+            w = f32(2.0) - y
+            gain = f32(math.log(w)) * f32(1.0 / math.log(0.5)) if w > 0 else f32(np.inf) if w == 0 else f32(0.0)
+        else:
+            y2 = y * y
+            colour = np.array([80 * (1 - y2) + 209 * y2, 160 * (1 - y2) + 224 * y2, 40 * (1 - y2) + 80 * y2], np.float32)
+            gain = f32(math.log(y)) * f32(1.0 / math.log(0.2)) if y > 0 else f32(np.inf)
+        with np.errstate(invalid="ignore"):
+            q = np.minimum(np.where(p > 0, p * gain, f32(0.0)), f32(1.0))
+        a = f32(1.0) - q
+        for ch in range(3):
+            out[row, :, ch] = np.trunc(colour[ch] * q + base[ch] * a).astype(np.int64) & 0xFF
+    return out

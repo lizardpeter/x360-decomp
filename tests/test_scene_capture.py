@@ -131,6 +131,30 @@ class PostTests(unittest.TestCase):
                                               [0, 0.110560, 0.001005], [0.272727, -0.773365, 0.083372]], atol=2e-6)
 
 
+class XConstantTests(unittest.TestCase):
+    def test_band_texture_ends(self):
+        import bootanim_textures as T
+        band = T.band_texture(0x13B)
+        self.assertEqual(band.shape[:2], (128, 256))
+        self.assertEqual(band[0, 0, :3].tolist(), [80, 160, 40])
+        self.assertEqual(band[127, 0, :3].tolist(), [250, 255, 105])
+        self.assertEqual(band[64, 0, :3].tolist(), [209, 224, 80])
+
+    def test_x_scroll_matches_capture(self):
+        import bootanim_post as P
+        # Captured X c1 at frames 130 and 230.
+        for frame, (x, y) in ((130, (0.6883, 0.1244)), (230, (0.7693, 0.1096))):
+            c = P.x_scroll(frame / 30)
+            self.assertAlmostEqual(c[0], x, places=4)
+            self.assertAlmostEqual(c[1], y, places=4)
+
+    def test_x_face_colour(self):
+        import bootanim_post as P
+        self.assertEqual(P.x_face_colour(3.0)[3], 0.0)
+        self.assertAlmostEqual(P.x_face_colour(150 / 30)[0], 0.6912, places=3)
+        self.assertAlmostEqual(P.x_face_colour(186 / 30)[0], 0.1935, places=3)
+
+
 class GlintTests(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, str(ROOT / "tools" / "scene_capture"))
