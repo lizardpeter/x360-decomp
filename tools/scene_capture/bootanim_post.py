@@ -242,3 +242,39 @@ def letter_shadow_matrix() -> np.ndarray:
                    [-0.04792633280158043, 0, 0.9988508820533752, 0],
                    [-0.16171026229858398, 0.7372909784317017, 5.957000732421875, 1]])
     return m @ ry
+
+
+# --- Background and floor (98011D88, 98011C70) ------------------------------------------------------
+
+# 98011D88's c0.x for the background (27CAA1): linear between these (time, value) keys, which it
+# searches from the last key down for the first at or below t.
+BACKGROUND_KEYS = ((0.0, -0.017999999225139618), (0.5333333611488342, -0.017999999225139618),
+                   (2.0, -0.00800000037997961), (3.566666603088379, -0.006000000052154064),
+                   (5.433333396911621, 0.0), (33.29999923706055, 0.0))
+
+
+def background_offset(t: float) -> float:
+    i = len(BACKGROUND_KEYS) - 2
+    while i > 0 and t < BACKGROUND_KEYS[i][0]:
+        i -= 1
+    (t0, v0), (t1, v1) = BACKGROUND_KEYS[i], BACKGROUND_KEYS[i + 1]
+    return (t - t0) / (t1 - t0) * (v1 - v0) + v0
+
+
+def background_quad(width: int = 1280, height: int = 720):
+    """98011D88's full-screen quad in clip space (x, y; z = 1), shifted half a pixel; the shader
+    reads the position as o0 = (x, y, 1, 0)."""
+    dx, dy = 1.0 / width, 1.0 / height
+    return [(1.0 - dx, 1.0 + dy), (-1.0 - dx, 1.0 + dy), (-1.0 - dx, dy - 1.0), (1.0 - dx, dy - 1.0)]
+
+
+# 98011C70: the floor, a 20 x 13.2 strip at y = -0.6098 drawn with an identity world matrix.
+FLOOR_Y = -0.6098030209541321
+FLOOR_QUAD = ((10.0, FLOOR_Y, -3.200000047683716), (-10.0, FLOOR_Y, -3.200000047683716),
+              (10.0, FLOOR_Y, 10.0), (-10.0, FLOOR_Y, 10.0))
+
+
+def floor_o0():
+    """The floor's o0: the light's projective coordinate, position x shadow_texture_matrix()."""
+    m = np.array(shadow_texture_matrix())
+    return [tuple(np.array([*p, 1.0]) @ m) for p in FLOOR_QUAD]

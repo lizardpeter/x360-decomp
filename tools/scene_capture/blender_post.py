@@ -247,6 +247,75 @@ for me in bpy.data.meshes:
             me.materials[i] = receiver
 
 
+# --- Floor and background from source (98011C70, 98011D88) ----------------------------------------
+
+def from_source(holder, mesh):
+    """Give a per-frame capture holder one static mesh: drop its frame switch and the captured
+    meshes it switched between."""
+    frames = bpy.data.collections.get(f"{holder.name} frames")
+    for mod in list(holder.modifiers):
+        holder.modifiers.remove(mod)
+    old = holder.data
+    holder.data = mesh
+    if frames is not None:
+        for o in list(frames.objects):
+            me = o.data
+            bpy.data.objects.remove(o)
+            if me is not None and me.users == 0:
+                bpy.data.meshes.remove(me)
+        bpy.data.collections.remove(frames)
+    if old is not None and old.users == 0:
+        bpy.data.meshes.remove(old)
+
+
+def point_colour(me, name, values):
+    """A per-vertex float4 (foreach_set: the .color setter clamps negatives to 0)."""
+    a = me.attributes.new(name, "FLOAT_COLOR", "POINT")
+    a.data.foreach_set("color", np.asarray(values, dtype=np.float32).ravel())
+
+
+# The floor: 98011C70's strip (0 1 2, 1 3 2) in the rig's world (identity world matrix), o0 from
+# the light's texture matrix, o1.x = 1.
+floor_me = bpy.data.meshes.new("floor (98011C70)")
+floor_me.from_pydata([list(p) for p in P.FLOOR_QUAD], [], [(0, 2, 1), (1, 2, 3)])
+point_colour(floor_me, "o0", P.floor_o0())
+point_colour(floor_me, "o1", [(1.0, 0.0, 0.0, 0.0)] * 4)
+floor_me.materials.append(receiver)
+from_source(floor, floor_me)
+floor.parent = root
+floor.matrix_parent_inverse.identity()
+floor.matrix_basis.identity()
+floor.name = "floor (98011C70)"
+
+# The background: 98011D88's full-screen quad (o0 = clip position), far behind everything, with
+# c0.x keyed from its time table.
+background = objects["obj005"]
+bg_mat = next((o.data.materials[0] for o in bpy.data.objects
+               if o.name.startswith("obj005_") and o is not background and o.data and o.data.materials), None)
+proj = np.array(camera.data["projection"]) if "projection" in camera.data else None
+p00 = proj[0, 0] if proj is not None else 1.0 / math.tan(camera.data.angle_x / 2)
+p11 = proj[1, 1] if proj is not None else p00 * main.render.resolution_x / main.render.resolution_y
+BG_DEPTH = 499.0
+quad = P.background_quad(main.render.resolution_x, main.render.resolution_y)
+bg_me = bpy.data.meshes.new("background (98011D88)")
+bg_me.from_pydata([(x * BG_DEPTH / p00, y * BG_DEPTH / p11, -BG_DEPTH) for x, y in quad], [], [(0, 2, 1), (0, 3, 2)])
+point_colour(bg_me, "o0", [(x, y, 1.0, 0.0) for x, y in quad])
+if bg_mat is not None:
+    bg_mat = bg_mat.copy()
+    bg_mat.name = "background 27CAA1 (98011D88)"
+    bg_me.materials.append(bg_mat)
+from_source(background, bg_me)
+background.name = "background (98011D88)"
+if bg_mat is not None:
+    c0 = next(n for n in bg_mat.node_tree.nodes if n.label == "c0")
+    for f in range(START, END + 1):
+        c0.inputs[0].default_value = P.background_offset(f / FPS)
+        c0.inputs[0].keyframe_insert("default_value", frame=f)
+    for fc in bg_mat.node_tree.animation_data.action.fcurves:
+        for kp in fc.keyframe_points:
+            kp.interpolation = "CONSTANT"
+
+
 # --- Extra source geometry -----------------------------------------------------------------------
 
 def camera_space_fans(name, fans, d=1.0):
@@ -434,7 +503,7 @@ for m in bpy.data.materials:
         # The rig's constant nodes (c<k>.xyz + c<k>.w) and any RGB node labelled c<k>.
         targets = []
         for n in tree.nodes:
-            if n.label == f"c{k}.xyz":
+            if n.label == f"c{k}.xyz" or (n.label == f"c{k}" and n.bl_idname == "ShaderNodeCombineXYZ"):
                 targets += [(n.inputs[i], i) for i in range(3)]
             elif n.label == f"c{k}.w":
                 targets.append((n.outputs[0], 3))

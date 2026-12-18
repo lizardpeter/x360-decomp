@@ -367,14 +367,17 @@ def material(o, frame=None):
     out = nodes["Material Output"]
     ps = o["ps"]
     images = o["frame_images"][i] if o.get("frame_images") else [x["image"] for x in o["images"]]
-    c0_node = nodes.new("ShaderNodeRGB")
+    # Combine XYZ rather than an RGB node: RGB colours clamp at 0, and c0 can be negative
+    # (the background's 98011D88 offset is -0.018 at the start).
+    c0_node = nodes.new("ShaderNodeCombineXYZ")
     c0_node.label = "c0"
     alpha_node = nodes.new("ShaderNodeValue")
     alpha_node.label = "c0.w"
 
     def set_c0(k):
         c0 = o["ps_c0"][k]
-        c0_node.outputs[0].default_value = (c0[0], c0[1], c0[2], 1.0)
+        for axis in range(3):
+            c0_node.inputs[axis].default_value = c0[axis]
         alpha_node.outputs[0].default_value = c0[3]
 
     set_c0(i)
@@ -385,7 +388,8 @@ def material(o, frame=None):
                 continue
             previous = o["ps_c0"][k]
             set_c0(k)
-            c0_node.outputs[0].keyframe_insert("default_value", frame=fr)
+            for axis in range(3):
+                c0_node.inputs[axis].keyframe_insert("default_value", frame=fr)
             alpha_node.outputs[0].keyframe_insert("default_value", frame=fr)
         constant_keys(mat.node_tree)
     color, alpha = None, None
@@ -421,7 +425,8 @@ def material(o, frame=None):
         y2 = math(nodes, links, "POWER", sep.outputs["Y"], 2.0)
         r = math(nodes, links, "ADD", x3, y2)
         t = math(nodes, links, "MULTIPLY_ADD", r, -c255[3], c255[2])
-        base = math(nodes, links, "ADD", c0_node.outputs[0], c255[0])
+        c0x = nodes.new("ShaderNodeSeparateXYZ"); links.new(c0_node.outputs[0], c0x.inputs[0])
+        base = math(nodes, links, "ADD", c0x.outputs["X"], c255[0])
         span = math(nodes, links, "SUBTRACT", c255[1], c255[0])
         g = math(nodes, links, "MULTIPLY_ADD", span, t, base)
         rgb = nodes.new("ShaderNodeCombineColor")

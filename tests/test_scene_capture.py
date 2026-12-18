@@ -155,6 +155,30 @@ class XConstantTests(unittest.TestCase):
         self.assertAlmostEqual(P.x_face_colour(186 / 30)[0], 0.1935, places=3)
 
 
+class BackgroundFloorTests(unittest.TestCase):
+    def test_background_offset_matches_capture(self):
+        import bootanim_post as P
+        # Captured background c0.x (27CAA1); the console clock runs a fraction of a frame off
+        # frame / 30, hence the tolerance (frame 144 is exact).
+        for frame, value in ((1, -0.018), (24, -0.016298), (64, -0.007852), (144, -0.0020357), (168, 0.0)):
+            self.assertAlmostEqual(P.background_offset(frame / 30), value, delta=2e-4)
+
+    def test_background_quad_is_half_pixel_shifted(self):
+        import bootanim_post as P
+        quad = P.background_quad(1280, 720)
+        self.assertAlmostEqual(quad[0][0], 0.99921875)
+        self.assertAlmostEqual(quad[0][1], 1.0013888888888889)
+
+    def test_floor_o0_matches_capture(self):
+        import bootanim_post as P
+        expected = ((-0.2727, 1.0669, 0.0863), (1.5455, 1.0669, 0.0863),
+                    (-0.2727, 0.3373, 0.0996), (1.5455, 0.3373, 0.0996))
+        for got, want in zip(P.floor_o0(), expected):
+            for a, b in zip(got, want):
+                self.assertAlmostEqual(float(a), b, places=4)
+            self.assertAlmostEqual(float(got[3]), 1.0)
+
+
 class GlintTests(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, str(ROOT / "tools" / "scene_capture"))

@@ -221,3 +221,20 @@ roulette on transparent bounces otherwise turns faint layers into noise.
   (0.3, 0.88, 0.12, 0.5).
 
 `blender_post.py` replaces the captured images and keys with these.
+
+## Floor and background from source (98011C70, 98011D88)
+
+- The floor (98011C70, object +0xE4) is a strip of four points, x = ±10, y = -0.6098,
+  z from -3.2 to 10. 98011D88 draws it with an identity world matrix, so it is fixed in
+  the rig's world. Its o0 is the position times the light's texture matrix (global +0x130,
+  `shadow_texture_matrix`), which matches the captured values to 1e-4; o1.x is 1.
+- The background is 98011D88's full-screen quad, shifted half a pixel (x ± 1 - 1/W,
+  y ± 1 + 1/H, o0 = (x, y, 1, 0)). Its c0.x is linear in time through the keys
+  (0, -0.018), (0.533, -0.018), (2.0, -0.008), (3.567, -0.006), (5.433, 0), (33.3, 0)
+  (`background_offset`), which matches the capture at every frame.
+- `blender_post.py` gives the two capture holders one static mesh each and drops their
+  per-frame copies.
+- Two Blender clamps had hidden negative values. RGB nodes and the attribute `.color` setter
+  both clamp at 0, which had zeroed the background's c0 (-0.018 at the start) and would
+  zero o0's negative x. The build now keeps c0 in a Combine XYZ and writes attributes with
+  `foreach_set`.
