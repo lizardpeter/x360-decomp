@@ -238,3 +238,49 @@ roulette on transparent bounces otherwise turns faint layers into noise.
   both clamp at 0, which had zeroed the background's c0 (-0.018 at the start) and would
   zero o0's negative x. The build now keeps c0 in a Combine XYZ and writes attributes with
   `foreach_set`.
+
+## Blending and culling as the GPU does them
+
+- The main surface is plain 8-bit (RB_COLOR_INFO format 0, not the gamma format), and the
+  original alpha-blends with SRC_ALPHA / ONE_MINUS_SRC_ALPHA on the values its shaders write.
+  The build therefore renders in that value space: materials emit shader values unconverted,
+  the view transform is Raw, and the compositor works on the same values. Cycles'
+  transparency then blends as the GPU does. Converting to linear (as the build used to)
+  lightened every see-through surface: faded ribbon ends and glow streaks.
+- Generated textures (glint, flares) are Non-Color, so they are sampled as stored. A byte
+  image defaults to sRGB, which Blender linearises. The colour space is set before the
+  pixels, because changing it regenerates a generated image and blanks it.
+- The ribbons are drawn with back faces culled (PA_SU_SC_MODE_CNTL 0x18002) and with depth test
+  but no depth write. The generated tubes are wound outward, and the ribbon material is
+  transparent on back faces in the main render; the shadow pass draws them without culling.
+  Where the original shows two layers, two different ribbons overlap (checked by rasterising
+  the captured triangles).
+- The capture's clock is not frame / 30. Reading the background's time table back gives
+  offsets of -0.5 or -1 frame for most of frames 19-91 and about 0 for frames 94-151: the
+  console reads its real clock, in 1/60 s steps. At the capture's own time the camera
+  matches the floor to 0.002 and the ribbons match to 0.007. The port keeps the ideal
+  t = frame / 30, so comparisons in frames 20-90 are half a frame apart.
+- The capture's screen images are numbered one frame after the draws they show: screen N + 1
+  is the main pass of export frame N. Compare a render of frame N with
+  `screens/frame-(N+1).png` (frame 100: 0.028 mean error against 0.091 for screen 100).
+
+## Main pass draw order (9801EF68, 9801C580, 9801C370)
+
+- The ribbons blend with depth test and no depth write, so they layer in draw order.
+  9801C580 draws 36 pieces from a table (`bootanim_ribbons.DRAW_ORDER`):
+  1. ribbons 17-24 in full;
+  2. the bodies of ribbons 6-16 (u 0-0.925);
+  3. their ends (u 0.925-1) in a different order;
+  4. ribbons 0-5.
+- 9801C370 turns a piece's u range into segments
+  floor((u - start) / (end - start) * 130), clamped to 0-129 (`piece_range`). The drawn
+  pieces match the capture's ribbon draws per tile (22 at frame 100, 6 at frame 150).
+- 9801EF68 draws the solid objects (C7F8) and the glint (DC88) before the ribbons when
+  t > 3 s. Earlier it draws the ribbons first, then the solid objects over them, then the
+  intro streaks (slots 25-27) while t < 2 s.
+- `blender_post.py` builds a "Main pass (draw order)" scene for this. It renders the
+  background, the solid objects with the glint, and one view layer per ribbon piece (cut by a
+  keyed Geometry Nodes range). The objects that write depth (all but the glint) are holdouts
+  for the ribbons. The compositor stacks the layers in the original's order for each time
+  range. The floor shadow (B417DC) now darkens only the background, as it is drawn before
+  everything else.

@@ -41,7 +41,7 @@ def configure(directory, fps=None, frame_range=None):
     sc.frame_start, sc.frame_end = first, last
     sc.render.resolution_x, sc.render.resolution_y = 1280, 720
     sc.render.film_transparent = False
-    sc.view_settings.view_transform = "Standard"  # the original's output is plain gamma-encoded color
+    sc.view_settings.view_transform = "Raw"  # values are the GPU's own (see gamma_to_linear)
 
 D3D_TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1, 0), (0, 0, 0, 1)))
 VERTEX_COLOR_PS = {"A4A965C189287B99"}
@@ -96,11 +96,11 @@ def blend_mode(state):
 
 
 def gamma_to_linear(nodes, links, socket):
-    """The original's colors are gamma encoded (it writes them to an 8 bit gamma surface)."""
-    g = nodes.new("ShaderNodeGamma")
-    g.inputs["Gamma"].default_value = 2.2
-    links.new(socket, g.inputs["Color"])
-    return g.outputs["Color"]
+    """The original's colours stay as the GPU writes them. Its main surface is plain 8 bit
+    (RB_COLOR_INFO format 0, not the gamma format) and it alpha-blends on those values, so the
+    build renders in that space (view transform Raw) and Cycles' transparency blends exactly
+    as the GPU does. Kept as a hook: no conversion."""
+    return socket
 
 
 def image_node(nodes, path, uv_socket=None, links=None):
@@ -448,6 +448,15 @@ def material(o, frame=None):
     nodes.remove(bsdf)
     emit = nodes.new("ShaderNodeEmission")
     links.new(color, emit.inputs["Color"])
+    # PA_SU_SC_MODE_CNTL bit 1: the original culls back faces. It matters for the see-through
+    # ribbons (vertex colour), whose generated tubes face outward; only in the main render
+    # (view layer "post_pass" 0), as their shadow-pass draw does not cull.
+    if ps in VERTEX_COLOR_PS and o["state"].get("PA_SU_SC_MODE_CNTL", 0) & 2 and not isinstance(alpha, float):
+        geo = nodes.new("ShaderNodeNewGeometry")
+        post = nodes.new("ShaderNodeAttribute"); post.attribute_type = "VIEW_LAYER"; post.attribute_name = "post_pass"
+        main_pass = math(nodes, links, "LESS_THAN", post.outputs["Fac"], 0.5)
+        culled = math(nodes, links, "MULTIPLY", geo.outputs["Backfacing"], main_pass)
+        alpha = math(nodes, links, "MULTIPLY", alpha, math(nodes, links, "SUBTRACT", 1.0, culled))
     blends = o.get("blend") or [o["state"]["RB_BLENDCONTROL0"]]
     # A per-frame mesh blends as on its frame; a fixed one as on most of its frames.
     b = blends[i] if frame is not None else max(set(blends), key=blends.count)

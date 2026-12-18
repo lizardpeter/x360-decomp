@@ -179,6 +179,32 @@ class BackgroundFloorTests(unittest.TestCase):
             self.assertAlmostEqual(float(got[3]), 1.0)
 
 
+class RibbonDrawOrderTests(unittest.TestCase):
+    def test_table_covers_every_ribbon_once_per_range(self):
+        import bootanim_ribbons as RB
+        self.assertEqual(len(RB.DRAW_ORDER), 36)
+        full = [s for s, a, b in RB.DRAW_ORDER if (a, b) == (0.0, 1.0)]
+        bodies = [s for s, a, b in RB.DRAW_ORDER if b == RB.SPLIT]
+        ends = [s for s, a, b in RB.DRAW_ORDER if a == RB.SPLIT]
+        self.assertEqual(sorted(full + bodies), list(range(25)))
+        self.assertEqual(sorted(bodies), sorted(ends))
+        self.assertEqual(bodies[:3], [16, 15, 6])
+        self.assertEqual(ends[:3], [10, 7, 8])
+
+    @unittest.skipUnless(Path("/tmp/rx/rig.json").exists(), "needs the decoded rig")
+    def test_piece_counts_match_capture(self):
+        import json
+        import bootanim_ribbons as RB
+        rig = json.loads(Path("/tmp/rx/rig.json").read_text())
+
+        def drawn(t):
+            return sum(1 for s, a, b in RB.DRAW_ORDER if RB.piece_range(rig, RB.slot_def(rig, s), a, b, t))
+
+        # Ribbon draws per EDRAM tile in the capture: 22 at frame 100, 6 at frame 150.
+        self.assertEqual(drawn(99.99 / 30), 22)
+        self.assertEqual(drawn(149.99 / 30), 6)
+
+
 class GlintTests(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, str(ROOT / "tools" / "scene_capture"))

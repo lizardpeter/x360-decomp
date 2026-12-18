@@ -17,8 +17,8 @@ composites them over the main pass (9800EBF0, pixel shader B82218). Here:
   scene "Floor shadow light" renders pass G through the original's light camera.
 - The compositor does the original's blurs exactly (integer texel taps, its weights), the cuts,
   pass F's sweep quads (98010330) as boxes, the floor shadow (B417DC: black at alpha
-  shadow * o1.x, through the floor's projective texture coordinate), and B82218, in the GPU's
-  gamma space (the build's materials convert with gamma 2.2).
+  shadow * o1.x, through the floor's projective texture coordinate), and B82218. Everything is
+  in the GPU's own value space (view transform Raw), so blending matches the original's.
 
 Not yet from source: the lettering in the floor shadow (98011660 flattens the two lettering
 meshes with their own alpha), the two flares drawn after the composite, and the glint.
@@ -370,8 +370,11 @@ def texture_image(name, rgba):
     """A generated texture as a packed image (rgba rows top first, uint8)."""
     h, w = rgba.shape[:2]
     img = bpy.data.images.new(name, w, h, alpha=True)
-    img.pixels = (np.flipud(rgba).astype(np.float32) / 255.0).ravel()
+    # Sampled as stored, like the GPU. Set before the pixels: changing the colour space of a
+    # generated image regenerates (blanks) it.
+    img.colorspace_settings.name = "Non-Color"
     img.alpha_mode = "STRAIGHT"
+    img.pixels = (np.flipud(rgba).astype(np.float32) / 255.0).ravel()
     img.pack()
     return img
 
@@ -397,10 +400,10 @@ def fan_object(name, profiles, scale):
     return obj
 
 
-def textured_material(name, image, visible_pass, gamma_to_linear):
+def textured_material(name, image, visible_pass):
     """tex * c0 (pixel shader 91DC8C2A): emission tex.rgb * c0.rgb, alpha tex.a * c0.a, with c0
-    the object's "c0" property. Drawn in the main render (visible_pass 0, colours converted
-    with gamma 2.2 like the other materials) or only in its own post pass (GPU values)."""
+    the object's "c0" property. Drawn in the main render (visible_pass 0) or only in its own
+    post pass."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -419,11 +422,6 @@ def textured_material(name, image, visible_pass, gamma_to_linear):
     links.new(texn.outputs["Color"], rgb.inputs[6])
     links.new(c0.outputs["Color"], rgb.inputs[7])
     colour = rgb.outputs[2]
-    if gamma_to_linear:
-        g = nodes.new("ShaderNodeGamma")
-        g.inputs["Gamma"].default_value = 2.2
-        links.new(colour, g.inputs["Color"])
-        colour = g.outputs[0]
     emit = nodes.new("ShaderNodeEmission")
     links.new(colour, emit.inputs["Color"])
     alpha = math_node(nodes, links, "MULTIPLY", texn.outputs["Alpha"], c0.outputs["Alpha"], clamp=True)
@@ -458,12 +456,12 @@ if captured_glint is not None:
         captured_glint.animation_data_clear()
     captured_glint.hide_render = True
 glint_obj = fan_object("glint (9801DC88 / 9801CA28)", M.GLINT_PROFILES, 1.0)
-glint_obj.data.materials.append(textured_material("glint 91DC8C (+0xF0)", tex_glint, 0, True))
+glint_obj.data.materials.append(textured_material("glint 91DC8C (+0xF0)", tex_glint, 0))
 key_c0(glint_obj, lambda t: (1.0, 1.0, 1.0, M.glint_alpha(t)))
 flares = []
 for i, (prof_scale, n) in enumerate(zip(M.FLARE_SCALES, ("FLARE1", "FLARE2"))):
     fo = fan_object(f"flare {i + 1} (9801DF38)", M.FLARE_PROFILES, prof_scale)
-    fo.data.materials.append(textured_material(f"flare {i + 1} 91DC8C (+0xF4)", tex_flare, PASS[n], False))
+    fo.data.materials.append(textured_material(f"flare {i + 1} 91DC8C (+0xF4)", tex_flare, PASS[n]))
     key_c0(fo, lambda t, i=i: M.flare_colours(t)[i])
     flares.append(fo)
 # The flares are drawn after the composite, behind the shell (primed into depth first): the
@@ -560,7 +558,7 @@ def flat_render_settings(scene, w, h):
     scene.render.film_transparent = True
     scene.render.resolution_x, scene.render.resolution_y = w, h
     scene.render.resolution_percentage = 100
-    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.view_transform = "Raw"
     scene.view_settings.look = "None"
     scene.render.fps = FPS
     scene.frame_start, scene.frame_end = START, END
@@ -638,6 +636,124 @@ default_light = light_scene.view_layers[0]
 layer(light_scene, "G", PASS["G"])
 light_scene.view_layers.remove(default_light)
 
+
+# --- The main pass in the original's draw order (9801EF68, 9801C580, 9801C370) --------------------
+# The ribbons blend with depth test but no depth write, so they layer in draw order, not by
+# distance, and before 3 s they are drawn before the solid objects (which then cover them). Cycles
+# layers transparency by distance, so this scene renders the background, the solid objects
+# ("rest") and every ribbon piece on its own view layer, each piece against the objects that
+# write depth as holdouts, and the compositor stacks them in the original's order.
+import json  # noqa: E402
+import bootanim_ribbons as RB  # noqa: E402
+
+if not (rig_path and rig_path.exists()):
+    raise SystemExit("blender_post: the main pass's draw order needs rig.json (the ribbons' curves)")
+rig = json.loads(rig_path.read_text())
+draw = bpy.data.scenes.new("Main pass (draw order)")
+draw.render.engine = "CYCLES"
+draw.render.resolution_x, draw.render.resolution_y = main.render.resolution_x, main.render.resolution_y
+draw.render.resolution_percentage = 100
+draw.render.fps = FPS
+draw.frame_start, draw.frame_end = START, END
+draw.render.film_transparent = True
+draw.view_settings.view_transform = "Raw"
+draw.view_settings.look = "None"
+draw.cycles.use_denoising = False
+draw.cycles.pixel_filter_type = main.cycles.pixel_filter_type
+draw.cycles.filter_width = main.cycles.filter_width
+draw.camera = camera
+draw.world = masks.world
+_drv = draw.driver_add("cycles.samples").driver   # rendered at the main scene's sample count
+_drv.type = "AVERAGE"
+_var = _drv.variables.new()
+_var.targets[0].id_type = "SCENE"
+_var.targets[0].id = main
+_var.targets[0].data_path = "cycles.samples"
+
+
+def draw_collection(name):
+    c = bpy.data.collections.new(name)
+    draw.collection.children.link(c)
+    return c
+
+
+coll_background = draw_collection("background (drawn first)")
+coll_rest = draw_collection("solid objects and glint")
+coll_depth = draw_collection("depth writers (holdout for the ribbons)")
+
+
+def segment_range_group():
+    """Keeps the faces of segments [From, To) of a generated ribbon (face = segment * 6 + side)."""
+    g = bpy.data.node_groups.new("ribbon segments (9801C370)", "GeometryNodeTree")
+    g.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    s_from = g.interface.new_socket("From", in_out="INPUT", socket_type="NodeSocketInt")
+    s_to = g.interface.new_socket("To", in_out="INPUT", socket_type="NodeSocketInt")
+    g.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    n, li = g.nodes, g.links
+    gin, gout = n.new("NodeGroupInput"), n.new("NodeGroupOutput")
+    idx = n.new("GeometryNodeInputIndex")
+    seg = n.new("ShaderNodeMath"); seg.operation = "DIVIDE"; seg.inputs[1].default_value = RB.SIDES
+    li.new(idx.outputs[0], seg.inputs[0])
+    segf = n.new("ShaderNodeMath"); segf.operation = "FLOOR"; li.new(seg.outputs[0], segf.inputs[0])
+    below = n.new("ShaderNodeMath"); below.operation = "LESS_THAN"
+    li.new(segf.outputs[0], below.inputs[0]); li.new(gin.outputs[s_from.identifier], below.inputs[1])
+    at_or_above = n.new("ShaderNodeMath"); at_or_above.operation = "LESS_THAN"   # To < seg + 1
+    plus = n.new("ShaderNodeMath"); plus.operation = "ADD"; plus.inputs[1].default_value = 1.0
+    li.new(segf.outputs[0], plus.inputs[0])
+    li.new(gin.outputs[s_to.identifier], at_or_above.inputs[0]); li.new(plus.outputs[0], at_or_above.inputs[1])
+    out_of_range = n.new("ShaderNodeMath"); out_of_range.operation = "MAXIMUM"
+    li.new(below.outputs[0], out_of_range.inputs[0]); li.new(at_or_above.outputs[0], out_of_range.inputs[1])
+    delete = n.new("GeometryNodeDeleteGeometry"); delete.domain = "FACE"
+    li.new(gin.outputs[0], delete.inputs["Geometry"]); li.new(out_of_range.outputs[0], delete.inputs["Selection"])
+    li.new(delete.outputs[0], gout.inputs[0])
+    return g, s_from.identifier, s_to.identifier
+
+
+seg_group, SEG_FROM, SEG_TO = segment_range_group()
+
+
+def ribbon_piece(slot, a, b, label):
+    """A copy of the generated ribbon in this slot, cut to 9801C370's segments for u in [a, b]."""
+    r = RB.slot_def(rig, slot)
+    src = bpy.data.objects[f"{r['kind']}{r['index']:02d}"]
+    piece = src.copy()
+    piece.name = f"{label} {src.name} u {a:.3f}-{b:.3f}"
+    if piece.animation_data and piece.animation_data.action:
+        # copy() shares the ribbon's action; each piece keys its own range.
+        piece.animation_data.action = piece.animation_data.action.copy()
+    mod = piece.modifiers.new("draw range (9801C370)", "NODES")
+    mod.node_group = seg_group
+    for f in range(START, END + 1):
+        rng = RB.piece_range(rig, r, a, b, f / FPS) or (0, 0)
+        mod[SEG_FROM], mod[SEG_TO] = rng
+        piece.keyframe_insert(f'modifiers["{mod.name}"]["{SEG_FROM}"]', frame=f)
+        piece.keyframe_insert(f'modifiers["{mod.name}"]["{SEG_TO}"]', frame=f)
+    coll = draw_collection(label)
+    coll.objects.link(piece)
+    return coll
+
+
+piece_colls = [ribbon_piece(s, a, b, f"draw {k:02d}") for k, (s, a, b) in enumerate(RB.DRAW_ORDER)]
+streak_colls = [ribbon_piece(s, 0.0, 1.0, f"streak draw {k}") for k, s in enumerate(RB.STREAK_SLOTS)]
+
+
+def draw_layer(name, visible, holdout=None):
+    vl = draw.view_layers.new(name)
+    vl["post_pass"] = 0.0
+    for c in draw.collection.children:
+        lc = vl.layer_collection.children[c.name]
+        lc.exclude = c is not visible and c is not holdout
+        lc.holdout = c is holdout
+    return vl
+
+
+default_draw = draw.view_layers[0]
+draw_layer("background", coll_background)
+draw_layer("rest", coll_rest)
+for c in piece_colls + streak_colls:
+    draw_layer(c.name, c, coll_depth)
+draw.view_layers.remove(default_draw)
+main.view_layers["main"].use = False   # the draw-order scene renders the main pass
 
 # --- Compositor -----------------------------------------------------------------------------------
 
@@ -825,10 +941,34 @@ cl.new(shadow, mapuv.inputs["Image"])
 cl.new(comb.outputs[0], mapuv.inputs["UV"])
 shadow_alpha = mix("MULTIPLY", mix("MULTIPLY", red(mapuv.outputs[0]), sep.outputs["B"]), sep.outputs["A"])
 
-main_gpu = node("CompositorNodeGamma")
-main_gpu.inputs["Gamma"].default_value = 1.0 / 2.2
-cl.new(rl(main, "main")[0], main_gpu.inputs["Image"])
-tf0 = mix("MULTIPLY", main_gpu.outputs[0], inverse(shadow_alpha))
+# The main pass (9801EF68): background, floor shadow (B417DC, black at shadow_alpha), then by
+# time: t > 3 s the solid objects and glint, then the ribbon pieces in 9801C580's order; earlier
+# the ribbon pieces, the solid objects over them, and the intro streaks (t < 2 s). Render layers
+# are premultiplied, so Alpha Over is fg + bg (1 - fg alpha), the GPU's SRC_ALPHA blend.
+
+
+def over(fg, bg):
+    n = node("CompositorNodeAlphaOver")
+    cl.new(bg, n.inputs[1])
+    cl.new(fg, n.inputs[2])
+    return n.outputs[0]
+
+
+base = mix("MULTIPLY", rl(draw, "background")[0], inverse(shadow_alpha))
+rest = rl(draw, "rest")[0]
+pieces = [rl(draw, c.name)[0] for c in piece_colls]
+late_chain = over(rest, base)
+for pc in pieces:
+    late_chain = over(pc, late_chain)
+early_chain = base
+for pc in pieces:
+    early_chain = over(pc, early_chain)
+early_chain = over(rest, early_chain)
+for c in streak_colls:
+    early_chain = over(rl(draw, c.name)[0], early_chain)
+ribbons_last = node("CompositorNodeValue")
+ribbons_last.name = ribbons_last.label = "ribbons drawn last (t > 3 s, 9801EF68)"
+tf0 = mix("MIX", early_chain, late_chain, ribbons_last.outputs[0])
 
 
 def upscale(img):
@@ -858,13 +998,10 @@ final = mix("MIX", tf0, col, post_on.outputs[0])
 f1_rgb, f1_a = rl(flare_scene, vl_f1.name)
 final = mix("ADD", mix("MULTIPLY", final, inverse(f1_a)), f1_rgb, clamp=True)
 final = mix("ADD", final, rl(flare_scene, vl_f2.name)[0], clamp=True)
-linear = node("CompositorNodeGamma")
-linear.inputs["Gamma"].default_value = 2.2
-cl.new(final, linear.inputs["Image"])
 out = node("CompositorNodeComposite")
-cl.new(linear.outputs[0], out.inputs["Image"])
+cl.new(final, out.inputs["Image"])
 viewer = node("CompositorNodeViewer")
-cl.new(linear.outputs[0], viewer.inputs["Image"])
+cl.new(final, viewer.inputs["Image"])
 
 # Timed compositor values: per-frame constant keys from the original's formulas.
 for f in range(START, END + 1):
@@ -873,6 +1010,8 @@ for f in range(START, END + 1):
     glow.outputs[0].keyframe_insert("default_value", frame=f)
     post_on.outputs[0].default_value = 1.0 if t > P.POST_START else 0.0
     post_on.outputs[0].keyframe_insert("default_value", frame=f)
+    ribbons_last.outputs[0].default_value = 1.0 if t > RB.RIBBONS_LAST_AFTER else 0.0
+    ribbons_last.outputs[0].keyframe_insert("default_value", frame=f)
     quads = P.sweep_quads(t)
     for i, b in enumerate(boxes):
         if i < len(quads):
@@ -940,6 +1079,20 @@ for o in (rays, stars):
 for o in letter_shadows:
     only_in(o, light_scene)
 
+# The draw-order scene's members (after the post-only objects have left the main scene): the
+# background; the solid objects and the glint; as holdouts for the ribbons, those that write
+# depth (everything but the glint: 91DC8C draws without depth write, like the ribbons).
+draw_ribbons = set(ribbons)
+for o in main.collection.objects:
+    if o.type != "MESH":
+        draw.collection.objects.link(o)       # rig nodes, root, camera: parents of the meshes
+    elif o is background:
+        coll_background.objects.link(o)
+    elif o not in draw_ribbons:
+        coll_rest.objects.link(o)
+        if o is not glint_obj:
+            coll_depth.objects.link(o)
+
 # The glint, flares and post-only fans are drawn on top in the original; in Cycles their emission
 # would also light the shaded meshes (grain). Camera rays only, and no emission sampling.
 for o in [glint_obj, rays, stars] + flares + letter_shadows:
@@ -956,7 +1109,7 @@ for m in bpy.data.materials:
 # cut off at Cycles' default 8 transparent bounces render black (speckles).
 # Cycles also ends paths through transparent surfaces at random (Russian roulette) unless the
 # minimum transparent bounces covers them, which turns faint layers into noise.
-for sc in (main, masks, flare_scene, light_scene):
+for sc in (main, masks, flare_scene, light_scene, draw):
     sc.cycles.transparent_max_bounces = 64
     sc.cycles.min_transparent_bounces = 64
     sc.cycles.max_bounces = max(sc.cycles.max_bounces, 64)

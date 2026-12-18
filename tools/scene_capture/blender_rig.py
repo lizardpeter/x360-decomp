@@ -247,7 +247,8 @@ import bootanim_ribbons as RB  # noqa: E402
 ribbon_material_source = next(o for o in bb.scene["objects"] if o["ps"] == "A4A965C189287B99")
 ribbon_material = bb.material(ribbon_material_source, 0)
 sides = RB.SIDES
-quads = np.array([[i * sides + k, i * sides + (k + 1) % sides, (i + 1) * sides + (k + 1) % sides, (i + 1) * sides + k]
+# Wound so Blender's normals point out of the tube (the front faces the original keeps).
+quads = np.array([[(i + 1) * sides + k, (i + 1) * sides + (k + 1) % sides, i * sides + (k + 1) % sides, i * sides + k]
                   for i in range(RB.SAMPLES - 1) for k in range(sides)])
 ribbons = bpy.data.collections.new("Ribbons (generated per frame)")
 bb.frames_root().children.link(ribbons)

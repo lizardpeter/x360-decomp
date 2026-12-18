@@ -283,3 +283,44 @@ def generate(rig, r, t):
                 pos[v] = p - bi * (cos_a[k] * w0) + nor * (sin_a[k] * w1)
                 col[v] = (*rgb, alpha)
     return pos, col
+
+
+# --- Draw order (9801EF68, 9801C580, 9801C370) ----------------------------------------------------
+
+# 9801C580's table: (ribbon slot, u from, u to), drawn in this order. Ribbons 6-16 are drawn in two
+# parts split at u = 0.925, the ends in a different order from the bodies. The ribbons blend with
+# depth test but no depth write, so this order decides how they layer.
+SPLIT = 0.925000011920929
+DRAW_ORDER = (
+    [(n, 0.0, 1.0) for n in (17, 18, 19, 20, 21, 24, 23, 22)]
+    + [(n, 0.0, SPLIT) for n in (16, 15, 6, 13, 12, 11, 9, 14, 8, 10, 7)]
+    + [(n, SPLIT, 1.0) for n in (10, 7, 8, 16, 6, 14, 13, 12, 11, 15, 9)]
+    + [(n, 0.0, 1.0) for n in range(6)]
+)
+# 9801EF68 at 9801F068: slots 25-27 (the intro streaks) over [0, 1], after everything, while t < 2.
+STREAK_SLOTS = (25, 26, 27)
+RIBBONS_LAST_AFTER = 3.0   # t > 3: the solid objects first, then the ribbons; else ribbons first
+STREAKS_BEFORE = 2.0
+
+
+def piece_range(rig, r, a, b, t):
+    """9801C370: the segments [i0, i1) drawn for u in [a, b]: floor((u - start) / (end - start)
+    * 130), at most 129, negative as 0 (98043F48 is floor). None when nothing is drawn."""
+    start = R.eval_curve(rig["curves"][r["start"]], t) if r["start"] is not None else 1.0
+    end = R.eval_curve(rig["curves"][r["end"]], t) if r["end"] is not None else 1.0
+    if not start < end:
+        return None
+    span = f32(end - start)
+
+    def index(u):
+        i = math.floor(f32(f32(f32(u - start) / span) * 130.0))
+        return 0 if i < 0 else min(i, SAMPLES - 1)
+
+    i0, i1 = index(a), index(b)
+    return (i0, i1) if i0 < i1 else None
+
+
+def slot_def(rig, slot):
+    """The ribbon record for a draw slot (+0x34 + 4 n): ribbons 0-24, then streaks 0-2."""
+    kind, index = ("ribbon", slot) if slot < 25 else ("streak", slot - 25)
+    return next(r for r in rig["ribbon_defs"] if r["kind"] == kind and r["index"] == index)
