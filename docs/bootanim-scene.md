@@ -27,8 +27,9 @@ decodes and uploads the result as a short-lived artifact.
 interpolators, triangles) and a summary of shaders, passes and render targets. Later stages
 recover the camera projection, convert to view space and write Alembic and textures for Blender.
 
-The capture and everything derived from it is Microsoft's artwork: it is never committed. It
-goes to R2 beside the boot animation's source files. Only the tools, tests and docs are in git.
+The capture and everything derived from it is Microsoft's artwork. The captures go to R2 beside
+the boot animation's source files and are not committed. The built Blender scenes are the one
+exception: at the repository owner's choice they are in `artifacts/bootanim/`.
 
 The first capture (run 49950867867) stopped after one frame: vblanks are generated from guest
 time, so with the clock advancing only on swaps the guest waited forever for the vblank it
