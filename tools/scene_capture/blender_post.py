@@ -1247,6 +1247,11 @@ for sc in (main, masks, flare_scene, light_scene, draw):
     sc.cycles.max_bounces = max(sc.cycles.max_bounces, 64)
 
 main.render.use_compositing = True
+# The file renders as checked against the capture with no further setup (F12 in Blender):
+# Cycles, 16 samples, no denoising. The draw-order scene follows this sample count.
+main.render.engine = "CYCLES"
+main.cycles.samples = 16
+main.cycles.use_denoising = False
 
 if sound_path is not None:
     # 9800FF08 starts the voice (9800E550) right before its first frame, when the clock is 0;

@@ -10,7 +10,8 @@ into both files as a sound strip at the first frame, so playback (AV-sync) and a
 | `bootanim-loop-30.blend` | 30 fps (the original's rate) | 0-300 |
 | `bootanim-loop-60.blend` | 60 fps | 0-600 |
 
-Render the scene named "Scene" with Cycles. It composites the main pass from the
+Render the scene named "Scene" (F12); it is set to Cycles at 16 samples, the settings it was checked
+against the capture with, and the other scenes render with it. Expect a few minutes per frame on a CPU. It composites the main pass from the
 "Main pass (draw order)" scene and applies the console's scan-out gamma ramp (switch it off with
 the "display gamma ramp" value node in the compositor). The textures, meshes and animation are
 Microsoft's artwork from the Xbox 360 boot animation; they are committed here at the repository
