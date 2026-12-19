@@ -492,11 +492,12 @@ for m in bpy.data.materials:
 # Its constants from source instead of the capture (9801A198): c0 = the X colour (9801E320's
 # pulse, 9801F298's override while it lights up) with alpha +0x58, c1 = the scroll offsets
 # (9801F298). The capture's own c0 steps by the console's wall clock, so it jitters by a step.
-def key_constants(shader, constants):
-    """Re-key pixel shader constants c<k> of every material of this shader from source: each
-    function of t gives the RGBA value (replacing the capture's keys)."""
-    for m in bpy.data.materials:
-        if shader not in m.name or not m.use_nodes:
+def key_constants(shader, constants, materials=None):
+    """Re-key pixel shader constants c<k> of every material of this shader (or of the given
+    materials) from source: each function of t gives the RGBA value (replacing the capture's
+    keys)."""
+    for m in (materials if materials is not None else bpy.data.materials):
+        if m is None or (materials is None and shader not in m.name) or not m.use_nodes:
             continue
         tree = m.node_tree
         for k, fn in constants.items():
@@ -537,6 +538,76 @@ def orb_light(index):
 
 
 key_constants("6B9D3365", {11: orb_light(0), 15: orb_light(1), 19: orb_light(2)})
+
+
+# --- Every solid object's visibility and constants from source, over the whole cycle -----------
+# (9801F298's alphas and colours, 9801C7F8's draws; the capture covered only its frames.)
+import json  # noqa: E402
+import bootanim_rig as R  # noqa: E402
+
+if not (rig_path and rig_path.exists()):
+    raise SystemExit("blender_post: the objects' state over the cycle needs rig.json (the lettering's alpha curve)")
+rig = json.loads(rig_path.read_text())
+def rekey_visibility(obj, visible):
+    ad = obj.animation_data
+    if ad and ad.action:
+        for fc in [fc for fc in ad.action.fcurves if fc.data_path in ("hide_render", "hide_viewport")]:
+            ad.action.fcurves.remove(fc)
+    previous = None
+    for f in range(START, END + 1):
+        hidden = not visible(f / FPS)
+        if hidden != previous:
+            obj.hide_render = obj.hide_viewport = hidden
+            obj.keyframe_insert("hide_render", frame=f)
+            obj.keyframe_insert("hide_viewport", frame=f)
+            previous = hidden
+    for fc in obj.animation_data.action.fcurves:
+        if fc.data_path in ("hide_render", "hide_viewport"):
+            for kp in fc.keyframe_points:
+                kp.interpolation = "CONSTANT"
+
+
+def solid(prefix):
+    return next(o for o in bpy.data.objects if o.name.startswith(prefix + "_") and o.type == "MESH"
+                and not o.name[len(prefix) + 1:].split("_")[-1].isdigit())
+
+
+def letter_alpha(t):
+    return R.eval_curve(rig["curves"][P.LETTER_ALPHA_CURVE], t)
+
+
+def flat_x(t):
+    return P.x_face_colour(t)        # 980194a8 with the face's +0x6C colour and +0x58 alpha
+
+
+SOLIDS = {
+    # capture object: (visible while, {constant: value of t})
+    "obj004": (lambda t: P.first_orb_alpha(t) > 0.0, {33: P.first_orb_fade}),
+    "obj047": (lambda t: P.shell_alpha(t) > 0.0, {33: lambda t: P.NO_FADE}),
+    "obj048": (lambda t: P.second_orb_alpha(t) > 0.0,
+               {2: lambda t: (*SOLID_C2["obj048"], P.second_orb_alpha(t)), 33: lambda t: P.NO_FADE}),
+    "obj058": (lambda t: t > P.X_LIT and P.shell_alpha(t) > 0.0, {1: P.x_sides_colour, 33: lambda t: P.NO_FADE}),
+    "obj057": (lambda t: t > P.X_LIT and P.shell_alpha(t) > 0.0, {}),
+    "obj044": (lambda t: t <= P.X_LIT and P.shell_alpha(t) > 0.0, {0: flat_x}),
+    "obj045": (lambda t: t <= P.X_LIT and P.shell_alpha(t) > 0.0, {0: flat_x}),
+}
+for n, rgb in (("obj059", P.LETTER_RGB), ("obj060", P.LETTER_RGB), ("obj061", P.LETTER_RGB), ("obj062", P.LETTER_GREEN)):
+    SOLIDS[n] = (lambda t: letter_alpha(t) > 0.0, {0: lambda t, rgb=rgb: (*rgb, letter_alpha(t))})
+# The second orb's c2 colour (+0x4C, set once at load) as the capture has it.
+SOLID_C2 = {}
+for n, (visible, constants) in SOLIDS.items():
+    try:
+        obj = solid(n)
+    except StopIteration:
+        raise SystemExit(f"blender_post: no {n} in the rig scene")
+    if n == "obj048":
+        c2 = next(nd for nd in obj.active_material.node_tree.nodes if nd.label == "c2.xyz")
+        SOLID_C2[n] = tuple(c2.inputs[i].default_value for i in range(3))
+    rekey_visibility(obj, visible)
+    if constants:
+        key_constants(None, constants, [obj.active_material])
+rekey_visibility(objects["obj003"], lambda t: True)   # the floor and background: every frame
+rekey_visibility(objects["obj005"], lambda t: True)
 
 
 # --- Lettering in the floor shadow (98011660) -----------------------------------------------------

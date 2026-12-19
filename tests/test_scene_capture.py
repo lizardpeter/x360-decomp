@@ -235,6 +235,24 @@ class OrbLightTests(unittest.TestCase):
         self.assertAlmostEqual(c19[0], 0.209, places=3)
 
 
+class SolidStateTests(unittest.TestCase):
+    def test_windows(self):
+        import bootanim_post as P
+        self.assertEqual(P.first_orb_alpha(4.19), 1.0)  # 0x21dc is 4.1999998
+        self.assertEqual(P.first_orb_alpha(4.21), 0.0)
+        self.assertEqual(P.shell_alpha(3.2), 1.0)
+        self.assertEqual(P.shell_alpha(3.1), 0.0)
+        self.assertAlmostEqual(P.second_orb_alpha(10.0), 0.01, places=6)
+
+    def test_match_capture(self):
+        import bootanim_post as P
+        # Captured (at the capture clock): obj004 c33.x at frame 124, obj048 c2.w, obj058 c1 (frame 150) and the flat X's c0 (frame 96).
+        self.assertAlmostEqual(P.first_orb_fade(123.5 / 30)[0], 0.33, places=2)
+        self.assertAlmostEqual(P.second_orb_alpha(131 / 30), 0.8528, delta=0.004)
+        self.assertAlmostEqual(P.x_sides_colour(150 / 30)[0], 0.55, places=5)
+        self.assertAlmostEqual(P.x_face_colour(96 / 30)[0], 1.362, places=3)
+
+
 class GlintTests(unittest.TestCase):
     def setUp(self):
         sys.path.insert(0, str(ROOT / "tools" / "scene_capture"))

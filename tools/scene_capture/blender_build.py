@@ -26,6 +26,11 @@ scene_dir = out_path = scene = sc = None
 # True when fixed meshes are built mirrored into Blender's z (the capture-only build); the rig
 # build keeps the original's object space.
 OBJECT_MIRRORED = True
+# When set (rows of the 3 x 3 from Blender's world to the original's), lighting_space reads the
+# object's own world transform instead of the captured vertex-shader rotation: the original's
+# c4-c6 is the object's world 3 x 3 (scale included), so this holds at any time, not only
+# for the captured frames.
+WORLD_TO_LIGHTING = None
 first = last = 0
 
 
@@ -214,7 +219,25 @@ def vmath(nodes, links, op, a, b=None, scale=None):
 
 def lighting_space(nodes, links, o, frame):
     """The vertex shader's c4-c6 rotation applied per pixel to the object-space position and
-    normal (o2 and o1 of the original), keyed per frame for a fixed mesh."""
+    normal (o2 and o1 of the original), keyed per frame for a fixed mesh, or from the object's
+    world transform when WORLD_TO_LIGHTING is set."""
+    if WORLD_TO_LIGHTING is not None:
+        rows = [tuple(float(v) for v in row) for row in WORLD_TO_LIGHTING]
+        coords = nodes.new("ShaderNodeTexCoord")
+        geo = nodes.new("ShaderNodeNewGeometry")
+        to_world = nodes.new("ShaderNodeVectorTransform")
+        to_world.label = "object world 3 x 3 (vs c4-c6)"
+        to_world.vector_type = "VECTOR"
+        to_world.convert_from, to_world.convert_to = "OBJECT", "WORLD"
+        links.new(coords.outputs["Object"], to_world.inputs["Vector"])
+
+        def rotate_rows(v):
+            comb = nodes.new("ShaderNodeCombineXYZ")
+            for axis, row in zip(("X", "Y", "Z"), rows):
+                links.new(vmath(nodes, links, "DOT_PRODUCT", v, row), comb.inputs[axis])
+            return comb.outputs[0]
+
+        return rotate_rows(to_world.outputs["Vector"]), vmath(nodes, links, "NORMALIZE", rotate_rows(geo.outputs["Normal"]))
     rows = []
     for r in range(3):
         row = nodes.new("ShaderNodeCombineXYZ")

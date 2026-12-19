@@ -18,6 +18,7 @@ Run with Blender:
 """
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -28,7 +29,13 @@ from mathutils import Matrix
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import blender_build as bb  # noqa: E402
 
-FPS = 30
+# Frames per second of the built scene (BOOTANIM_FPS, default 30, the original's frame rate).
+# Frame f is t = f / FPS; everything is evaluated from its source at that time, so any rate is
+# the same animation sampled more or less often.
+FPS = int(os.environ.get("BOOTANIM_FPS", "30"))
+# 9800EA10: the clock runs to 10 s, then holds there, or, with the loop option (+0x1A, set
+# through 98051DD0), restarts from 0 together with the boot sound. One cycle is t = 0 to 10.
+CYCLE_SECONDS = 10.0
 CAMERA_NODE = 6
 PATH_NODE = 4
 
@@ -57,16 +64,16 @@ def built_mesh(captured):
     return min(fits)[1]
 
 
-last_key = max(k[0] for c in rig["curves"] for k in c["keys"])
-END = max(int(round(last_key * FPS)) + 15, 180)
-bb.configure(export_dir, fps=FPS, frame_range=(1, END))
+END = int(round(CYCLE_SECONDS * FPS))
+bb.configure(export_dir, fps=FPS, frame_range=(0, END))
 bb.OBJECT_MIRRORED = False
+bb.WORLD_TO_LIGHTING = ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, -1.0, 0.0))  # inverse of the root's Rx(90)
 sc = bb.sc
-sc.frame_current = 1
+sc.frame_current = 0
 
 
 def curve_fcurve(action, path, index, curve, sign=1.0, offset=0.0, group=None):
-    """An F-curve with the keys of the original's curve: frame = time x 30, value x sign + offset."""
+    """An F-curve with the keys of the original's curve: frame = time x FPS, value x sign + offset."""
     fc = action.fcurves.new(path, index=index, action_group=group or "")
     keys = curve["keys"]
     fc.keyframe_points.add(len(keys))
@@ -144,12 +151,12 @@ def path_keys(obj):
     action = obj.animation_data.action = bpy.data.actions.new(f"{obj.name} action")
     fcs = [action.fcurves.new("location", index=i, action_group="Motion path") for i in range(3)]
     for fc in fcs:
-        fc.keyframe_points.add(END)
-    for f in range(1, END + 1):
+        fc.keyframe_points.add(END + 1)
+    for f in range(0, END + 1):
         u = R.eval_channel(rig, rig["channels_a"][0x9E], f / FPS)[0] * R.PATH_PARAM_SCALE
         p = R.nurbs_point(rig, R.PATH_CURVE, u, f / FPS)
         for i, fc in enumerate(fcs):
-            k = fc.keyframe_points[f - 1]
+            k = fc.keyframe_points[f]
             k.co = (f, p[i])
             k.interpolation = "LINEAR"
     for fc in fcs:
@@ -257,7 +264,7 @@ for j, r in enumerate(rig["ribbon_defs"]):
     col = bpy.data.collections.new(f"{name} frames")
     ribbons.children.link(col)
     shown = []
-    for f in range(1, END + 1):
+    for f in range(0, END + 1):
         g = RB.generate(rig, r, f / FPS)
         mesh = bpy.data.meshes.new(f"{name}_{f:05d}")
         if g is not None:
@@ -273,7 +280,7 @@ for j, r in enumerate(rig["ribbon_defs"]):
     obj = bpy.data.objects.new(name, bpy.data.meshes.new(name))
     sc.collection.objects.link(obj)
     obj.parent = root
-    bb.frame_switch_modifier(obj, col, 1)
+    bb.frame_switch_modifier(obj, col, 0)
     obj["nurbs_curve"] = r["nurbs"]
     bb.set_visibility(obj, shown)
     bb.constant_keys(obj)
@@ -292,4 +299,4 @@ for o in bb.scene["objects"]:
 
 out_path.parent.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(out_path), compress=True)
-print(f"RIG_BUILD nodes={len(nodes_out)} rigged_meshes={rigged} from_xex={from_xex} per_frame={baked} frames=1..{END} saved={out_path}")
+print(f"RIG_BUILD nodes={len(nodes_out)} rigged_meshes={rigged} from_xex={from_xex} per_frame={baked} frames=0..{END} fps={FPS} saved={out_path}")

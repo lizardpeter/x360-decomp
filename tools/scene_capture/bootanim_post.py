@@ -329,3 +329,47 @@ def orb_light_colours(t: float, loop_time=None):
     c15 = 0.3499999940395355 * (math.cos(w * t + 1.6699999570846558) + 1.0) * 0.5 * ramp
     c19 = 0.30000001192092896 * (math.cos(w * t + 2.0) + 1.0) * 0.5 * ramp
     return tuple((v, v, v, 1.0) for v in (c11, c15, c19))
+
+
+# --- The solid objects' per-frame state (9801F298, 9801C7F8) --------------------------------------
+SHELL_ON = 3.166666030883789     # 0x297c: shell, X sides, X face alpha 1 after this
+ORB_OFF = 4.199999809265137      # 0x21dc: the first orb (+0xC) alpha 0 after this
+X_LIT = 4.329999923706055        # 0x28bc: 9801C7F8 draws the X lit after this, flat before
+X_LIGHT_END = 4.3333001136779785 # 0x2978: end of the X's light-up colour; second orb fades from here
+# The lettering's +0x4C colours, set at load: slots +0x14, +0x18, +0x1C grey (0x9800291C,
+# 0x98002918), +0x20 green (0x98002928, 0x98002920, 0x98002924).
+LETTER_RGB = (0.6431372761726379, 0.6431372761726379, 0.6549019813537598)
+LETTER_GREEN = (0.46666666865348816, 0.7333333492279053, 0.2666666805744171)
+
+
+def shell_alpha(t: float) -> float:
+    return 1.0 if t > SHELL_ON else 0.0
+
+
+def first_orb_alpha(t: float) -> float:
+    return 0.0 if t > ORB_OFF else 1.0
+
+
+def first_orb_fade(t: float):
+    """9801C7F8's c33 for the first orb: (x, x + 0.2) with x = 1 - sat((t - 3.1333) 0.6818)."""
+    x = 1.0 - min(max((t - 3.133333444595337) * 0.6818183064460754, 0.0), 1.0)
+    return (x, x + 0.20000000298023224, 0.0, 0.0)
+
+
+NO_FADE = (-1.0, -2.0, 0.0, 0.0)  # c33 for every other lit draw
+
+
+def second_orb_alpha(t: float) -> float:
+    """+0x10: the shell's alpha, then from 4.3333 s max(1 - (t - 4.3333) 4.50045, 0.01)."""
+    if t >= X_LIGHT_END:
+        return max(1.0 - (t - X_LIGHT_END) * 4.500450134277344, 0.009999999776482582)
+    return shell_alpha(t)
+
+
+def x_sides_colour(t: float):
+    """+0x4's +0x6C (its lit draw's c1): the X's light-up colour, else 0.55; w 0."""
+    if SHELL_ON < t < X_LIGHT_END:
+        g = x_face_colour(t)[0]
+    else:
+        g = 0.550000011920929
+    return (g, g, g, 0.0)

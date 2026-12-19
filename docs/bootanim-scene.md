@@ -362,3 +362,32 @@ early on).
   the early result is overwritten; the decoded texture agrees.
 - Shadow-pass ribbons are 9801C0A0 draws of the whole strip in constant white (c0 =
   (1, 1, 1, 1)), as the port draws them.
+
+## The whole cycle, looping, at any frame rate
+
+- 9800EA10 advances the clock t (+0xC) by each frame's dt. From 6 s it also advances +0x24,
+  so "loop clock + 6" is just t. Past 10 s the clock holds at 10, unless the loop option
+  (+0x1A, set through 98051DD0, off by default) is on. With it on, the clock and +0x24 go back
+  to 0, and 9800E5F0 restarts the boot sound. +0x1D runs the clock at a quarter of the speed.
+- Every rig curve ends by 5.5 s. From then on only the time-driven effects move: the X's
+  scroll and pulse, the orb lights and the end of the glow.
+- 9801EF68's last draw is a textured overlay (slot +0x24, texture +0xFC, c0 = (0.4, 0.4,
+  0.4, alpha)). It is drawn only when the host sets +0x1E (9800F548 records the time it does).
+  A standalone run never sets it, so it is not built.
+- The objects' state comes from 9801F298 and 9801C7F8 (`bootanim_post`):
+  - the first orb (+0xC) is visible while t <= 4.2 and fades through c33 =
+    (x, x + 0.2), x = 1 - sat((t - 3.133) 0.682);
+  - the shell, X sides and X face have alpha 1 after 3.1667 s;
+  - the X is drawn lit after 4.33 s and flat (54AAA6, the face's colour) before;
+  - the X sides' colour is the light-up pulse until 4.3333 s, then 0.55;
+  - the second orb (+0x10) has c2.w = max(1 - (t - 4.3333) 4.50045, 0.01);
+  - the lettering is grey (0x9800291C, 0x98002918) with a green +0x20 piece (0x98002928,
+    0x98002920, 0x98002924), with alpha from rig curve 6.
+
+  They match the capture to within its clock jitter.
+- The orb's lighting space (VS c4-c6) is the object's world 3 x 3, read live in the material
+  (`WORLD_TO_LIGHTING`) instead of keyed from the capture. It matches the captured rows to
+  0.004.
+- `blender_rig.py` builds one cycle, frames 0 to 10 s x FPS (`BOOTANIM_FPS`, default 30), with
+  frame f at t = f / FPS. Blender's playback wraps from the last frame to frame 0, as the loop
+  option restarts. Things the original steps per 1/30 s (the X's pulse) still step at that rate.
