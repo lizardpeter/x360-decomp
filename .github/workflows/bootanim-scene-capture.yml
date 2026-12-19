@@ -8,6 +8,9 @@ on:
       every:
         description: capture every Nth frame
         default: '1'
+      seconds:
+        description: wall-clock seconds to let the capture run (about 20 s per captured frame)
+        default: '4700'
   push:
     paths:
       - 'tools/capture_bootanim_scene.sh'
@@ -128,7 +131,7 @@ jobs:
           sudo apt-get install -y xvfb xauth xdotool imagemagick mesa-vulkan-drivers zstd
           folder="$PWD/build/bootanim-native"
           set +e
-          METRO_CAPTURE_WIDTH=1280 METRO_CAPTURE_HEIGHT=720 timeout --kill-after=10s 4800s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_bootanim_scene.sh "$folder/native" "$folder/inputs" "$PWD/build/scene" "${{ github.event.inputs.frames || '0:100000' }}" "${{ github.event.inputs.every || '1' }}" 4700
+          METRO_CAPTURE_WIDTH=1280 METRO_CAPTURE_HEIGHT=720 timeout --kill-after=10s "$(( ${{ github.event.inputs.seconds || '4700' }} + 100 ))s" xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_bootanim_scene.sh "$folder/native" "$folder/inputs" "$PWD/build/scene" "${{ github.event.inputs.frames || '0:100000' }}" "${{ github.event.inputs.every || '1' }}" "${{ github.event.inputs.seconds || '4700' }}"
           status=$?
           set -e
           cp build/scene/receipt.txt build/receipts/scene-receipt.txt || true
