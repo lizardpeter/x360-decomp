@@ -337,21 +337,25 @@ absolute error by frame:
 | 170 | 0.0051 |
 
 The remaining differences are the capture's half-frame clock on fast motion (the streaks' ends
-early on) and the floor shadow's peaks.
+early on).
 
 ## Floor shadow pass (98011660), checked against the capture
 
 - The captured floor draws (B417DC) carry their shadow texture (+0x120). Decoded at
   frame 10, the port's shadow (light canvas cropped to the 11 x 18 box, at 128 x 128)
   correlates 0.977 with it, with the same mean (0.0098 against 0.0097).
-- Its peaks are lower (0.186 against 0.216). The shadow target is 128 x 128 with 4x MSAA
-  (pitch 160). Rendering the light pass at that grid did not raise the peaks: the box was
-  rendered at 128 x 128 with an 11 : 18 pixel aspect and 16 samples, with the 9-tap blur at
-  the texel spacing, and peaked at 0.184 with correlation 0.906. So sampling is not the
-  cause, and the cause is still open.
-- The compositor brings a render layer with a non-square pixel aspect in at the canvas size
-  and then narrows its width by the aspect about the centre (measured with a synthetic layer:
-  an 11 : 18 layer covers the middle 11 / 18 of a 1280 x 720 canvas).
+- Its peaks were lower (0.186 against 0.216). The cause was the compositor, not sampling:
+  - Bokeh Blur's radius is size * max(W, H) / 100 - 1 pixels. Measured with an impulse, it
+    matches the kernel exactly at that size; the earlier r * 128 / max made the floor-shadow
+    kernel 23% too wide. The mask passes' 9 x 9 blurs (512 / max) already landed on radius 4.
+  - With the corrected size, the shadow sampled at texel centres peaks at 0.213 against
+    0.216 at frame 10 (correlation 0.978) and 0.229 against 0.22 at frame 150 (0.986), with
+    the same means.
+- The shadow target is 128 x 128 with 4x MSAA (pitch 160). Rendering the light pass at that
+  grid (11 : 18 pixel aspect) was tried and was no closer, so the canvas-resolution light
+  pass stays. The compositor brings a layer with a non-square pixel aspect in at the canvas
+  size, narrowed by the aspect about the centre (an 11 : 18 layer covers the middle 11 / 18
+  of a 1280 x 720 canvas).
 - While t < 2.433 s, 98011660 first renders the ribbons from the camera at +0x128's sibling
   +0x12C, with the orb as a depth-only occluder. It blurs that twice (0.2, 1.0) into +0x11C,
   which aliases +0x120's memory. The regular pass then clears and resolves into +0x120, so

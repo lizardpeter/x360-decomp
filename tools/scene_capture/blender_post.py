@@ -936,7 +936,9 @@ def blur_aniso(img, params, step_x, step_y, canvas):
     b = node("CompositorNodeBokehBlur", use_variable_size=False)
     cl.new(img, b.inputs["Image"])
     cl.new(kn.outputs[0], b.inputs["Bokeh"])
-    b.inputs["Size"].default_value = r * 128.0 / max(canvas)
+    # Bokeh Blur's radius is size * max(W, H) / 100 - 1 pixels (measured: an impulse through this
+    # kernel matches it exactly at this size, while r * 128 / max made it 23% wider).
+    b.inputs["Size"].default_value = (r + 1) * 100.0 / max(canvas)
     gain = float(w.sum()) ** 2
     return mix("MULTIPLY", b.outputs[0], (gain, gain, gain, 1.0), clamp=True)
 
