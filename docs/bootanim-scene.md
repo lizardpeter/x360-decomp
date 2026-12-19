@@ -392,3 +392,19 @@ early on).
 - `blender_rig.py` builds one cycle, frames 0 to 10 s x FPS (`BOOTANIM_FPS`, default 30), with
   frame f at t = f / FPS. Blender's playback wraps from the last frame to frame 0, as the loop
   option restarts. Things the original steps per 1/30 s (the X's pulse) still step at that rate.
+
+## Boot sound
+
+The sound is the module's own 137,560-byte RIFF resource: XMA1, stereo, 48 kHz, 8.108 s once
+decoded (`tools/dump_system_audio.py` writes it to `artifacts/audio/bootanim.xex/`). The start
+body 9800FF08 starts the voice (9800E550) right after it maps the resource (9800E448) and before
+the first frame, when the clock is still 0. The loop restart in 9800EA10 (t > 10 s with the loop
+option set) stops the voice (9800E5F0 at 9800EAEC) and starts it again (9800E550 at 9800EAF4)
+in the same tick that resets the clock. So each cycle plays the sound once from its first frame,
+and it ends 1.9 s before the cycle does.
+
+`blender_post.py` takes the decoded WAV as an optional fourth argument. It adds it to "Scene" as
+one sound strip at the first frame, packs it into the file and sets AV-sync playback at 48 kHz.
+A mixdown of the 30 fps file matches the decoded sound sample for sample (correlation 1.0) and
+is silent after it. FFmpeg's XMA decoder returns a few hundred samples fewer than the encoded
+count (under 16 ms); the stored `.xma` next to it is the resource byte for byte.

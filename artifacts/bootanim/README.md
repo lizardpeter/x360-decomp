@@ -2,7 +2,8 @@
 
 Built by `tools/scene_capture/blender_rig.py` and `blender_post.py` from the decoded boot animation
 (see `docs/bootanim-scene.md`). Each file holds one 10-second cycle; Blender's looping playback
-restarts it the way the original does with its loop option.
+restarts it the way the original does with its loop option. The original boot sound is packed
+into both files as a sound strip at the first frame, so playback (AV-sync) and audio renders include it.
 
 | File | Frame rate | Frames |
 |---|---|---|

@@ -42,6 +42,9 @@ out_path = Path(argv[0])
 # the floor shadow; without them it is left out.
 rig_path = Path(argv[1]) if len(argv) > 1 else None
 meshes_path = Path(argv[2]) if len(argv) > 2 else None
+# Optional: the original boot sound, decoded to WAV (tools/dump_system_audio.py writes
+# bootanim.xex/bootanim_0007a000.wav). It is packed into the file.
+sound_path = Path(argv[3]) if len(argv) > 3 else None
 
 main = bpy.context.scene
 FPS = main.render.fps
@@ -1244,5 +1247,23 @@ for sc in (main, masks, flare_scene, light_scene, draw):
     sc.cycles.max_bounces = max(sc.cycles.max_bounces, 64)
 
 main.render.use_compositing = True
+
+if sound_path is not None:
+    # 9800FF08 starts the voice (9800E550) right before its first frame, when the clock is 0;
+    # each loop restart at t > 10 s stops it and starts it again (9800EAEC/9800EAF4). The sound
+    # (8.1 s) ends inside the cycle, so one strip at the cycle start plays it the same way.
+    if not sound_path.is_file():
+        raise SystemExit(f"sound {sound_path} not found")
+    if main.sequence_editor is None:
+        main.sequence_editor_create()
+    strips = main.sequence_editor.strips if hasattr(main.sequence_editor, "strips") else main.sequence_editor.sequences
+    strip = strips.new_sound("boot sound", str(sound_path), channel=1, frame_start=START)
+    strip.sound.use_memory_cache = True
+    strip.sound.pack()
+    main.render.ffmpeg.audio_mixrate = 48000
+    main.render.ffmpeg.audio_channels = "STEREO"
+    main.sync_mode = "AUDIO_SYNC"
+    print(f"POST_SOUND {sound_path.name} start={START} frames={strip.frame_final_duration}")
+
 bpy.ops.wm.save_as_mainfile(filepath=str(out_path))
 print(f"POST_BUILD masks={len(masks.view_layers)} main_layers={len(main.view_layers)} saved={out_path}")
