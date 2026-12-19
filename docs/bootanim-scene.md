@@ -442,3 +442,9 @@ off: the screens after 301 stay the settled logo and nothing restarts. Only the 
 changing (about 0.0015 mean over 20 frames, inside the orb): its pulse and scroll read the loop
 clock (+0x24), which 9800EA10 advances by dt on every tick once t is 6 s or more, before it clamps
 t to 10. The loop build resets both clocks at frame 300, as the original does with the option on.
+
+Fewer layers were also tried, keeping the solid objects as holdouts for the ribbons and the
+original's early/late order between them: all ribbon pieces on one layer (4 layers), and
+9801C580's four runs on four layers (8). Both measured the same as the single layer at 2.5, 3.33
+and 4.17 s (0.0138, 0.0152, 0.0084). The error is between ribbon pieces inside one run, which the
+original draws in an order that is not their distance order, so only separate layers reproduce it.
