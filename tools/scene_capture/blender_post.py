@@ -24,6 +24,7 @@ Not yet from source: the lettering in the floor shadow (98011660 flattens the tw
 meshes with their own alpha), the two flares drawn after the composite, and the glint.
 """
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -45,6 +46,12 @@ meshes_path = Path(argv[2]) if len(argv) > 2 else None
 # Optional: the original boot sound, decoded to WAV (tools/dump_system_audio.py writes
 # bootanim/bootanim_0007a000.wav). It is packed into the file.
 sound_path = Path(argv[3]) if len(argv) > 3 else None
+# BOOTANIM_MAIN_PASS=single renders the main pass as one ordinary Cycles layer (everything but the
+# background together, layered by distance) instead of the original's draw order (default
+# "draw-order", 41 layers). The post passes are the same in both.
+MAIN_PASS = os.environ.get("BOOTANIM_MAIN_PASS", "draw-order")
+if MAIN_PASS not in ("draw-order", "single"):
+    raise SystemExit(f"BOOTANIM_MAIN_PASS={MAIN_PASS}: expected draw-order or single")
 
 main = bpy.context.scene
 FPS = main.render.fps
@@ -823,25 +830,33 @@ def ribbon_piece(slot, a, b, label):
     return coll
 
 
-piece_colls = [ribbon_piece(s, a, b, f"draw {k:02d}") for k, (s, a, b) in enumerate(RB.DRAW_ORDER)]
-streak_colls = [ribbon_piece(s, 0.0, 1.0, f"streak draw {k}") for k, s in enumerate(RB.STREAK_SLOTS)]
+if MAIN_PASS == "draw-order":
+    piece_colls = [ribbon_piece(s, a, b, f"draw {k:02d}") for k, (s, a, b) in enumerate(RB.DRAW_ORDER)]
+    streak_colls = [ribbon_piece(s, 0.0, 1.0, f"streak draw {k}") for k, s in enumerate(RB.STREAK_SLOTS)]
+else:
+    piece_colls, streak_colls = [], []
+    coll_ribbons = draw_collection("ribbons (whole)")
 
 
 def draw_layer(name, visible, holdout=None):
+    visible = visible if isinstance(visible, tuple) else (visible,)
     vl = draw.view_layers.new(name)
     vl["post_pass"] = 0.0
     for c in draw.collection.children:
         lc = vl.layer_collection.children[c.name]
-        lc.exclude = c is not visible and c is not holdout
+        lc.exclude = c not in visible and c is not holdout
         lc.holdout = c is holdout
     return vl
 
 
 default_draw = draw.view_layers[0]
 draw_layer("background", coll_background)
-draw_layer("rest", coll_rest)
-for c in piece_colls + streak_colls:
-    draw_layer(c.name, c, coll_depth)
+if MAIN_PASS == "draw-order":
+    draw_layer("rest", coll_rest)
+    for c in piece_colls + streak_colls:
+        draw_layer(c.name, c, coll_depth)
+else:
+    draw_layer("everything", (coll_rest, coll_ribbons))
 draw.view_layers.remove(default_draw)
 main.view_layers["main"].use = False   # the draw-order scene renders the main pass
 
@@ -1047,20 +1062,23 @@ def over(fg, bg):
 
 
 base = mix("MULTIPLY", rl(draw, "background")[0], inverse(shadow_alpha))
-rest = rl(draw, "rest")[0]
-pieces = [rl(draw, c.name)[0] for c in piece_colls]
-late_chain = over(rest, base)
-for pc in pieces:
-    late_chain = over(pc, late_chain)
-early_chain = base
-for pc in pieces:
-    early_chain = over(pc, early_chain)
-early_chain = over(rest, early_chain)
-for c in streak_colls:
-    early_chain = over(rl(draw, c.name)[0], early_chain)
-ribbons_last = node("CompositorNodeValue")
-ribbons_last.name = ribbons_last.label = "ribbons drawn last (t > 3 s, 9801EF68)"
-tf0 = mix("MIX", early_chain, late_chain, ribbons_last.outputs[0])
+if MAIN_PASS == "draw-order":
+    rest = rl(draw, "rest")[0]
+    pieces = [rl(draw, c.name)[0] for c in piece_colls]
+    late_chain = over(rest, base)
+    for pc in pieces:
+        late_chain = over(pc, late_chain)
+    early_chain = base
+    for pc in pieces:
+        early_chain = over(pc, early_chain)
+    early_chain = over(rest, early_chain)
+    for c in streak_colls:
+        early_chain = over(rl(draw, c.name)[0], early_chain)
+    ribbons_last = node("CompositorNodeValue")
+    ribbons_last.name = ribbons_last.label = "ribbons drawn last (t > 3 s, 9801EF68)"
+    tf0 = mix("MIX", early_chain, late_chain, ribbons_last.outputs[0])
+else:
+    tf0 = over(rl(draw, "everything")[0], base)
 
 
 def upscale(img):
@@ -1142,8 +1160,9 @@ for f in range(START, END + 1):
     glow.outputs[0].keyframe_insert("default_value", frame=f)
     post_on.outputs[0].default_value = 1.0 if t > P.POST_START else 0.0
     post_on.outputs[0].keyframe_insert("default_value", frame=f)
-    ribbons_last.outputs[0].default_value = 1.0 if t > RB.RIBBONS_LAST_AFTER else 0.0
-    ribbons_last.outputs[0].keyframe_insert("default_value", frame=f)
+    if MAIN_PASS == "draw-order":
+        ribbons_last.outputs[0].default_value = 1.0 if t > RB.RIBBONS_LAST_AFTER else 0.0
+        ribbons_last.outputs[0].keyframe_insert("default_value", frame=f)
     quads = P.sweep_quads(t)
     for i, b in enumerate(boxes):
         if i < len(quads):
@@ -1220,7 +1239,10 @@ for o in main.collection.objects:
         draw.collection.objects.link(o)       # rig nodes, root, camera: parents of the meshes
     elif o is background:
         coll_background.objects.link(o)
-    elif o not in draw_ribbons:
+    elif o in draw_ribbons:
+        if MAIN_PASS == "single":
+            coll_ribbons.objects.link(o)
+    else:
         coll_rest.objects.link(o)
         if o is not glint_obj:
             coll_depth.objects.link(o)

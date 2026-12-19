@@ -408,3 +408,27 @@ one sound strip at the first frame, packs it into the file and sets AV-sync play
 A mixdown of the 30 fps file matches the decoded sound sample for sample (correlation 1.0) and
 is silent after it. FFmpeg's XMA decoder returns a few hundred samples fewer than the encoded
 count (under 16 ms); the stored `.xma` next to it is the resource byte for byte.
+
+## Single-layer main pass (BOOTANIM_MAIN_PASS=single)
+
+`BOOTANIM_MAIN_PASS=single` builds the main pass as one ordinary Cycles layer: the background on
+its own (the floor shadow multiplies it), everything else together, layered by distance. The post
+passes and the compositor are unchanged. The default (`draw-order`) is the 41-layer stack above.
+Plain renders (F12) of the 30 fps build, mean absolute error against the capture:
+
+| Frame (s) | Draw order | Single layer | Single vs draw order |
+|---|---|---|---|
+| 10 (0.33) | 0.0073 | 0.0073 | 0 |
+| 30 (1.0) | 0.0101 | 0.0102 | 0.0002 |
+| 50 (1.67) | 0.0065 | 0.0067 | 0.0008 |
+| 75 (2.5) | 0.0071 | 0.0138 | 0.0078 |
+| 100 (3.33) | 0.0074 | 0.0152 | 0.0084 |
+| 125 (4.17) | 0.0050 | 0.0084 | 0.0037 |
+| 150 (5.0) | 0.0052 | 0.0052 | 0 |
+| 220 (7.33) | 0.0048 | 0.0048 | 0 |
+| 300 (10.0) | (no capture) | | 0 |
+
+They are identical whenever the ribbons don't overlap each other and the orb. From 2.5 to 4.2 s,
+while the ribbons wrap the orb, distance layering puts the wrong strands on top (dark green
+strands over the yellow ones that the original draws last), and the error doubles. A frame
+renders in about 2 min 40 s instead of 4 min 40 s on two CPU cores.
