@@ -9,6 +9,12 @@ into both files as a sound strip at the first frame, so playback (AV-sync) and a
 |---|---|---|
 | `bootanim-loop-30.blend` | 30 fps (the original's rate) | 0-300 |
 | `bootanim-loop-60.blend` | 60 fps | 0-600 |
+| `bootanim-merged-30.blend` | 30 fps, 22 layers | 0-300 |
+| `bootanim-merged-60.blend` | 60 fps, 22 layers | 0-600 |
+
+The `merged` files give the same picture with ribbon pieces that never overlap on one layer
+(22 render layers instead of 41; about 30% faster to render). See "Merged layers" in
+`docs/bootanim-scene.md`.
 
 Render the scene named "Scene" (F12); it is set to Cycles at 16 samples, the settings it was checked
 against the capture with, and the other scenes render with it. Expect a few minutes per frame on a CPU. It composites the main pass from the

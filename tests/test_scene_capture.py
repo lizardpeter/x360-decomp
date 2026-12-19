@@ -191,6 +191,22 @@ class RibbonDrawOrderTests(unittest.TestCase):
         self.assertEqual(bodies[:3], [16, 15, 6])
         self.assertEqual(ends[:3], [10, 7, 8])
 
+    def test_merged_layer_table_keeps_the_order(self):
+        """ribbon_layers.json (made by ribbon_layers.py) is for this draw order, uses every piece
+        once, and keeps pieces in draw order: each layer's pieces come after the first piece of
+        the layer before it."""
+        import bootanim_ribbons as RB
+        table = json.loads((ROOT / "tools" / "scene_capture" / "ribbon_layers.json").read_text())
+        self.assertEqual(table["draw_order"], [list(d) for d in RB.DRAW_ORDER])
+        self.assertEqual(table["streaks"], list(RB.STREAK_SLOTS))
+        for key, n in (("piece_layers", len(RB.DRAW_ORDER)), ("streak_layers", len(RB.STREAK_SLOTS))):
+            groups = table[key]
+            self.assertEqual(sorted(i for g in groups for i in g), list(range(n)))
+            for g in groups:
+                self.assertEqual(g, sorted(g))
+            firsts = [g[0] for g in groups]
+            self.assertEqual(firsts, sorted(firsts))
+
     @unittest.skipUnless(Path("/tmp/rx/rig.json").exists(), "needs the decoded rig")
     def test_piece_counts_match_capture(self):
         import json

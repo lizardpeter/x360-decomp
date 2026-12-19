@@ -46,12 +46,14 @@ meshes_path = Path(argv[2]) if len(argv) > 2 else None
 # Optional: the original boot sound, decoded to WAV (tools/dump_system_audio.py writes
 # bootanim/bootanim_0007a000.wav). It is packed into the file.
 sound_path = Path(argv[3]) if len(argv) > 3 else None
-# BOOTANIM_MAIN_PASS=single renders the main pass as one ordinary Cycles layer (everything but the
-# background together, layered by distance) instead of the original's draw order (default
-# "draw-order", 41 layers). The post passes are the same in both.
+# BOOTANIM_MAIN_PASS picks how the main pass is layered; the post passes are the same in all:
+#   draw-order (default) every ribbon piece on its own layer, stacked in the original's order (41)
+#   merged      ribbon pieces that never overlap on screen share a layer, from the table that
+#               ribbon_layers.py writes (BOOTANIM_LAYER_GROUPS); the same stacking result
+#   single      one ordinary Cycles layer for everything but the background, layered by distance
 MAIN_PASS = os.environ.get("BOOTANIM_MAIN_PASS", "draw-order")
-if MAIN_PASS not in ("draw-order", "single"):
-    raise SystemExit(f"BOOTANIM_MAIN_PASS={MAIN_PASS}: expected draw-order or single")
+if MAIN_PASS not in ("draw-order", "merged", "single"):
+    raise SystemExit(f"BOOTANIM_MAIN_PASS={MAIN_PASS}: expected draw-order, merged or single")
 
 main = bpy.context.scene
 FPS = main.render.fps
@@ -830,9 +832,27 @@ def ribbon_piece(slot, a, b, label):
     return coll
 
 
-if MAIN_PASS == "draw-order":
+if MAIN_PASS != "single":
     piece_colls = [ribbon_piece(s, a, b, f"draw {k:02d}") for k, (s, a, b) in enumerate(RB.DRAW_ORDER)]
     streak_colls = [ribbon_piece(s, 0.0, 1.0, f"streak draw {k}") for k, s in enumerate(RB.STREAK_SLOTS)]
+    if MAIN_PASS == "draw-order":
+        piece_groups = [(c.name, (c,)) for c in piece_colls]
+        streak_groups = [(c.name, (c,)) for c in streak_colls]
+    else:
+        groups_path = os.environ.get("BOOTANIM_LAYER_GROUPS")
+        if not groups_path or not Path(groups_path).is_file():
+            raise SystemExit("BOOTANIM_MAIN_PASS=merged needs BOOTANIM_LAYER_GROUPS (ribbon_layers.py output)")
+        table = json.loads(Path(groups_path).read_text())
+        if table.get("draw_order") != [list(d) for d in RB.DRAW_ORDER] or table.get("streaks") != list(RB.STREAK_SLOTS):
+            raise SystemExit(f"{groups_path} was made for another draw order")
+
+        def merged(groups, colls, label):
+            if sorted(i for g in groups for i in g) != list(range(len(colls))):
+                raise SystemExit(f"{groups_path}: {label} groups do not cover every piece once")
+            return [(f"{label} {n:02d}", tuple(colls[i] for i in g)) for n, g in enumerate(groups)]
+
+        piece_groups = merged(table["piece_layers"], piece_colls, "ribbon layer")
+        streak_groups = merged(table["streak_layers"], streak_colls, "streak layer")
 else:
     piece_colls, streak_colls = [], []
     coll_ribbons = draw_collection("ribbons (whole)")
@@ -851,10 +871,10 @@ def draw_layer(name, visible, holdout=None):
 
 default_draw = draw.view_layers[0]
 draw_layer("background", coll_background)
-if MAIN_PASS == "draw-order":
+if MAIN_PASS != "single":
     draw_layer("rest", coll_rest)
-    for c in piece_colls + streak_colls:
-        draw_layer(c.name, c, coll_depth)
+    for name, colls in piece_groups + streak_groups:
+        draw_layer(name, colls, coll_depth)
 else:
     draw_layer("everything", (coll_rest, coll_ribbons))
 draw.view_layers.remove(default_draw)
@@ -1062,9 +1082,9 @@ def over(fg, bg):
 
 
 base = mix("MULTIPLY", rl(draw, "background")[0], inverse(shadow_alpha))
-if MAIN_PASS == "draw-order":
+if MAIN_PASS != "single":
     rest = rl(draw, "rest")[0]
-    pieces = [rl(draw, c.name)[0] for c in piece_colls]
+    pieces = [rl(draw, name)[0] for name, _ in piece_groups]
     late_chain = over(rest, base)
     for pc in pieces:
         late_chain = over(pc, late_chain)
@@ -1072,8 +1092,8 @@ if MAIN_PASS == "draw-order":
     for pc in pieces:
         early_chain = over(pc, early_chain)
     early_chain = over(rest, early_chain)
-    for c in streak_colls:
-        early_chain = over(rl(draw, c.name)[0], early_chain)
+    for name, _ in streak_groups:
+        early_chain = over(rl(draw, name)[0], early_chain)
     ribbons_last = node("CompositorNodeValue")
     ribbons_last.name = ribbons_last.label = "ribbons drawn last (t > 3 s, 9801EF68)"
     tf0 = mix("MIX", early_chain, late_chain, ribbons_last.outputs[0])
@@ -1160,7 +1180,7 @@ for f in range(START, END + 1):
     glow.outputs[0].keyframe_insert("default_value", frame=f)
     post_on.outputs[0].default_value = 1.0 if t > P.POST_START else 0.0
     post_on.outputs[0].keyframe_insert("default_value", frame=f)
-    if MAIN_PASS == "draw-order":
+    if MAIN_PASS != "single":
         ribbons_last.outputs[0].default_value = 1.0 if t > RB.RIBBONS_LAST_AFTER else 0.0
         ribbons_last.outputs[0].keyframe_insert("default_value", frame=f)
     quads = P.sweep_quads(t)

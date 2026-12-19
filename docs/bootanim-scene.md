@@ -448,3 +448,20 @@ original's early/late order between them: all ribbon pieces on one layer (4 laye
 9801C580's four runs on four layers (8). Both measured the same as the single layer at 2.5, 3.33
 and 4.17 s (0.0138, 0.0152, 0.0084). The error is between ribbon pieces inside one run, which the
 original draws in an order that is not their distance order, so only separate layers reproduce it.
+
+## Merged layers (BOOTANIM_MAIN_PASS=merged): the same result with 22 layers
+
+The draw order only matters where two ribbon pieces cover the same pixel. `ribbon_layers.py`
+(run in Blender on a 60 fps draw-order build, so it covers 30 fps too) projects every piece's
+triangles through the camera on every frame, cut at the camera's clip start, rasterizes them at
+320 x 180 (`ribbon_raster.c`), grows each mask by one pixel and records which pairs ever
+overlap: 336 of the 741 pairs. Each piece goes on the layer after the last earlier piece it
+overlaps, so pieces sharing a layer never overlap and the layers stack in draw order. The 36
+pieces need 17 layers (the longest chain of overlapping pieces) and the 3 intro streaks 3, so
+the scene has 22 view layers instead of 41. The table is `tools/scene_capture/ribbon_layers.json`;
+`blender_post.py` uses it with `BOOTANIM_MAIN_PASS=merged BOOTANIM_LAYER_GROUPS=<table>`.
+
+Plain renders of the 30 fps merged build at frames 30, 75, 100, 125 and 220 are pixel-identical
+to the draw-order build (largest difference 0). A frame takes about 3 min 20 s instead of
+4 min 40 s on two CPU cores. The table must be made again whenever the ribbons' geometry, timing
+or the camera change.
