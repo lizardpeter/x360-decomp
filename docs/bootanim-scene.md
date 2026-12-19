@@ -344,10 +344,14 @@ early on) and the floor shadow's peaks.
 - The captured floor draws (B417DC) carry their shadow texture (+0x120). Decoded at
   frame 10, the port's shadow (light canvas cropped to the 11 x 18 box, at 128 x 128)
   correlates 0.977 with it, with the same mean (0.0098 against 0.0097).
-- Its peaks are lower (0.186 against 0.216). The original rasterises the light pass straight
-  into 128 x 128 texels, so a thin ribbon lights whole texels. The port renders finer and
-  area-averages, which spreads the same total over more texels. Matching that would mean
-  rendering the light pass at 372 x 128 with non-square pixels.
+- Its peaks are lower (0.186 against 0.216). The shadow target is 128 x 128 with 4x MSAA
+  (pitch 160). Rendering the light pass at that grid did not raise the peaks: the box was
+  rendered at 128 x 128 with an 11 : 18 pixel aspect and 16 samples, with the 9-tap blur at
+  the texel spacing, and peaked at 0.184 with correlation 0.906. So sampling is not the
+  cause, and the cause is still open.
+- The compositor brings a render layer with a non-square pixel aspect in at the canvas size
+  and then narrows its width by the aspect about the centre (measured with a synthetic layer:
+  an 11 : 18 layer covers the middle 11 / 18 of a 1280 x 720 canvas).
 - While t < 2.433 s, 98011660 first renders the ribbons from the camera at +0x128's sibling
   +0x12C, with the orb as a depth-only occluder. It blurs that twice (0.2, 1.0) into +0x11C,
   which aliases +0x120's memory. The regular pass then clears and resolves into +0x120, so
