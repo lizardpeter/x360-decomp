@@ -432,3 +432,13 @@ They are identical whenever the ribbons don't overlap each other and the orb. Fr
 while the ribbons wrap the orb, distance layering puts the wrong strands on top (dark green
 strands over the yellow ones that the original draws last), and the error doubles. A frame
 renders in about 2 min 40 s instead of 4 min 40 s on two CPU cores.
+
+## Past 7.8 s: the long capture (run 50503792635)
+
+A 7,800-second capture run reached 320 presented frames (to 10.6 s). Plain renders of the
+30 fps loop build against it (frame N against screen N + 1): 240 0.0047, 270 0.0047, 300 0.0047,
+the same as at 220 (0.0048). Past 10 s the original holds, as 9800EA10 says with the loop option
+off: the screens after 301 stay the settled logo and nothing restarts. Only the X face keeps
+changing (about 0.0015 mean over 20 frames, inside the orb): its pulse and scroll read the loop
+clock (+0x24), which 9800EA10 advances by dt on every tick once t is 6 s or more, before it clamps
+t to 10. The loop build resets both clocks at frame 300, as the original does with the option on.
