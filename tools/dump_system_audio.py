@@ -346,7 +346,7 @@ def module_of(where):
     for n in range(len(parts), 0, -1):
         if Path(*parts[:n]).is_file():
             first = str(Path(*parts[:n])); break
-    return re.sub(r"[^A-Za-z0-9._-]", "_", Path(first).name)
+    return re.sub(r"[^A-Za-z0-9._-]", "_", Path(first).stem)
 
 
 def decode(ffmpeg, riff, out_wav):

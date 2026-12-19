@@ -43,7 +43,7 @@ out_path = Path(argv[0])
 rig_path = Path(argv[1]) if len(argv) > 1 else None
 meshes_path = Path(argv[2]) if len(argv) > 2 else None
 # Optional: the original boot sound, decoded to WAV (tools/dump_system_audio.py writes
-# bootanim.xex/bootanim_0007a000.wav). It is packed into the file.
+# bootanim/bootanim_0007a000.wav). It is packed into the file.
 sound_path = Path(argv[3]) if len(argv) > 3 else None
 
 main = bpy.context.scene

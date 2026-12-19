@@ -396,7 +396,7 @@ early on).
 ## Boot sound
 
 The sound is the module's own 137,560-byte RIFF resource: XMA1, stereo, 48 kHz, 8.108 s once
-decoded (`tools/dump_system_audio.py` writes it to `artifacts/audio/bootanim.xex/`). The start
+decoded (`tools/dump_system_audio.py` writes it to `artifacts/audio/bootanim/`). The start
 body 9800FF08 starts the voice (9800E550) right after it maps the resource (9800E448) and before
 the first frame, when the clock is still 0. The loop restart in 9800EA10 (t > 10 s with the loop
 option set) stops the voice (9800E5F0 at 9800EAEC) and starts it again (9800E550 at 9800EAF4)

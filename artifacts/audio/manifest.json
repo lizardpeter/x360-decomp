@@ -1,7 +1,7 @@
 {
  "sounds": [
   {
-   "file": "AvatarEditor.xex/Avatar_Steve_Burke_Ver3_Intro_Main_Screen",
+   "file": "AvatarEditor/Avatar_Steve_Burke_Ver3_Intro_Main_Screen",
    "sha256": "1014e571c80cf617c349e71f9fef658d9d21213afc3e75e51ca96c839accd73d",
    "stored_bytes": 14440,
    "format": "xma1",
@@ -15,7 +15,7 @@
    "seconds": 1.2045
   },
   {
-   "file": "AvatarEditor.xex/Avatar_Steve_Burke_Ver3_Intro_Selection_Screen",
+   "file": "AvatarEditor/Avatar_Steve_Burke_Ver3_Intro_Selection_Screen",
    "sha256": "b4ca29d80ada3a1ad0573bfc79f6f2e368ec709beb55f8d61325fabbe3ff9c68",
    "stored_bytes": 32908,
    "format": "xma1",
@@ -29,7 +29,7 @@
    "seconds": 3.1141
   },
   {
-   "file": "AvatarEditor.xex/Avatar_Steve_Burke_Ver3_Outro_Music",
+   "file": "AvatarEditor/Avatar_Steve_Burke_Ver3_Outro_Music",
    "sha256": "5197155a16ce007a809a1947ec3f6518fd0f4b7cc57f04fb1070a14044f68108",
    "stored_bytes": 32908,
    "format": "xma1",
@@ -43,7 +43,7 @@
    "seconds": 2.6654
   },
   {
-   "file": "AvatarEditor.xex/Avatars2_Background_01",
+   "file": "AvatarEditor/Avatars2_Background_01",
    "sha256": "d06fbd3b9a2ce782b6a270b289f3249aab088d6c4fdb5f30781589ed1f1ce4a2",
    "stored_bytes": 695704,
    "format": "xma1",
@@ -57,7 +57,7 @@
    "seconds": 49.4121
   },
   {
-   "file": "AvatarEditor.xex/Avatars2_Background_02",
+   "file": "AvatarEditor/Avatars2_Background_02",
    "sha256": "52f0cc8693a9f6d63a38ccc63a2f85bac3ed64ed4543d365f9c83591338528e3",
    "stored_bytes": 728536,
    "format": "xma1",
@@ -71,7 +71,7 @@
    "seconds": 65.4338
   },
   {
-   "file": "AvatarEditor.xex/Avatars2_Background_03",
+   "file": "AvatarEditor/Avatars2_Background_03",
    "sha256": "309d50dfe8b1faa16a3bfdbe04606d439d74e9aa4052633f33c7149eb7f870cc",
    "stored_bytes": 634144,
    "format": "xma1",
@@ -85,7 +85,7 @@
    "seconds": 56.529
   },
   {
-   "file": "AvatarEditor.xex/Avatars2_Background_04",
+   "file": "AvatarEditor/Avatars2_Background_04",
    "sha256": "81bf4c69ce74c0655b5d1aceeec5d484b36efc7559c4ececbc362d7ca95b756b",
    "stored_bytes": 816772,
    "format": "xma1",
@@ -99,7 +99,7 @@
    "seconds": 68.197
   },
   {
-   "file": "AvatarEditor.xex/Avatars2_Background_05",
+   "file": "AvatarEditor/Avatars2_Background_05",
    "sha256": "7516a78fc204a5e56b259566c9f1766f6be557452170ebad421b5a16c5ba41bc",
    "stored_bytes": 617728,
    "format": "xma1",
@@ -113,7 +113,7 @@
    "seconds": 59.2109
   },
   {
-   "file": "AvatarEditor.xex/Avatars2_Background_06",
+   "file": "AvatarEditor/Avatars2_Background_06",
    "sha256": "cc74ebf8ade776b6c79385368b0baf5bbda393462372d1c23f5edc785080a28c",
    "stored_bytes": 662872,
    "format": "xma1",
@@ -127,7 +127,7 @@
    "seconds": 58.4678
   },
   {
-   "file": "AvatarEditor.xex/Avatars2_Background_07",
+   "file": "AvatarEditor/Avatars2_Background_07",
    "sha256": "141fdc4787b736b3ff6474d139183792e36fb25f5da4cc1b72f01a106a28dd5a",
    "stored_bytes": 619780,
    "format": "xma1",
@@ -141,7 +141,7 @@
    "seconds": 58.04
   },
   {
-   "file": "AvatarEditor.xex/Avatars2_Background_08",
+   "file": "AvatarEditor/Avatars2_Background_08",
    "sha256": "49432b7ba17c868ab7f4099dd4fa8c5144a4c79e5a3c10d43942126e9337c50c",
    "stored_bytes": 550012,
    "format": "xma1",
@@ -155,7 +155,7 @@
    "seconds": 50.7588
   },
   {
-   "file": "AvatarEditor.xex/Avatars2_Title",
+   "file": "AvatarEditor/Avatars2_Title",
    "sha256": "1420f1823c8a692b71dc04937678c580d9de5a5e02d7dd1625708b87d9f271b9",
    "stored_bytes": 1734016,
    "format": "xma1",
@@ -169,7 +169,7 @@
    "seconds": 124.8943
   },
   {
-   "file": "AvatarEditor.xex/Avatars_more_choices",
+   "file": "AvatarEditor/Avatars_more_choices",
    "sha256": "0f9de0808a7f1310068dd40702479809a8018b9e745b16c09d9addf926be0de6",
    "stored_bytes": 26752,
    "format": "xma1",
@@ -183,7 +183,7 @@
    "seconds": 2.9165
   },
   {
-   "file": "AvatarEditor.xex/Avatars_run_in",
+   "file": "AvatarEditor/Avatars_run_in",
    "sha256": "0b66512979a4e4bbb190ed993ca26e9fe453cba3aca47c7face98445a0d212f4",
    "stored_bytes": 26752,
    "format": "xma1",
@@ -197,7 +197,7 @@
    "seconds": 3.2908
   },
   {
-   "file": "AvatarEditor.xex/backHandlePress",
+   "file": "AvatarEditor/backHandlePress",
    "sha256": "26363551885bbfcab62b2c91e4b3c69e2f6251e25cc88f15906460fe99603fb2",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -211,7 +211,7 @@
    "seconds": 0.1488
   },
   {
-   "file": "AvatarEditor.xex/beam_select",
+   "file": "AvatarEditor/beam_select",
    "sha256": "8a5d6941553a51941eb0f7c969828dddf2983ced1dc53aa73dd12dd4f0d7042f",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -225,7 +225,7 @@
    "seconds": 0.0514
   },
   {
-   "file": "AvatarEditor.xex/bird_tweets",
+   "file": "AvatarEditor/bird_tweets",
    "sha256": "7c8dd76ab7ddff24f699eb6889cef6493ab404f1367d916416b0636662314c55",
    "stored_bytes": 10336,
    "format": "xma1",
@@ -239,7 +239,7 @@
    "seconds": 1.9991
   },
   {
-   "file": "AvatarEditor.xex/btn_Back",
+   "file": "AvatarEditor/btn_Back",
    "sha256": "6b27580586b393ab2156a501d5511f9c0573962cb9aa5e5279c0ab50f8ca6933",
    "stored_bytes": 6232,
    "format": "xma1",
@@ -255,7 +255,7 @@
    "seconds": 0.8907
   },
   {
-   "file": "AvatarEditor.xex/btn_InactiveFocus",
+   "file": "AvatarEditor/btn_InactiveFocus",
    "sha256": "5d3c3ffcbe52c169493b5f56e44657001989fa433aba1ffba6a160df816d35ec",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -269,7 +269,7 @@
    "seconds": 0.16
   },
   {
-   "file": "AvatarEditor.xex/Burp_high",
+   "file": "AvatarEditor/Burp_high",
    "sha256": "6a7eea00cd660ea2ce6c9919482d0396894933b58db3b1a957bea6a9b5c8e604",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -283,7 +283,7 @@
    "seconds": 0.2927
   },
   {
-   "file": "AvatarEditor.xex/Burp_high2",
+   "file": "AvatarEditor/Burp_high2",
    "sha256": "a6c53a4c2c3aaa69a5ca80eaf7a004e0f5da0a1f07f881b0407ca1fd5587fb95",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -297,7 +297,7 @@
    "seconds": 0.2371
   },
   {
-   "file": "AvatarEditor.xex/Burp_highest",
+   "file": "AvatarEditor/Burp_highest",
    "sha256": "8b6fb0113a34d26d353f8877af7e2eab5cd1ea814d0eb3a00366a9f6c95fe113",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -311,7 +311,7 @@
    "seconds": 0.1662
   },
   {
-   "file": "AvatarEditor.xex/Burp_low",
+   "file": "AvatarEditor/Burp_low",
    "sha256": "357167c90206738a8f9424e8f183b5077c1f6c72ceb664ae1688ac2924c74a81",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -325,7 +325,7 @@
    "seconds": 0.393
   },
   {
-   "file": "AvatarEditor.xex/Burp_low3",
+   "file": "AvatarEditor/Burp_low3",
    "sha256": "752eb5516fbf8a68311b3b1360dc3e0199e24633d155a2f595e46e49d82db2bf",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -339,7 +339,7 @@
    "seconds": 0.2439
   },
   {
-   "file": "AvatarEditor.xex/Burp_medium",
+   "file": "AvatarEditor/Burp_medium",
    "sha256": "9c48b50d340d475495fd9c0d6f95d7a2066cb7f692a79dd9aff566f9dccba7a7",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -353,7 +353,7 @@
    "seconds": 0.3817
   },
   {
-   "file": "AvatarEditor.xex/Burp_medium3",
+   "file": "AvatarEditor/Burp_medium3",
    "sha256": "130d324f671598c05fd3029a234750175e992c55c61cbb2486cdd66c4f967fcc",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -367,7 +367,7 @@
    "seconds": 0.2696
   },
   {
-   "file": "AvatarEditor.xex/camera",
+   "file": "AvatarEditor/camera",
    "sha256": "4537fb4cefd68075b75606ddc485404d0aab715c494c43c87d994473b1bbbfa2",
    "stored_bytes": 6232,
    "format": "xma1",
@@ -381,7 +381,7 @@
    "seconds": 0.4934
   },
   {
-   "file": "AvatarEditor.xex/camera_zoom_LOOPING_SOUND",
+   "file": "AvatarEditor/camera_zoom_LOOPING_SOUND",
    "sha256": "f12e846cc2e073af1138f94cc23b2282317fab7509833e40cae8863123e9d51d",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -395,7 +395,7 @@
    "seconds": 0.4726
   },
   {
-   "file": "AvatarEditor.xex/cat_meow_quiet",
+   "file": "AvatarEditor/cat_meow_quiet",
    "sha256": "2c20ffb69bb3899dda2bf547149755ce235d29672330ad4f59efb0926b421341",
    "stored_bytes": 6232,
    "format": "xma1",
@@ -409,7 +409,7 @@
    "seconds": 0.8522
   },
   {
-   "file": "AvatarEditor.xex/character_spinning_on_spot",
+   "file": "AvatarEditor/character_spinning_on_spot",
    "sha256": "6c330338c42d01e46c941af39f44c3646c52ed34ea3984a3c5c541a60a4ec565",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -423,7 +423,7 @@
    "seconds": 0.3429
   },
   {
-   "file": "AvatarEditor.xex/down_a_menu_in_the_hierarchy",
+   "file": "AvatarEditor/down_a_menu_in_the_hierarchy",
    "sha256": "2a85d35dd065491aeba3e101ea75dc8c3b6606305173dff0c783325e9e61e6a9",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -437,7 +437,7 @@
    "seconds": 0.5002
   },
   {
-   "file": "AvatarEditor.xex/Emote_trigger",
+   "file": "AvatarEditor/Emote_trigger",
    "sha256": "5aa7243af0a872a36780ce1c7b0053b786813d1eaaaf6fa1020c606a82b45649",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -451,7 +451,7 @@
    "seconds": 0.0123
   },
   {
-   "file": "AvatarEditor.xex/Feature_unlocked",
+   "file": "AvatarEditor/Feature_unlocked",
    "sha256": "9b50a974eb03993c273da45ee15bd2acc05bc82862c421b528290ea3e9f82568",
    "stored_bytes": 22648,
    "format": "xma1",
@@ -465,7 +465,7 @@
    "seconds": 2.1449
   },
   {
-   "file": "AvatarEditor.xex/Focus_negative",
+   "file": "AvatarEditor/Focus_negative",
    "sha256": "bfcc328d563b5ece54be5cee2789c03e1abda00dcce7c5212e9dc7f047f03632",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -479,7 +479,7 @@
    "seconds": 0.2112
   },
   {
-   "file": "AvatarEditor.xex/general_button_press",
+   "file": "AvatarEditor/general_button_press",
    "sha256": "994d2ff395786d2b963eb6f7b7f192c247aed08634d19cab9c9a2f7a1935b561",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -493,7 +493,7 @@
    "seconds": 0.0949
   },
   {
-   "file": "AvatarEditor.xex/general_button_press_back",
+   "file": "AvatarEditor/general_button_press_back",
    "sha256": "1a6be752f77083bcfa3fb1bad0407a46b78c562690bad7054d346786f62670fe",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -507,7 +507,7 @@
    "seconds": 0.1049
   },
   {
-   "file": "AvatarEditor.xex/glassy_thonk",
+   "file": "AvatarEditor/glassy_thonk",
    "sha256": "99e7e51abbe0ca5fc31ddae85bf405b6897ee6a22711f5c83d628c0589c71331",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -521,7 +521,7 @@
    "seconds": 0.2773
   },
   {
-   "file": "AvatarEditor.xex/handle_grab",
+   "file": "AvatarEditor/handle_grab",
    "sha256": "11debec37fbd2f992e1efc249b93a7d2d701980450d9248d42ce0f9553505fa0",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -535,7 +535,7 @@
    "seconds": 0.1139
   },
   {
-   "file": "AvatarEditor.xex/handle_release",
+   "file": "AvatarEditor/handle_release",
    "sha256": "23eb1076b35daf546da76c9e1958962c7ebb8a2978f6247e351469e62e87c5ad",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -549,7 +549,7 @@
    "seconds": 0.1462
   },
   {
-   "file": "AvatarEditor.xex/height_decrease_01",
+   "file": "AvatarEditor/height_decrease_01",
    "sha256": "c3f52f32461f58fbb353150ae75c0ceacb7990ed3afdc80840c7a536f3a2159c",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -563,7 +563,7 @@
    "seconds": 0.3004
   },
   {
-   "file": "AvatarEditor.xex/height_decrease_02",
+   "file": "AvatarEditor/height_decrease_02",
    "sha256": "76711f8775ccbde317e82543ec6a44f13d28e31965a711586e5760623f42afea",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -577,7 +577,7 @@
    "seconds": 0.3004
   },
   {
-   "file": "AvatarEditor.xex/height_decrease_03",
+   "file": "AvatarEditor/height_decrease_03",
    "sha256": "642be556b99db8f42c2ef05ff4709db09f157496d68affae1a05adc91dd172be",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -591,7 +591,7 @@
    "seconds": 0.3004
   },
   {
-   "file": "AvatarEditor.xex/height_decrease_04",
+   "file": "AvatarEditor/height_decrease_04",
    "sha256": "5478a0155d6ea4e7a4d276cc8957d07e94e78425b16c914181e2b392276ed3b7",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -605,7 +605,7 @@
    "seconds": 0.3037
   },
   {
-   "file": "AvatarEditor.xex/height_increase_01",
+   "file": "AvatarEditor/height_increase_01",
    "sha256": "e750aa772e0357c89e9d9b85e8ed49802c70edde8a231928631dcb7936d5a368",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -619,7 +619,7 @@
    "seconds": 0.3004
   },
   {
-   "file": "AvatarEditor.xex/height_increase_02",
+   "file": "AvatarEditor/height_increase_02",
    "sha256": "26e2df65ae97c0bf8c3a98caedd4164e9e717e90dea9a901a664a7042d21e63c",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -633,7 +633,7 @@
    "seconds": 0.3004
   },
   {
-   "file": "AvatarEditor.xex/height_increase_03",
+   "file": "AvatarEditor/height_increase_03",
    "sha256": "b7685fd6b612711a8fc438a6679f4573a2b8d8ff40296abc186726d77a9b93eb",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -647,7 +647,7 @@
    "seconds": 0.3004
   },
   {
-   "file": "AvatarEditor.xex/height_increase_04",
+   "file": "AvatarEditor/height_increase_04",
    "sha256": "fbea152ba36198655d003030b9c71bea03a67def7c86ec35865c427375d14e19",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -661,7 +661,7 @@
    "seconds": 0.3037
   },
   {
-   "file": "AvatarEditor.xex/left_or_right_arrows_move_between_screens",
+   "file": "AvatarEditor/left_or_right_arrows_move_between_screens",
    "sha256": "7ca92974be8766d8bebc6ce4c72da697aa6b6957fefc4d705c6717977ec9cae9",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -675,7 +675,7 @@
    "seconds": 0.7
   },
   {
-   "file": "AvatarEditor.xex/Mirror_In",
+   "file": "AvatarEditor/Mirror_In",
    "sha256": "5b5c3dabca397310de09ff6f9137a4af4afcc0d71ffd91d4143d860552339997",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -689,7 +689,7 @@
    "seconds": 0.9825
   },
   {
-   "file": "AvatarEditor.xex/Mirror_Out",
+   "file": "AvatarEditor/Mirror_Out",
    "sha256": "1667a36ea1fa3e738357b082eafc01cb6d7766c39491012b56c380745a6d3b99",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -703,7 +703,7 @@
    "seconds": 0.714
   },
   {
-   "file": "AvatarEditor.xex/New_left_or_right_arrows_move_between_screens",
+   "file": "AvatarEditor/New_left_or_right_arrows_move_between_screens",
    "sha256": "0033018c3c6e05938da3bd2e2bacb1523784efc9f46a88f4f0859b057a6ef0c5",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -717,7 +717,7 @@
    "seconds": 0.3216
   },
   {
-   "file": "AvatarEditor.xex/passing_over_an_item",
+   "file": "AvatarEditor/passing_over_an_item",
    "sha256": "092cf1b129dabcd1957440b2200ab9609424d8bf6517c18bad948983213ff6c5",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -731,7 +731,7 @@
    "seconds": 0.0303
   },
   {
-   "file": "AvatarEditor.xex/popup_appearing",
+   "file": "AvatarEditor/popup_appearing",
    "sha256": "a732fee5b6132b4b95e5d042b39ef1ece8b151a26d6a23a56a7b46ea65c20207",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -745,7 +745,7 @@
    "seconds": 0.1303
   },
   {
-   "file": "AvatarEditor.xex/popup_disappearing",
+   "file": "AvatarEditor/popup_disappearing",
    "sha256": "bf1af9a2571610daaf6821a114fd08e4886ad0e7a32353c19b2db19bb97be16e",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -759,7 +759,7 @@
    "seconds": 0.1303
   },
   {
-   "file": "AvatarEditor.xex/progress_meter",
+   "file": "AvatarEditor/progress_meter",
    "sha256": "754c78fb824b9e0f4b92732abc57777827039d80bc8a55d4ec034043db1bc46c",
    "stored_bytes": 14440,
    "format": "xma1",
@@ -773,7 +773,7 @@
    "seconds": 1.336
   },
   {
-   "file": "AvatarEditor.xex/saving_an_outfit",
+   "file": "AvatarEditor/saving_an_outfit",
    "sha256": "258cd105a4ce951ddb112d10b048ae6159a37407632df442a1a629823871b13a",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -787,7 +787,7 @@
    "seconds": 0.4522
   },
   {
-   "file": "AvatarEditor.xex/selecting_an_item",
+   "file": "AvatarEditor/selecting_an_item",
    "sha256": "c9f625ae5ac2c0df8eb792e55f504c960f9b6e5893c04866b3cb4b26438817a9",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -801,7 +801,7 @@
    "seconds": 0.1547
   },
   {
-   "file": "AvatarEditor.xex/silence",
+   "file": "AvatarEditor/silence",
    "sha256": "3dcfd8e57b5971e17a9c7f4eabacb2d69c6b884b4b8bbd91f074877577697fd8",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -815,7 +815,7 @@
    "seconds": 0.0007
   },
   {
-   "file": "AvatarEditor.xex/Transition_select_to_editor",
+   "file": "AvatarEditor/Transition_select_to_editor",
    "sha256": "5226975d55ad9c00bc075715db98f3403ee547143b17d08b7f280ff075e81f1f",
    "stored_bytes": 47272,
    "format": "xma1",
@@ -829,7 +829,7 @@
    "seconds": 3.1551
   },
   {
-   "file": "AvatarEditor.xex/width_decrease_01",
+   "file": "AvatarEditor/width_decrease_01",
    "sha256": "5cba38661c6ade311ba12520f3baf8e02876188d13bc35bcf2b518c8ba5686cb",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -843,7 +843,7 @@
    "seconds": 0.3007
   },
   {
-   "file": "AvatarEditor.xex/width_decrease_02",
+   "file": "AvatarEditor/width_decrease_02",
    "sha256": "42e882d8c12ac4c23af9342080e58957ff02d7be316f8ff5f7a37a9480d93713",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -857,7 +857,7 @@
    "seconds": 0.3022
   },
   {
-   "file": "AvatarEditor.xex/width_decrease_03",
+   "file": "AvatarEditor/width_decrease_03",
    "sha256": "ef34a8814a4dab1832483d651980e5d123a83f3200361b5a7c640bcc6995c26d",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -871,7 +871,7 @@
    "seconds": 0.3007
   },
   {
-   "file": "AvatarEditor.xex/width_decrease_04",
+   "file": "AvatarEditor/width_decrease_04",
    "sha256": "c9b62772fecb55964bdb2d90e379a3b8a9159e60c206ed8cffccf7ed5a089354",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -885,7 +885,7 @@
    "seconds": 0.3007
   },
   {
-   "file": "AvatarEditor.xex/width_increase_01",
+   "file": "AvatarEditor/width_increase_01",
    "sha256": "7175a12f4bb4572e5d4c838a78035e07e2afaa8028c106ac0f81e6cf04bf41e2",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -899,7 +899,7 @@
    "seconds": 0.3007
   },
   {
-   "file": "AvatarEditor.xex/width_increase_02",
+   "file": "AvatarEditor/width_increase_02",
    "sha256": "ccb364533f875d2004a5c21a720fd460c4914a72f3e9f5df5a1a7c91e5706818",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -913,7 +913,7 @@
    "seconds": 0.3022
   },
   {
-   "file": "AvatarEditor.xex/width_increase_03",
+   "file": "AvatarEditor/width_increase_03",
    "sha256": "541b7b484e128ad5d40de3d27a5dd731c125cc58971d6d5a1cf2ba3964b69ee4",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -927,7 +927,7 @@
    "seconds": 0.3007
   },
   {
-   "file": "AvatarEditor.xex/width_increase_04",
+   "file": "AvatarEditor/width_increase_04",
    "sha256": "4a5396719a54b18553558b2afe1cb20919efb45c534590003522d6e830259e00",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -941,7 +941,7 @@
    "seconds": 0.3007
   },
   {
-   "file": "AvatarEditor.xex/Wobble",
+   "file": "AvatarEditor/Wobble",
    "sha256": "444e1917eb20e4b14d7993f4cb58c9f51d1aa4d98e4a5833c796acfebe1e3476",
    "stored_bytes": 6232,
    "format": "xma1",
@@ -955,7 +955,7 @@
    "seconds": 1.0847
   },
   {
-   "file": "BiometricSetup.xex/Applause",
+   "file": "BiometricSetup/Applause",
    "sha256": "9b851855c41306cc557cd04291d20e36a23573f34221245f6de6c41f7efe561c",
    "stored_bytes": 153976,
    "format": "xma1",
@@ -969,7 +969,7 @@
    "seconds": 6.9547
   },
   {
-   "file": "BiometricSetup.xex/ArrowPulse",
+   "file": "BiometricSetup/ArrowPulse",
    "sha256": "7af016b90d43ba73528a81cb8f6a5a5e0b5fc9fb50e581841be68ac06482f3b6",
    "stored_bytes": 20596,
    "format": "xma1",
@@ -983,7 +983,7 @@
    "seconds": 1.0427
   },
   {
-   "file": "BiometricSetup.xex/Complete",
+   "file": "BiometricSetup/Complete",
    "sha256": "9a85bcd99d7023f091e45032a90d7e7979f4b98b07bc98ef1efcb701ff84d155",
    "stored_bytes": 49324,
    "format": "xma1",
@@ -997,7 +997,7 @@
    "seconds": 2.5707
   },
   {
-   "file": "BiometricSetup.xex/DiscoBallTractorBeam",
+   "file": "BiometricSetup/DiscoBallTractorBeam",
    "sha256": "83c91b326d39c68251e10d77e5d2f6d9445ec3885d72b0532173dc9bcd5244f9",
    "stored_bytes": 16492,
    "format": "xma1",
@@ -1011,7 +1011,7 @@
    "seconds": 1.6693
   },
   {
-   "file": "BiometricSetup.xex/Fade",
+   "file": "BiometricSetup/Fade",
    "sha256": "983ca1f01e94192a8de361f6ea81862536086e0c37b3fe76b4bb1a0c8a0396e1",
    "stored_bytes": 32908,
    "format": "xma1",
@@ -1025,7 +1025,7 @@
    "seconds": 1.5528
   },
   {
-   "file": "BiometricSetup.xex/hub_progress_meter",
+   "file": "BiometricSetup/hub_progress_meter",
    "sha256": "3e0b822fa7f3be06e28ada8d601aadb7828ab9fd7dd4c04da374bc39d9d36f01",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -1039,7 +1039,7 @@
    "seconds": 1.2
   },
   {
-   "file": "BiometricSetup.xex/Litsquare",
+   "file": "BiometricSetup/Litsquare",
    "sha256": "43f1b1b188e7f8f3d6f03f612e8f86606991ecb8be7b0e3b61b00d898ade7453",
    "stored_bytes": 24700,
    "format": "xma1",
@@ -1053,7 +1053,7 @@
    "seconds": 1.3376
   },
   {
-   "file": "BiometricSetup.xex/Nonlit",
+   "file": "BiometricSetup/Nonlit",
    "sha256": "6279d600e3634500b1d18e3223ca1ae7e54a6b273a491c1fb1218572bc0c369b",
    "stored_bytes": 20596,
    "format": "xma1",
@@ -1067,7 +1067,7 @@
    "seconds": 1.1349
   },
   {
-   "file": "BiometricSetup.xex/passing_over_an_item",
+   "file": "BiometricSetup/passing_over_an_item",
    "sha256": "b1507891cc256627c044fc47529279711f2827a79a7126a8cd6191b4e005d100",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -1081,7 +1081,7 @@
    "seconds": 0.0303
   },
   {
-   "file": "BiometricSetup.xex/Pose",
+   "file": "BiometricSetup/Pose",
    "sha256": "7e09a57fc5c6df4deddbaacba75d1c31c5734b270a88eed2e6906c299fb00cd5",
    "stored_bytes": 18544,
    "format": "xma1",
@@ -1095,7 +1095,7 @@
    "seconds": 1.9729
   },
   {
-   "file": "BiometricSetup.xex/Scan",
+   "file": "BiometricSetup/Scan",
    "sha256": "abf0ab06f6477841262d1a0a9ffcf782b023b1e94a279ac0f034167c69da5c21",
    "stored_bytes": 18544,
    "format": "xma1",
@@ -1109,7 +1109,7 @@
    "seconds": 1.062
   },
   {
-   "file": "BiometricSetup.xex/selecting_an_item",
+   "file": "BiometricSetup/selecting_an_item",
    "sha256": "13c3dff8c4d390478aa2f5a3441923e4891aad5d4611841ef82e3fc74641cc2a",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -1123,7 +1123,7 @@
    "seconds": 0.1547
   },
   {
-   "file": "Dash.FieldCalibration.lex/completedSound",
+   "file": "Dash.FieldCalibration/completedSound",
    "sha256": "dfe285e85af20ab2950d8d5034c25acd848b211f803ec8c81b3325bc9a401207",
    "stored_bytes": 30856,
    "format": "xma1",
@@ -1137,7 +1137,7 @@
    "seconds": 1.7
   },
   {
-   "file": "Dash.FieldCalibration.lex/successSound",
+   "file": "Dash.FieldCalibration/successSound",
    "sha256": "1b2ee1bbc775eb4b95fe41b0856a353b0bd532afbaa1fd57616d317468b78838",
    "stored_bytes": 18544,
    "format": "xma1",
@@ -1151,7 +1151,7 @@
    "seconds": 1.75
   },
   {
-   "file": "Dash.NuiTroubleshooter.lex/countdown_sound",
+   "file": "Dash.NuiTroubleshooter/countdown_sound",
    "sha256": "ae51207399e7c2717b0165ab10e287d060878b30cee3b88885ae327f64021387",
    "stored_bytes": 6232,
    "format": "xma1",
@@ -1165,7 +1165,7 @@
    "seconds": 0.5313
   },
   {
-   "file": "Dash.NuiTroubleshooter.lex/Dash.NuiTroubleshooter_000e2100",
+   "file": "Dash.NuiTroubleshooter/Dash.NuiTroubleshooter_000e2100",
    "sha256": "29a7198be829aa56c593fe59182725a6ab363e8c32e9bb0df4208dd6386185c5",
    "stored_bytes": 470032,
    "format": "xma1",
@@ -1178,7 +1178,7 @@
    "seconds": 15.9787
   },
   {
-   "file": "Dash.NuiTroubleshooter.lex/volumesound",
+   "file": "Dash.NuiTroubleshooter/volumesound",
    "sha256": "5ed615e6782198d505519cef02823a5e345ce117d784bcc7cc7e3d681c7d0f42",
    "stored_bytes": 457720,
    "format": "xma1",
@@ -1205,7 +1205,7 @@
    "seconds": 7.8823
   },
   {
-   "file": "bootanim.xex/bootanim_0007a000",
+   "file": "bootanim/bootanim_0007a000",
    "sha256": "499acdc3b4b57acf3a05ca76c74566164736ae3139cbb44edb1137aeb4101a17",
    "stored_bytes": 137560,
    "format": "xma1",
@@ -1219,7 +1219,7 @@
    "seconds": 8.1081
   },
   {
-   "file": "dash.xex/Avatar_action",
+   "file": "dash/Avatar_action",
    "sha256": "d7246c7d1587e9871433bc96215773a0d508140ddd581793e45520172133d4d1",
    "stored_bytes": 12380,
    "format": "xma2",
@@ -1247,7 +1247,7 @@
    "seconds": 1.0418
   },
   {
-   "file": "dash.xex/bing_results",
+   "file": "dash/bing_results",
    "sha256": "303b15a93fd2a8f25a5e0d6a2c23d47820391606afd02df2835529a9419ad2d4",
    "stored_bytes": 43100,
    "format": "xma2",
@@ -1275,7 +1275,7 @@
    "seconds": 1.9412
   },
   {
-   "file": "dash.xex/btn_InactiveFocus",
+   "file": "dash/btn_InactiveFocus",
    "sha256": "c00726be848113899e3c172a88150abc5ab5e8604a99863c7342a749da065a4b",
    "stored_bytes": 2140,
    "format": "xma2",
@@ -1303,7 +1303,7 @@
    "seconds": 0.022
   },
   {
-   "file": "dash.xex/btn_InactiveSelect",
+   "file": "dash/btn_InactiveSelect",
    "sha256": "2868d927aed0c7ec6647905bf992b3122b3596fa792189f2cd72fb99f0cd9235",
    "stored_bytes": 2140,
    "format": "xma2",
@@ -1331,7 +1331,7 @@
    "seconds": 0.16
   },
   {
-   "file": "dash.xex/control_kinect",
+   "file": "dash/control_kinect",
    "sha256": "48dcb8cf58115034f144e867f5dfe8cc0bbb53bf3b1f8e70769594d82d9b83d9",
    "stored_bytes": 18524,
    "format": "xma2",
@@ -1359,7 +1359,7 @@
    "seconds": 1.5665
   },
   {
-   "file": "dash.xex/disengage",
+   "file": "dash/disengage",
    "sha256": "8a8c3637c02b36ec4241725a29ad3c9a14a18ce2ee02f6936590dc433381f583",
    "stored_bytes": 18544,
    "format": "xma1",
@@ -1391,7 +1391,7 @@
    "seconds": 3.8
   },
   {
-   "file": "dash.xex/dl_complete",
+   "file": "dash/dl_complete",
    "sha256": "3bb60954cfdeb8af7b71f4e2190c8874b1762f4226e214152cd618130b95fbf1",
    "stored_bytes": 6236,
    "format": "xma2",
@@ -1419,7 +1419,7 @@
    "seconds": 0.7178
   },
   {
-   "file": "dash.xex/engage",
+   "file": "dash/engage",
    "sha256": "b8a9a056e91e8354311df482128124bc4ca331d31c2b50174bb382b06ebf5c3c",
    "stored_bytes": 16492,
    "format": "xma1",
@@ -1451,7 +1451,7 @@
    "seconds": 3.8
   },
   {
-   "file": "dash.xex/Filter_overlay",
+   "file": "dash/Filter_overlay",
    "sha256": "3288e09ae0497a67167d995178ed608c4521d7ad440189409433bb1047b11e8a",
    "stored_bytes": 6236,
    "format": "xma2",
@@ -1479,7 +1479,7 @@
    "seconds": 0.5624
   },
   {
-   "file": "dash.xex/handle_grab_1",
+   "file": "dash/handle_grab_1",
    "sha256": "367545fed1efd8b1cc94d4cdbf674ea75215c2f86b3e23340240fae3682b5f31",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -1513,7 +1513,7 @@
    "seconds": 0.0829
   },
   {
-   "file": "dash.xex/live_tiles",
+   "file": "dash/live_tiles",
    "sha256": "dda977dab4f39d3b14874c89cc954f080c883d6cf52640669eac2e57af3a8447",
    "stored_bytes": 2140,
    "format": "xma2",
@@ -1541,7 +1541,7 @@
    "seconds": 0.344
   },
   {
-   "file": "dash.xex/peek_L",
+   "file": "dash/peek_L",
    "sha256": "cb36ee6db251e78ce29d9582f1bdac2c85517f7a460c0a9b0bd3beb81d615d4e",
    "stored_bytes": 4188,
    "format": "xma2",
@@ -1569,7 +1569,7 @@
    "seconds": 0.401
   },
   {
-   "file": "dash.xex/peek_L_end",
+   "file": "dash/peek_L_end",
    "sha256": "e029620c94cf98755e5435d369e1ef773fc4a8da7b0b6b7b870a155cb089523d",
    "stored_bytes": 6236,
    "format": "xma2",
@@ -1597,7 +1597,7 @@
    "seconds": 0.401
   },
   {
-   "file": "dash.xex/progress_meter",
+   "file": "dash/progress_meter",
    "sha256": "fa531ba6ea32a8e16cbbdd83ce3a9d29870d406b9fa0697b0ba7454212232ee1",
    "stored_bytes": 6232,
    "format": "xma1",
@@ -1629,7 +1629,7 @@
    "seconds": 1.2
   },
   {
-   "file": "dash.xex/progress_meter_2",
+   "file": "dash/progress_meter_2",
    "sha256": "9a87209c5204329435bd5f5455b14746eb1467297b4b9a8ee178a2d54bb40711",
    "stored_bytes": 16476,
    "format": "xma2",
@@ -1657,7 +1657,7 @@
    "seconds": 1.336
   },
   {
-   "file": "dash.xex/roll_on",
+   "file": "dash/roll_on",
    "sha256": "5694d13f8994d849cfaf97da3d2311f0159ccc4baf11462ee951ea7aa53885d3",
    "stored_bytes": 8284,
    "format": "xma2",
@@ -1685,7 +1685,7 @@
    "seconds": 0.9663
   },
   {
-   "file": "dash.xex/sign_in_focus",
+   "file": "dash/sign_in_focus",
    "sha256": "b95bb96bf5f8ad3cb81bc1629a51c332dc65a75373b70a94527daf5f34c8103d",
    "stored_bytes": 6236,
    "format": "xma2",
@@ -1713,7 +1713,7 @@
    "seconds": 0.95
   },
   {
-   "file": "dash.xex/sign_in_select",
+   "file": "dash/sign_in_select",
    "sha256": "402f7c678eda8e9f39eb32afeb8a76bb204fb676c7a44e5ca301580a05834300",
    "stored_bytes": 16476,
    "format": "xma2",
@@ -1741,7 +1741,7 @@
    "seconds": 1.25
   },
   {
-   "file": "dash.xex/slot_roll_on",
+   "file": "dash/slot_roll_on",
    "sha256": "80013de944c60a550f305c996c28708bde5c92162cc5c83811cb4a38275f0a62",
    "stored_bytes": 2140,
    "format": "xma2",
@@ -1769,7 +1769,7 @@
    "seconds": 0.1183
   },
   {
-   "file": "dash.xex/snd_buttonback",
+   "file": "dash/snd_buttonback",
    "sha256": "afe7c527c6b1669ed696e5a0531ee9ef0156b05f8bede82e68d87c2bd02ba81b",
    "stored_bytes": 8284,
    "format": "xma1",
@@ -1804,7 +1804,7 @@
    "seconds": 1.0
   },
   {
-   "file": "dash.xex/snd_buttonback_2",
+   "file": "dash/snd_buttonback_2",
    "sha256": "c4b9dda1f3baf4fc93ea7d319f4280637a65d8b1418a641738e4cdda9796b02d",
    "stored_bytes": 8284,
    "format": "xma2",
@@ -1832,7 +1832,7 @@
    "seconds": 0.959
   },
   {
-   "file": "dash.xex/snd_buttonselect",
+   "file": "dash/snd_buttonselect",
    "sha256": "7ebb055d6c2f51fba04e4e4f101fe6d664191de1063367271a52ad0f4e50dd43",
    "stored_bytes": 6232,
    "format": "xma1",
@@ -1865,7 +1865,7 @@
    "seconds": 1.0417
   },
   {
-   "file": "dash.xex/snd_buttonselect_2",
+   "file": "dash/snd_buttonselect_2",
    "sha256": "66a162869055399576d558fe291b3378db86c0dc26d74ec26607845d79570821",
    "stored_bytes": 6236,
    "format": "xma2",
@@ -1893,7 +1893,7 @@
    "seconds": 0.9587
   },
   {
-   "file": "dash.xex/snd_channeldown",
+   "file": "dash/snd_channeldown",
    "sha256": "318287754d99defc8c34568d803bc1b0a242938aef49085a99f74bb588de95fb",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -1921,7 +1921,7 @@
    "seconds": 0.1571
   },
   {
-   "file": "dash.xex/snd_channelup",
+   "file": "dash/snd_channelup",
    "sha256": "5794cb9e38639776d7a7faaba3418d581645b0cbe256843e77faab044b1d6579",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -1949,7 +1949,7 @@
    "seconds": 0.1639
   },
   {
-   "file": "dash.xex/snd_pageleft",
+   "file": "dash/snd_pageleft",
    "sha256": "7136345d2614b5b3dcd18e9c1da11a6da5c8f6cc8dfaed348db03cea8bc004a4",
    "stored_bytes": 20596,
    "format": "xma1",
@@ -1983,7 +1983,7 @@
    "seconds": 1.1772
   },
   {
-   "file": "dash.xex/snd_pageright",
+   "file": "dash/snd_pageright",
    "sha256": "431aeef715e152d75673d4c1b859ddfc2bb8e74704ee3d29c1b981ebbe84a2a5",
    "stored_bytes": 30856,
    "format": "xma1",
@@ -2017,7 +2017,7 @@
    "seconds": 0.957
   },
   {
-   "file": "dash.xex/snd_panelfold",
+   "file": "dash/snd_panelfold",
    "sha256": "d19e8d250b3a0310dc6f3b4cf4d58081fa8369b50e8e8e1c4323353ab685caa0",
    "stored_bytes": 12388,
    "format": "xma1",
@@ -2045,7 +2045,7 @@
    "seconds": 0.957
   },
   {
-   "file": "dash.xex/snd_panelfold_2",
+   "file": "dash/snd_panelfold_2",
    "sha256": "ca8479750521747f6fe537d2d41982062bc8ed5660d0ee7b8c3436183167e533",
    "stored_bytes": 8284,
    "format": "xma2",
@@ -2073,7 +2073,7 @@
    "seconds": 0.7996
   },
   {
-   "file": "dash.xex/snd_panelleft",
+   "file": "dash/snd_panelleft",
    "sha256": "74769b2971d5a42ab86e440050b50e672643ce7c01b06d0262ff0984ffb5b5cc",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -2101,7 +2101,7 @@
    "seconds": 0.2554
   },
   {
-   "file": "dash.xex/snd_panelright",
+   "file": "dash/snd_panelright",
    "sha256": "2adff59ff38bcc15f40020d298aa1603a5ba06a6df1383fdffd050ebf1a24c0e",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -2129,7 +2129,7 @@
    "seconds": 0.25
   },
   {
-   "file": "dash.xex/snd_panelunfold",
+   "file": "dash/snd_panelunfold",
    "sha256": "51f9d0751d98224ddcc03be030e6030ebb7e109c480b9817dd74093ae2b56eeb",
    "stored_bytes": 16492,
    "format": "xma1",
@@ -2157,7 +2157,7 @@
    "seconds": 1.1772
   },
   {
-   "file": "dash.xex/snd_panelunfold_2",
+   "file": "dash/snd_panelunfold_2",
    "sha256": "dbe00bb3e8562701c784813950b4dcee9a1a5d10779f012983b6807bac905758",
    "stored_bytes": 6236,
    "format": "xma2",
@@ -2185,7 +2185,7 @@
    "seconds": 0.7308
   },
   {
-   "file": "dash.xex/snd_transitionfrom",
+   "file": "dash/snd_transitionfrom",
    "sha256": "0b4b7e8faf553c7ca4f1099edc7fac51818dfd4cb078fa335d16c1f4224f9073",
    "stored_bytes": 8284,
    "format": "xma1",
@@ -2213,7 +2213,7 @@
    "seconds": 1.5417
   },
   {
-   "file": "dash.xex/snd_transitionfrom_2",
+   "file": "dash/snd_transitionfrom_2",
    "sha256": "44a42dbd723d4409e4de35cf22a83601fb60622cfb578b5d946bd8c8f216548b",
    "stored_bytes": 10332,
    "format": "xma2",
@@ -2241,7 +2241,7 @@
    "seconds": 1.4822
   },
   {
-   "file": "dash.xex/swipe_L_end",
+   "file": "dash/swipe_L_end",
    "sha256": "11946b758b1ca63d99ef9e9d479223e25d3d035d66f373475c08d9a670173927",
    "stored_bytes": 6236,
    "format": "xma2",
@@ -2269,7 +2269,7 @@
    "seconds": 1.0243
   },
   {
-   "file": "dash.xex/swipe_L_fail",
+   "file": "dash/swipe_L_fail",
    "sha256": "09530a62455b405739f3e38a91c3f1e3895ec447babf05bd535bd80ce4088b59",
    "stored_bytes": 10332,
    "format": "xma2",
@@ -2297,7 +2297,7 @@
    "seconds": 1.1
   },
   {
-   "file": "dash.xex/swipe_L_success",
+   "file": "dash/swipe_L_success",
    "sha256": "03295e571ba14eccae143a3c61443be4dff4c072afa1a101dd9b907565f74dcf",
    "stored_bytes": 8284,
    "format": "xma2",
@@ -2325,7 +2325,7 @@
    "seconds": 0.8672
   },
   {
-   "file": "dash.xex/swipe_left",
+   "file": "dash/swipe_left",
    "sha256": "c5bb3e7875bfce2b069a438db265f8a47436ee66de5ea7f45256ef20684e544a",
    "stored_bytes": 8284,
    "format": "xma2",
@@ -2353,7 +2353,7 @@
    "seconds": 0.8126
   },
   {
-   "file": "dash.xex/tab_switch",
+   "file": "dash/tab_switch",
    "sha256": "6f4986f6e4b82571b2e4a9f277836da93686de428beae3ed1caf3ec02264e985",
    "stored_bytes": 6236,
    "format": "xma2",
@@ -2381,7 +2381,7 @@
    "seconds": 0.6452
   },
   {
-   "file": "dash.xex/UI_sounds_025",
+   "file": "dash/UI_sounds_025",
    "sha256": "5a9663b388dd644ebc8f25f7955dc224dd60742e6b8c839da707e3c0cfafb0bb",
    "stored_bytes": 4188,
    "format": "xma2",
@@ -2409,7 +2409,7 @@
    "seconds": 0.5566
   },
   {
-   "file": "dash.xex/UI_sounds_026",
+   "file": "dash/UI_sounds_026",
    "sha256": "82ebef63f7368e0f70288fb96c8a96575a01f3524d2dde6c5114322824ddc2e4",
    "stored_bytes": 6236,
    "format": "xma2",
@@ -2437,7 +2437,7 @@
    "seconds": 0.577
   },
   {
-   "file": "dash.xex/vk_focus",
+   "file": "dash/vk_focus",
    "sha256": "fd25a1e939dce079b87a3161a8da944ee862bf3c6a6e530b9b123bcb03608b1d",
    "stored_bytes": 4188,
    "format": "xma2",
@@ -2465,7 +2465,7 @@
    "seconds": 0.35
   },
   {
-   "file": "dash.xex/vk_select_1",
+   "file": "dash/vk_select_1",
    "sha256": "71060a712822b41f696776a48f7fc7f0ad89604d54f4a9673c5f1e77ef348e47",
    "stored_bytes": 2140,
    "format": "xma2",
@@ -2493,7 +2493,7 @@
    "seconds": 0.3
   },
   {
-   "file": "dash.xex/vk_select_2",
+   "file": "dash/vk_select_2",
    "sha256": "67205d21d1db9ffa2a29989a791cdde8968289a979f7ad15a8a0879e1202ad21",
    "stored_bytes": 2140,
    "format": "xma2",
@@ -2521,7 +2521,7 @@
    "seconds": 0.379
   },
   {
-   "file": "dash.xex/vk_select_3",
+   "file": "dash/vk_select_3",
    "sha256": "675f0374aa94eea97c2e732a72b594bb2eaadbea2aab0bc12867511dfe73baf0",
    "stored_bytes": 2140,
    "format": "xma2",
@@ -2549,7 +2549,7 @@
    "seconds": 0.4254
   },
   {
-   "file": "dash.xex/vk_select_4",
+   "file": "dash/vk_select_4",
    "sha256": "bc47a935253f42ce1af7d2632c8f709e360c24f409ce59813067da073452da9d",
    "stored_bytes": 2140,
    "format": "xma2",
@@ -2577,7 +2577,7 @@
    "seconds": 0.3568
   },
   {
-   "file": "dash.xex/VNI_BeginLlistening03",
+   "file": "dash/VNI_BeginLlistening03",
    "sha256": "ea9e62584dcde0fc3835936965fdc8c40564bce1562210b4c1c5151fd14648af",
    "stored_bytes": 10332,
    "format": "xma2",
@@ -2605,7 +2605,7 @@
    "seconds": 2.0
   },
   {
-   "file": "dash.xex/VNI_ConfirmationTone01",
+   "file": "dash/VNI_ConfirmationTone01",
    "sha256": "30cf204b0b5404bcbb45df935db2246a8bb20053fcbb8db4c31b9180e30e82c3",
    "stored_bytes": 8284,
    "format": "xma2",
@@ -2633,7 +2633,7 @@
    "seconds": 2.0
   },
   {
-   "file": "dash.xex/VNI_EndListening02",
+   "file": "dash/VNI_EndListening02",
    "sha256": "b6f5d4df68d899597f24632676e5f0ce8390985196f77b99ad0ad2674d794951",
    "stored_bytes": 8284,
    "format": "xma2",
@@ -2661,7 +2661,7 @@
    "seconds": 2.0
   },
   {
-   "file": "dash.xex/VUI_disambiguation",
+   "file": "dash/VUI_disambiguation",
    "sha256": "34aef6f6a24fe8acf37cfee9b5e72b3555ae9c07dff565e5e25f5ddb70f41f74",
    "stored_bytes": 6236,
    "format": "xma2",
@@ -2689,7 +2689,7 @@
    "seconds": 0.9771
   },
   {
-   "file": "dash.xex/wave_success",
+   "file": "dash/wave_success",
    "sha256": "64975b8b6e18e7486ae9235de1d772668413248ea3bef433671853c02ffe3a10",
    "stored_bytes": 6232,
    "format": "xma1",
@@ -2717,7 +2717,7 @@
    "seconds": 1.4698
   },
   {
-   "file": "hud.xex/BladeOpen",
+   "file": "hud/BladeOpen",
    "sha256": "2a39059998386a1948ac4ec2a72c11f90398dc1be943dc5bae430883dc0e8b9d",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -2733,7 +2733,7 @@
    "seconds": 1.0916
   },
   {
-   "file": "hud.xex/BladeSwitch_1",
+   "file": "hud/BladeSwitch_1",
    "sha256": "be8f2976f566b2d244601f743b1a00f955733fd2465ff5a134afc40a44936e72",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -2749,7 +2749,7 @@
    "seconds": 0.3477
   },
   {
-   "file": "hud.xex/BladeSwitch_2",
+   "file": "hud/BladeSwitch_2",
    "sha256": "aeb66a8ff978564e4b2de11113cadc1c5eab5dc198008990fde428143b3c3b40",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -2765,7 +2765,7 @@
    "seconds": 0.333
   },
   {
-   "file": "hud.xex/BladeSwitch_3",
+   "file": "hud/BladeSwitch_3",
    "sha256": "c5ce0b6bc50587d661073d4da083382d88728353ab2e51281e52f8510677718a",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -2781,7 +2781,7 @@
    "seconds": 0.3189
   },
   {
-   "file": "hud.xex/BladeSwitch_4",
+   "file": "hud/BladeSwitch_4",
    "sha256": "fe0f8665ca0c777571de7595a8278d72cb4b1bdee8dff1ffa4603e1a735d209f",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -2797,7 +2797,7 @@
    "seconds": 0.3034
   },
   {
-   "file": "xam.xex/btn_backG",
+   "file": "xam/btn_backG",
    "sha256": "23cc7c781d1710636764ee1ea6fabcbfe3f6f92ada925332820905ab606d41e6",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -2815,7 +2815,7 @@
    "seconds": 0.0627
   },
   {
-   "file": "xam.xex/btn_Focus",
+   "file": "xam/btn_Focus",
    "sha256": "232847f12c5d08156689b91eab23dd2ef70126f295d26f1310edabb45977571f",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -2834,7 +2834,7 @@
    "seconds": 0.1298
   },
   {
-   "file": "xam.xex/btn_InactiveFocus",
+   "file": "xam/btn_InactiveFocus",
    "sha256": "613a34711dd282cb8cdd9365286ebadfcdb3ca8646edafb1ea7edc241b85c4db",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -2851,7 +2851,7 @@
    "seconds": 0.022
   },
   {
-   "file": "xam.xex/btn_InactiveSelect",
+   "file": "xam/btn_InactiveSelect",
    "sha256": "9ab5318b4da64daffcd6dc11d0b3d7834b5fe715f771bc2ddf592a444aa732b4",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -2868,7 +2868,7 @@
    "seconds": 0.16
   },
   {
-   "file": "xam.xex/btn_selectG",
+   "file": "xam/btn_selectG",
    "sha256": "08da4ba69ede473597e262590d7c1b9f31ecfbdb34926c3c639e035bb4e8da69",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -2886,7 +2886,7 @@
    "seconds": 0.0536
   },
   {
-   "file": "xam.xex/HUD_close",
+   "file": "xam/HUD_close",
    "sha256": "76c5bccf1d4a91bd676a15bdd939b685bedfd10670c0bea8b74c6c5b91e18c33",
    "stored_bytes": 6232,
    "format": "xma1",
@@ -2902,7 +2902,7 @@
    "seconds": 0.7245
   },
   {
-   "file": "xam.xex/HUD_open",
+   "file": "xam/HUD_open",
    "sha256": "dff53ee78c621e1a6fd3ef2e92871ce402830a87f6da2fb84a623026284beafe",
    "stored_bytes": 6232,
    "format": "xma1",
@@ -2918,7 +2918,7 @@
    "seconds": 1.3887
   },
   {
-   "file": "xam.xex/NotifyPopup",
+   "file": "xam/NotifyPopup",
    "sha256": "e9cfcf871eb60f800d7a6cfdf04e5a29b816e63a2c8fcea866e7968235c8c0f8",
    "stored_bytes": 6232,
    "format": "xma1",
@@ -2934,7 +2934,7 @@
    "seconds": 0.52
   },
   {
-   "file": "xam.xex/tab_Switch",
+   "file": "xam/tab_Switch",
    "sha256": "4ca95fd1ea0dfee9e7bd0e87260fb3b7219a26e8c8296065c46fe3b0b6046ef0",
    "stored_bytes": 8284,
    "format": "xma1",
@@ -2951,7 +2951,7 @@
    "seconds": 0.928
   },
   {
-   "file": "xam.xex/vk_Focus",
+   "file": "xam/vk_Focus",
    "sha256": "f0db7b1733a58cd46864bffcdabe7635d7e28c5e21ea4cf63cbb09bf8da45e1c",
    "stored_bytes": 4180,
    "format": "xma1",
@@ -2971,7 +2971,7 @@
    "seconds": 0.4688
   },
   {
-   "file": "xam.xex/vk_Select",
+   "file": "xam/vk_Select",
    "sha256": "ec68a9117544a73c84d10e8e0923080b6a87d0298266c5c2865c8f6005df84ae",
    "stored_bytes": 2128,
    "format": "xma1",
@@ -2991,7 +2991,7 @@
    "seconds": 0.512
   },
   {
-   "file": "xam.xex/xam_005a7600",
+   "file": "xam/xam_005a7600",
    "sha256": "6c69855bd0d86c095a864ae4b836ef580496c3a097c8d4f0ec9db63d428fbc7e",
    "stored_bytes": 4180,
    "format": "xma1",
