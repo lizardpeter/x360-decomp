@@ -465,3 +465,28 @@ Plain renders of the 30 fps merged build at frames 30, 75, 100, 125 and 220 are 
 to the draw-order build (largest difference 0). A frame takes about 3 min 20 s instead of
 4 min 40 s on two CPU cores. The table must be made again whenever the ribbons' geometry, timing
 or the camera change.
+
+## EEVEE (Blender 4.2 or newer)
+
+`blender_eevee.py` turns a merged (or draw-order) build into an EEVEE one: every scene renders
+with EEVEE at 64 samples, the ribbon pieces' material uses the Blended render method and every
+other material Dithered. Dithered writes depth and resolves transparency per sample, so the solid
+objects layer by distance as they do in Cycles; Blended sorts whole objects and breaks the orb's
+own faces, which is what a plain switch to EEVEE shows. The ribbons can stay Blended (no dither
+noise) because pieces on one merged layer never overlap. The layer stack and compositor are the
+same. `bootanim-eevee-30.blend` and `-60.blend` were converted with Blender 5.3.1 (the `bpy`
+5.3.1 module), from the merged files.
+
+Renders of the 30 fps file in 5.3.1 (software OpenGL here, no GPU), mean absolute error against
+the capture, with the Cycles draw-order build (Blender 4.0.2) for comparison:
+
+| Frame | EEVEE | Cycles | EEVEE vs Cycles |
+|---|---|---|---|
+| 30 | 0.0091 | 0.0101 | 0.0028 |
+| 75 | 0.0061 | 0.0071 | 0.0026 |
+| 100 | 0.0064 | 0.0074 | 0.0028 |
+| 150 | 0.0045 | 0.0052 | 0.0033 |
+| 220 | 0.0038 | 0.0048 | 0.0027 |
+
+The Cycles files also render in Blender 5.3.1 (frame 75 of the merged file: 0.0062 against the
+capture, 0.0021 from the 4.0.2 render, 70 s instead of 200 s).
