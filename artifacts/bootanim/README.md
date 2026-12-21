@@ -13,6 +13,8 @@ into both files as a sound strip at the first frame, so playback (AV-sync) and a
 | `bootanim-merged-60.blend` | 60 fps, 22 layers | 0-600 |
 | `bootanim-eevee-30.blend` | 30 fps, 22 layers, EEVEE | 0-300 |
 | `bootanim-eevee-60.blend` | 60 fps, 22 layers, EEVEE | 0-600 |
+| `bootanim-eevee-one-layer-30.blend` | 30 fps, one layer, EEVEE | 0-300 |
+| `bootanim-eevee-one-layer-60.blend` | 60 fps, one layer, EEVEE | 0-600 |
 
 The `merged` files give the same picture with ribbon pieces that never overlap on one layer
 (22 render layers instead of 41; about 30% faster to render). See "Merged layers" in
@@ -28,3 +30,6 @@ owner's choice.
 The `eevee` files render with EEVEE and need Blender 5.3 or newer (they were saved with 5.3.1).
 They render on the GPU in seconds per frame and measure as close to the capture as Cycles; see
 "EEVEE" in `docs/bootanim-scene.md`.
+The `eevee-one-layer` files put the solid objects and all ribbon pieces on one render layer
+(plus the background) and let EEVEE's object order reproduce the draw order; they match the
+22-layer EEVEE files and render about twice as fast.

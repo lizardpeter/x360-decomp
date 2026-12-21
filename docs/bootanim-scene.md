@@ -490,3 +490,30 @@ the capture, with the Cycles draw-order build (Blender 4.0.2) for comparison:
 
 The Cycles files also render in Blender 5.3.1 (frame 75 of the merged file: 0.0062 against the
 capture, 0.0021 from the 4.0.2 render, 70 s instead of 200 s).
+
+### One layer with EEVEE (BOOTANIM_MAIN_PASS=one-layer)
+
+EEVEE draws Blended objects after the depth-writing (Dithered) ones, depth-tested against them,
+without writing depth, back to front by the distance of each object's origin to the camera. That
+is the original's rule for the ribbons: hidden by the solid objects, stacked among themselves in
+the order drawn. The `one-layer` build puts the solid objects, the glint and every ribbon piece
+on one layer (the background keeps its own, since the compositor darkens only it with the floor
+shadow). `blender_eevee.py` then moves each piece's origin out along one line, earlier draws
+farther (1000 + (n - 1 - k) units from the root, the glint first), and adds a geometry-nodes step
+that moves the geometry back by the same amount, so nothing moves on screen. For points on a line,
+the distance from a camera grows along it once past the camera's projection, so the order holds
+on every frame.
+
+EEVEE renders of the 30 fps file (Blender 5.3.1), against the capture and the 22-layer EEVEE file:
+
+| Frame | One layer | 22 layers | One vs 22 |
+|---|---|---|---|
+| 30 | 0.0091 | 0.0091 | 0.0001 |
+| 75 | 0.0060 | 0.0061 | 0.0001 |
+| 100 | 0.0064 | 0.0064 | 0.0003 |
+| 150 | 0.0043 | 0.0045 | 0.0005 |
+| 220 | 0.0038 | 0.0038 | 0.0000 |
+
+The remaining differences are thin lines at ribbon edges (antialiasing). In software OpenGL a
+frame took 200-270 s against 500-630 s for the 22-layer file. The one-layer trick needs EEVEE;
+Cycles has no per-object order.

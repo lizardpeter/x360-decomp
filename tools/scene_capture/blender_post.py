@@ -51,9 +51,12 @@ sound_path = Path(argv[3]) if len(argv) > 3 else None
 #   merged      ribbon pieces that never overlap on screen share a layer, from the table that
 #               ribbon_layers.py writes (BOOTANIM_LAYER_GROUPS); the same stacking result
 #   single      one ordinary Cycles layer for everything but the background, layered by distance
+#   one-layer   the solid objects and every ribbon piece on one layer, for EEVEE only: after
+#               blender_eevee.py, EEVEE draws the pieces in draw order (see that script)
 MAIN_PASS = os.environ.get("BOOTANIM_MAIN_PASS", "draw-order")
-if MAIN_PASS not in ("draw-order", "merged", "single"):
-    raise SystemExit(f"BOOTANIM_MAIN_PASS={MAIN_PASS}: expected draw-order, merged or single")
+LAYERED = MAIN_PASS in ("draw-order", "merged")
+if MAIN_PASS not in ("draw-order", "merged", "single", "one-layer"):
+    raise SystemExit(f"BOOTANIM_MAIN_PASS={MAIN_PASS}: expected draw-order, merged, single or one-layer")
 
 main = bpy.context.scene
 FPS = main.render.fps
@@ -835,7 +838,7 @@ def ribbon_piece(slot, a, b, label):
 if MAIN_PASS != "single":
     piece_colls = [ribbon_piece(s, a, b, f"draw {k:02d}") for k, (s, a, b) in enumerate(RB.DRAW_ORDER)]
     streak_colls = [ribbon_piece(s, 0.0, 1.0, f"streak draw {k}") for k, s in enumerate(RB.STREAK_SLOTS)]
-    if MAIN_PASS == "draw-order":
+    if MAIN_PASS in ("draw-order", "one-layer"):
         piece_groups = [(c.name, (c,)) for c in piece_colls]
         streak_groups = [(c.name, (c,)) for c in streak_colls]
     else:
@@ -871,10 +874,12 @@ def draw_layer(name, visible, holdout=None):
 
 default_draw = draw.view_layers[0]
 draw_layer("background", coll_background)
-if MAIN_PASS != "single":
+if LAYERED:
     draw_layer("rest", coll_rest)
     for name, colls in piece_groups + streak_groups:
         draw_layer(name, colls, coll_depth)
+elif MAIN_PASS == "one-layer":
+    draw_layer("everything", (coll_rest, *piece_colls, *streak_colls))
 else:
     draw_layer("everything", (coll_rest, coll_ribbons))
 draw.view_layers.remove(default_draw)
@@ -1082,7 +1087,7 @@ def over(fg, bg):
 
 
 base = mix("MULTIPLY", rl(draw, "background")[0], inverse(shadow_alpha))
-if MAIN_PASS != "single":
+if LAYERED:
     rest = rl(draw, "rest")[0]
     pieces = [rl(draw, name)[0] for name, _ in piece_groups]
     late_chain = over(rest, base)
@@ -1180,7 +1185,7 @@ for f in range(START, END + 1):
     glow.outputs[0].keyframe_insert("default_value", frame=f)
     post_on.outputs[0].default_value = 1.0 if t > P.POST_START else 0.0
     post_on.outputs[0].keyframe_insert("default_value", frame=f)
-    if MAIN_PASS != "single":
+    if LAYERED:
         ribbons_last.outputs[0].default_value = 1.0 if t > RB.RIBBONS_LAST_AFTER else 0.0
         ribbons_last.outputs[0].keyframe_insert("default_value", frame=f)
     quads = P.sweep_quads(t)
