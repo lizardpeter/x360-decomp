@@ -253,7 +253,7 @@ LIVE_HIVE: dict[str, str] = {"SOMRevision": "", "EpixXManUriRoot": EPIX_ROOT,
 
 def online_manifest_revision(path: str) -> int:
     """The revision of a signed system online manifest ("xonm" body at 0x138, u64 at +0x18)."""
-    data = open(path, "rb").read()
+    data = Path(path).read_bytes()
     if data[:4] != b"XMNP" or data[0x138:0x13C] != b"xonm":
         raise ValueError(f"{path} is not a system online manifest")
     return struct.unpack_from(">Q", data, 0x138 + 0x18)[0]
@@ -262,7 +262,7 @@ def online_manifest_revision(path: str) -> int:
 def manifest_revision(path: str) -> int:
     """The revision of a signed system.manifest (CXamUpdateManifest::ValidateAndAssignBody: an
     "XMNP" signed header, the body at 0x138 starting "xsym"/"xonm", its u64 revision at +0x18)."""
-    data = open(path, "rb").read()
+    data = Path(path).read_bytes()
     if data[:4] != b"XMNP" or data[0x138:0x13C] not in (b"xsym", b"xonm"):
         raise ValueError(f"{path} is not a system manifest")
     return struct.unpack_from(">Q", data, 0x138 + 0x18)[0]
@@ -484,7 +484,7 @@ async def main() -> int:
         LIVE_HIVE["SOMRevision"] = f"{online_manifest_revision(args.system_online_manifest):016X}"
         LIVE_HIVE["UpdateUriRoot1"] = UPDATE_ROOT
         UPDATE_FILES[f"/content/fffe07d1/manifests/{LIVE_HIVE['SOMRevision']}/"
-                     "system.online.manifest"] = open(args.system_online_manifest, "rb").read()
+                     "system.online.manifest"] = Path(args.system_online_manifest).read_bytes()
         LOG.info("Live Hive SOMRevision %s from %s, served under %s", LIVE_HIVE["SOMRevision"],
                  args.system_online_manifest, UPDATE_ROOT)
     epix.CONTENT, epix.STATE, epix.DEFAULT_LAYOUT = args.live_content, STATE, args.epix_layout
