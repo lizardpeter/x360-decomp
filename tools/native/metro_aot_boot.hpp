@@ -650,6 +650,36 @@ inline void startup(PPCContext& ctx, rex::u8* base) {
     entry.dashboard(ctx, base);
 }
 
+// XAM's title loader (CXamTitleLoader, at 0x81A9F850). A launch counts itself at +0x2D8; 8169E120
+// then stores what to start at +0x350 and sets the event at +0x320 for the loader's own thread, which
+// this host does not run: it starts the dashboard itself. A title that cannot start becomes a request
+// for the dashboard (816A0700), and so is every request here, since no other title has code in this
+// program. kRestartDashboard asks tools/metro_live.py to start the dashboard again.
+namespace title_loader {
+inline constexpr rex::u32 kObject=0x81A9F850,kSequence=0x2D8,kRequested=0x320,kParameters=0x350;
+inline constexpr int kRestartDashboard=77;
+inline rex::u32 word(rex::kernel::TitleRuntime& runtime,rex::u32 address) {
+    const auto value=runtime.GetGuestMemory().Load<rex::be_u32>(address);
+    return value?static_cast<rex::u32>(*value):0;
+}
+inline rex::u32 sequence(rex::kernel::TitleRuntime& runtime) {
+    const auto loader=word(runtime,kObject);
+    return loader?word(runtime,loader+kSequence):0;
+}
+inline bool requested(rex::kernel::TitleRuntime& runtime,rex::u32 started) {
+    const auto loader=word(runtime,kObject);
+    if (!loader || word(runtime,loader+kSequence)==started) return false;
+    rex::kernel::Pinned<rex::kernel::EventObject> event(
+        runtime.GetObjectTable().GetByAddress(loader+kRequested));
+    rex::u32 signaled=0;
+    if (event) event->Query(nullptr,&signaled);
+    if (!signaled) return false;
+    MetroLine{}<<"METRO_TITLE_LOADER request type="<<word(runtime,loader+kParameters)
+             <<" reason="<<word(runtime,loader+kParameters+0x34)<<": starting the dashboard again"<<std::endl;
+    return true;
+}
+}  // namespace title_loader
+
 class App final : public rex::app::TitleApp {
 public:
     App() : TitleApp("metro_boot", kPPCImageConfig) {}
@@ -742,7 +772,8 @@ protected:
     }
     void OnRun() override {
         std::uint64_t dash_reported=0, intro_baseline=0, intro_reported=0, dash_baseline=0;
-        bool intro_seen=false, dash_seen=false;
+        bool intro_seen=false, dash_seen=false, restarting=false;
+        rex::u32 launch_sequence=0;
         while (RunFrame()) {
             const auto frames = GetGraphics().GetFrameStats().frame_count;
             if (intro_entered.load(std::memory_order_acquire) &&
@@ -778,7 +809,13 @@ protected:
             }
             if (attached.load(std::memory_order_acquire) && !dash_seen) {
                 dash_seen=true;dash_baseline=frames;
+                launch_sequence=title_loader::sequence(GetTitleRuntime());
                 MetroLine{}<<"METRO_BOOT dashboard_frame_baseline "<<dash_baseline<<std::endl;
+            }
+            if (dash_seen && !restarting &&
+                title_loader::requested(GetTitleRuntime(),launch_sequence)) {
+                restarting=true;
+                rex::app::RequestShutdown(title_loader::kRestartDashboard);
             }
             if (dash_seen && frames<dash_baseline) {
                 // A driver reset creates a new counter generation. Do not

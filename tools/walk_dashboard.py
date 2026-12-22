@@ -28,6 +28,7 @@ KEYS = {"up": "w", "down": "s", "left": "a", "right": "d", "A": "space", "B": "B
         "X": "x", "Y": "y", "LB": "q", "RB": "e", "LT": "1", "RT": "3", "back": "Tab",
         "start": "F10", "guide": "F9"}
 # "hub" leaves whatever is open, by B or the Guide button, until the hub's tabs show again.
+RESTARTED = "restarted"
 HUB = "hub"
 # "@settings" goes to that hub page, reading which tab is lit after every press: a bumper press
 # is lost now and then (run 51127576624 took the apps page for the settings).
@@ -60,7 +61,8 @@ def parse(text: str) -> list[tuple[str, list[tuple[str, list[str], float]]]]:
         if not colon or not sessions or not re.fullmatch(r"[a-z0-9-]+", name):
             raise ValueError(f"line {number}: expected 'name: keys [seconds]' in a session")
         for word in words:
-            if word not in KEYS and word != HUB and word[1:] not in (TABS if word[0] == "@" else ()):
+            if word not in KEYS and word not in (HUB, RESTARTED) and \
+                    word[1:] not in (TABS if word[0] == "@" else ()):
                 raise ValueError(f"line {number}: unknown key {word}")
         if name in [step[0] for step in sessions[-1][1]]:
             raise ValueError(f"line {number}: {name} is used twice")
@@ -83,6 +85,9 @@ def lit_tab(shot: Path) -> str | None:
                            capture_output=True).stdout.decode("utf-8", "replace").lower().split()
     found = [tab for tab in TABS if tab in words]
     return found[0] if len(found) == 1 else None
+
+
+JOINED = r"^METRO_LIVE join live_signin=0x0$"
 
 
 class Session:
@@ -123,11 +128,19 @@ class Session:
             time.sleep(0.5)
         return False
 
-    def logged(self, pattern: str) -> bool:
-        return self.log.exists() and \
-            re.search(pattern, self.log.read_text(errors="replace"), re.M) is not None
+    def logged(self, pattern: str) -> int:
+        return len(re.findall(pattern, self.log.read_text(errors="replace"), re.M)) \
+            if self.log.exists() else 0
 
-    def start(self) -> bool:
+    def restarted(self) -> None:
+        """Wait for the launcher to start the dashboard again (metro_live.RESTART_DASHBOARD)."""
+        signed_in = self.logged(JOINED)
+        if not self.wait_for(lambda: not self.alive(), 60):
+            print(f"{self.name}: the dashboard did not start again", flush=True)
+        elif not self.start(signed_in + 1):
+            print(f"{self.name}: the second dashboard did not sign in", flush=True)
+
+    def start(self, joins: int = 1) -> bool:
         def find():
             found = subprocess.run(["pgrep", "-P", str(self.launcher.pid), "-f", "dash_17559"],
                                    capture_output=True, text=True).stdout.split()
@@ -135,7 +148,7 @@ class Session:
             return self.host is not None
         if not self.wait_for(find, 90):
             return False
-        if not self.wait_for(lambda: self.logged(r"^METRO_LIVE join live_signin=0x0$"), 240):
+        if not self.wait_for(lambda: self.logged(JOINED) >= joins, 240):
             return False
         time.sleep(15)
         found = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(self.host)],
@@ -273,7 +286,8 @@ def main() -> int:
                         if key[0] == "@":
                             session.go_to(key[1:])
                             continue
-                        {HUB: session.hub, "guide": session.open_guide}.get(
+                        {HUB: session.hub, "guide": session.open_guide,
+                         RESTARTED: session.restarted}.get(
                             key, lambda: session.press(key))()
                     time.sleep(wait)
                     rows.append(session.look(f"{number:02d}-{step}", keys))

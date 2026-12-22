@@ -1,4 +1,5 @@
 # Sessions for tools/walk_dashboard.py: "name: keys [seconds to wait before looking]".
+# "restarted" waits for the dashboard to be started again and to sign in.
 # The 2013 home starts on Open Tray with bing to its left.
 [tabs]
 social: @social
@@ -53,7 +54,7 @@ back-4: B
 
 [tv]
 tv: @tv
-xbox-video: right A 20
+xbox-video: right A restarted 5
 back-1: hub
 
 [apps]

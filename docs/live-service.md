@@ -511,4 +511,10 @@ With the Epix root on https, `xtoken.py`, `XeGetAccountInfo` and the member's si
 - Search: 80004005 comes from the console. Dash.Search calls `XexGetModuleHandle(-1)` for its own module, to open `DashSearch.xzp#SearchAppStrings.xus` from it, and the SDK read -1 as a name's address. SDK bbf7e259 finds the module from the caller's return address, as retail 8007D320, 8007D208 and 8007B498 do.
 - Browse Apps waits for ever: the only copy of `DashAppsMP.xml` left has no channels. The service now composes the page from the app tiles of the other archived pages (`epix.apps_page`): real names, pictures and commands, our selection.
 - The store pages read the media catalogue (`eds.xboxlive.com/media/...`) as XML: `Marketplace.Query` sends no Accept header and calls `MPXml.ParseXml`. The service had answered JSON. An app's page (`Details?ids=...&mediaGroup=AppType`) now gets the name, title id and picture on the app's archived tile; there is no description, rating or offer to give.
-- Xbox Video is a title of its own (`Title.Zune.xex`), which XAM starts in the dashboard's place. This project cannot switch titles yet. `XexVerifyImageHeaders` had reported success and left the screen black; SDK c674ef50 fails the launch explicitly.
+- Xbox Video is a title of its own (`Title.Zune.xex`), which XAM starts in the dashboard's place. This project cannot switch titles yet. `XexVerifyImageHeaders` had reported success and left the screen black; SDK c674ef50 refuses the launch.
+
+## Walk run 51153870107 and Windows boot 51161623813 (2026-12-22)
+
+- Search opens from Games and Apps, with its keyboard (SDK bbf7e259). There is no catalogue, so it finds nothing. Browse Apps shows the archived apps.
+- Windows, package 51153854077: the original animation played to its end, handed over, signed in, took buttons and closed with code 0. The test slows the guest's clock to a quarter while the animation plays, for software rendering.
+- Xbox Video still left the screen black. XAM did take its failure path (816A0700): a request to start the dashboard, stored at loader+0x350 with the event at +0x320 (8169E120) for the loader's thread, which this host does not run. The host now watches that event and ends with code 77, and `metro_live.py` starts the dashboard again without the animation.

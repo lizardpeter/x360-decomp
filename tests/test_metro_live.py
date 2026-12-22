@@ -1,4 +1,6 @@
 """The packaged Live launcher (tools/metro_live.py), run from a package folder."""
+import contextlib
+import io
 import json
 import re
 import shutil
@@ -7,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -100,6 +103,21 @@ class MetroLiveTest(unittest.TestCase):
         seen = json.loads((self.folder / "metro-live.log").read_text().splitlines()[-1])
         self.assertEqual(seen["env"]["X360_METRO_INTRO"], "1")
         self.assertEqual(seen["record"], 0x17C)
+
+    def test_the_dashboard_is_started_again_when_the_console_asks(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import metro_live
+        header = (ROOT / "tools/native/metro_aot_boot.hpp").read_text()
+        self.assertIn(f"kRestartDashboard={metro_live.RESTART_DASHBOARD};", header)
+        def run(codes, seconds):
+            asked, times = [], iter(t for n in range(9) for t in (n * 100, n * 100 + seconds))
+            with mock.patch.object(metro_live.time, "monotonic", lambda: next(times)), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                code = metro_live.run_dashboard(lambda first: (asked.append(first), codes.pop(0))[1])
+            return code, asked
+        self.assertEqual(run([77, 77, 0], 60), (0, [True, False, False]))
+        self.assertEqual(run([1], 60), (1, [True]))
+        self.assertEqual(run([77, 0], 3), (77, [True]))
 
     def test_layout_choice(self):
         self.stage()

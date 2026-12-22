@@ -194,6 +194,24 @@ def environment(record: Path, intro: bool = False) -> dict[str, str]:
     return env
 
 
+# The host's exit code when XAM asked for the dashboard to be started again
+# (metro_aot_boot.hpp, title_loader): a console does this in place, this program by a new start.
+RESTART_DASHBOARD = 77
+
+
+def run_dashboard(start) -> int:
+    """start(first) until it ends for another reason. One that ends at once is not repeated."""
+    first = True
+    while True:
+        begun = time.monotonic()
+        code = start(first)
+        if code != RESTART_DASHBOARD or time.monotonic() - begun < 15:
+            return code
+        print("The console went back to the dashboard: it is starting again. Xbox Video, Xbox Music "
+              "and games are programs of their own, which this one cannot run.", flush=True)
+        first = False
+
+
 def launch(exe: Path, arguments: list[str], intro: bool = False,
            gamertag: str | None = None) -> int:
     require_prepared()
@@ -207,15 +225,19 @@ def launch(exe: Path, arguments: list[str], intro: bool = False,
             record.write_bytes(accounts.account_info(accounts.create(gamertag)))
     user_root = CONSOLE / "user"
     user_root.mkdir(exist_ok=True)
-    extra = console_arguments(user_root)
+
+    def start(first: bool) -> int:
+        extra = console_arguments(user_root)
+        with (ROOT / "metro-live.log").open("w" if first else "a") as log:
+            return subprocess.run([str(exe), *arguments, *extra], cwd=exe.parent,
+                                  env=environment(record, intro and first), stdout=log,
+                                  stderr=subprocess.STDOUT).returncode
+
     service = start_service()
     try:
         print("The dashboard is starting. It signs the profile in about 20 seconds after Home "
               "appears; F9 opens the Guide.", flush=True)
-        with (ROOT / "metro-live.log").open("w") as log:
-            code = subprocess.run([str(exe), *arguments, *extra], cwd=exe.parent,
-                                  env=environment(record, intro), stdout=log,
-                                  stderr=subprocess.STDOUT).returncode
+        code = run_dashboard(start)
     finally:
         stop(service)
     print(f"Native host exit code: {code}. See metro-live.log and live-console\\live-service.log.")
