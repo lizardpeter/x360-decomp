@@ -951,6 +951,28 @@ class EpixLayoutTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             epix.genuine_file(b"\x01" * 0x200)
 
+    def test_browse_apps_is_composed_from_archived_tiles(self):
+        def slot(name, asset, param):
+            return (f"<slot><name>x</name><vui><visiblephrase>{name}</visiblephrase></vui><shallowimg>"
+                    f"http://epix.xbox.com/shaXam/0201/aa/bb/{asset}.JPG?v=1#a.JPG</shallowimg><onclick>"
+                    f"<cmd>EcNavToURI</cmd><param>{param}</param></onclick></slot>")
+        have, lost = "0" * 8 + "-0000-0000-0000-" + "0" * 12, "1" * 8 + "-0000-0000-0000-" + "0" * 12
+        pages = self.dir / "content" / epix.PAGES
+        (pages / "assets").mkdir(parents=True, exist_ok=True)
+        (pages / "assets" / f"{have}.jpg").write_bytes(b"x")
+        (pages / epix.APPS_PAGE).write_bytes(b"<manifest><surface>no</surface></manifest>")
+        self.assertNotIn(b"<channel>", epix.lookup("/epix/en-US/DashAppsMP.xml"))
+        (pages / "a.xml").write_text(
+            "<manifest>" + slot("Zed", have, "app:00000001")
+            + slot("Zed again", have, "appdetails:MediaId=66acd000-77fe-1000-9115-d80200000001")
+            + slot("An episode", have, "app:00000002?DeepLink=1") + slot("No picture", lost, "app:00000003")
+            + "".join(slot(f"App {n}", have, f"app:000001{n:02}") for n in range(8)) + "</manifest>")
+        page = ElementTree.fromstring(epix.lookup("/epix/en-US/DashAppsMP.xml"))
+        channels = page.findall("channel")
+        self.assertEqual([len(c.findall(".//slot")) for c in channels], [8, 1])
+        self.assertEqual(channels[1].findtext(".//visiblephrase"), "Zed")
+        self.assertEqual(page.findtext("defaultchannelid"), channels[0].findtext("id"))
+
     def test_switching_layouts(self):
         self.assertEqual(epix.layouts(), ["service", "classic", "current"])
         epix.use_layout("classic")

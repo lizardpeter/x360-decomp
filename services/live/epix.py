@@ -322,6 +322,58 @@ def search_settings() -> bytes:
     return (f"<manifest><channel><metadata>{properties}</metadata></channel></manifest>").encode()
 
 
+# Browse Apps. The one copy of DashAppsMP.xml left has no channels: Microsoft had emptied the page by
+# then, and the dashboard waits for ever on a page with nothing in it (walk run 51143847775). The
+# other archived pages still show many apps, so the service composes the page from those tiles: the
+# app's own name, picture and command, on the template of Microsoft's own page of all the sports
+# apps (exl-xboxsportsallapps.xml: template6hd, eight tiles a channel).
+APPS_PAGE = "DashAppsMP.xml"
+APPS_PER_CHANNEL = 8
+APP_SLOT = re.compile(r"<slot[ >](?:(?!</slot>).)*</slot>", re.S)
+APP_COMMAND = re.compile(r"<param>((?:app|appdetails):(?:MediaId=)?"
+                         r"(?:66acd000-77fe-1000-9115-d802)?([0-9a-f]{8});?)</param>", re.I)
+APP_NAME = re.compile(r"<visiblephrase>\s*([^<]*?)\s*</visiblephrase>")
+APP_IMAGE = re.compile(r"<shallowimg>([^<]*?([0-9a-f-]{36}\.(?:jpe?g|png))[^<]*)</shallowimg>", re.I)
+
+
+def app_tiles(folders: list[Path]) -> list[tuple[str, str, str]]:
+    """(name, picture URL, command) of each app the pages in the folders open, one per title, by
+    name. Only tiles that open the app itself, have a name and show a picture that is staged."""
+    found: dict[str, tuple[str, str, str]] = {}
+    for folder in folders:
+        for page in sorted(folder.glob("*.xml")):
+            for slot in APP_SLOT.findall(page.read_bytes().decode("utf-8", "ignore")):
+                command, name, image = (r.search(slot) for r in (APP_COMMAND, APP_NAME, APP_IMAGE))
+                if not (command and name and name[1] and image):
+                    continue
+                if not any((f / "assets" / image[2].lower()).is_file() for f in folders):
+                    continue
+                found.setdefault(command[2].lower(), (name[1], image[1], command[1]))
+    return sorted(found.values(), key=lambda tile: tile[0].lower())
+
+
+def apps_page(folders: list[Path]) -> bytes | None:
+    tiles = app_tiles(folders)
+    if not tiles:
+        return None
+    channels = []
+    for start in range(0, len(tiles), APPS_PER_CHANNEL):
+        groups = "".join(
+            f"<slotgroup><slot><name>{name}</name><vui><visiblephrase>{name}</visiblephrase>"
+            f"<phrase>{name}</phrase></vui><shallowimg>{image}</shallowimg><onclick>"
+            "<button>A</button><helptext>Select</helptext><action>EpixCmd</action>"
+            f"<cmd>EcNavToURI</cmd><param>{command}</param></onclick></slot></slotgroup>"
+            for name, image, command in tiles[start:start + APPS_PER_CHANNEL])
+        channels.append(f"<channel><id>apps_{len(channels) + 1}</id>"
+                        '<channeldef layouttemplate="epix://template6hd.xur"><type>online</type>'
+                        f"{groups}</channeldef></channel>")
+    return ('<?xml version="1.0" encoding="utf-8"?>\r\n<manifest><id>DashAppsMP</id>'
+            "<culture>en-US</culture><defaultchannelid>apps_1</defaultchannelid>"
+            "<infomode>Description</infomode>"
+            "<description>DashAppsMP</description><description2>browse apps</description2>"
+            f"<surface>no</surface>{''.join(channels)}</manifest>").encode("utf-8")
+
+
 def lookup(path: str) -> bytes | None:
     """The file for a request under PATH_PREFIX: <locale>/<name>. One layout serves every
     locale; the dashboard's own resource strings are localized on the console."""
@@ -335,6 +387,10 @@ def lookup(path: str) -> bytes | None:
     layout = current_layout()
     if layout == SERVICE_LAYOUT:
         return home_manifest() if parts[1] == HOME_MANIFEST else None
+    if parts[1] == APPS_PAGE:
+        page = apps_page([CONTENT / PAGES, CONTENT / "epix" / layout])
+        if page:
+            return page
     file = CONTENT / "epix" / layout / parts[1]
     if not file.is_file():
         file = CONTENT / PAGES / parts[1]

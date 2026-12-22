@@ -501,6 +501,13 @@ Not working:
 With the Epix root on https, `xtoken.py`, `XeGetAccountInfo` and the member's sign-in event in guest memory:
 
 - My Pins opens and shows its empty page. The Activity Feed trades its tokens, asks for the feed and shows "There's no activity to show right now".
-- Privacy & Online Settings opens. It shows the member as **Child**, although the service answers with the adult group; the page's reading of `GetParentalControls` or `GetUserParentalControlGroup` is not matched yet.
-- Search still ends in 80004005 (`80004005-8af3094f-a5449533`), now after its `fields` requests are answered, so the settings file is no longer the only cause.
-- Account still loads without end, and the second Settings tile ends in 807b0194: `/media/{locale}/Details` has no handler, and `Guide.MP.Purchase.xex` is not among the staged files.
+- Privacy & Online Settings opens. It showed the member as **Child**: the service had the group numbers reversed (retail: adult 0, teen 1, child 2).
+- Search still ends in 80004005 (`80004005-8af3094f-a5449533`).
+- A lost button press put this run's "settings" steps on the Apps page. What it called Account loading without end was Browse Apps, and the 807b0194 page was an app's tile, not Settings. `walk_dashboard.py` now reads which hub tab is lit (`@settings`).
+
+## Walk run 51143847775 (2026-12-22)
+
+- Account Management opens and lists Xbox LIVE Gold. Privacy shows Adult. System Settings, Profile, Preferences, Family, My Apps, My Games and Browse Games open.
+- Search: 80004005 comes from the console. Dash.Search calls `XexGetModuleHandle(-1)` for its own module, to open `DashSearch.xzp#SearchAppStrings.xus` from it, and the SDK read -1 as a name's address. SDK bbf7e259 finds the module from the caller's return address, as retail 8007D320, 8007D208 and 8007B498 do.
+- Browse Apps waits for ever: the only copy of `DashAppsMP.xml` left has no channels. The service now composes the page from the app tiles of the other archived pages (`epix.apps_page`): real names, pictures and commands, our selection.
+- Xbox Video is a title of its own (`Title.Zune.xex`), which XAM starts in the dashboard's place. This project cannot switch titles yet. `XexVerifyImageHeaders` had reported success and left the screen black; SDK c674ef50 fails the launch explicitly.
