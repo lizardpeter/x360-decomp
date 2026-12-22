@@ -55,7 +55,12 @@ jobs:
             $loader = Get-ChildItem C:\msys64\ucrt64\bin -Filter "*vulkan-1.dll" | Select-Object -First 1
             Copy-Item $loader.FullName "$package\vulkan-1.dll"
           }
-          $env:PATH += ";C:\msys64\ucrt64\bin"
+          # The loader finds a driver's own libraries beside the program, not on PATH.
+          Get-Content $icd.FullName
+          $needed = C:\msys64\usr\bin\bash.exe -lc "ldd /ucrt64/bin/vulkan_lvp.dll" | Select-String "/ucrt64/bin/(\S+)" | ForEach-Object { $_.Matches[0].Groups[1].Value }
+          foreach ($file in $needed) { Copy-Item "C:\msys64\ucrt64\bin\$file" $package }
+          "driver libraries: $($needed -join ' ')"
+          $env:VK_LOADER_DEBUG = "error,warn,driver"
           $env:X360_METRO_GUIDE_TRACE = "1"
           $arguments = @("tools\metro_live.py","launch")
           if ("${{ inputs.intro }}" -eq "true") { $arguments += "--intro" }
