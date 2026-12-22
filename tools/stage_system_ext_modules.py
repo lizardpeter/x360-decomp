@@ -124,6 +124,20 @@ def online_slug(name: str) -> str:
     return name.lower().replace(".", "_")
 
 
+def input_path(name: str) -> str:
+    """Where codegen reads a module, under inputs/. It names the native library after the file
+    (DeriveTargetNameFromFilePath), so the online modules get a "sop." prefix: otherwise
+    Dash.Search.xex and dash.search.lex differ only in case, one file on Windows."""
+    if name in ONLINE:
+        return f"sop/{ONLINE_VERSION}/sop.{name.lower()}"
+    return f"sep/{VERSION}/{name}.xex"
+
+
+def library(name: str) -> str:
+    """The native library of a module, without the platform's prefix and extension."""
+    return "dash_17559_" + Path(input_path(name)).stem.replace(".", "_")
+
+
 PREVIOUS = ["metro_xam", "metro_hud", "metro_bootanim", "metro_signin", "metro_deviceselector",
             "metro_vk", "metro_gamerprofile", "metro_createprofile"]
 
@@ -236,14 +250,14 @@ def manifest_blocks() -> str:
     return "".join(f'''
 [[modules]]
 project_name = "{project(name)}"
-file_path = "inputs/sep/{VERSION}/{name}.xex"
+file_path = "inputs/{input_path(name)}"
 guest_path = "sep/{VERSION}/{name}.xex"
 out_directory_path = "generated_sep_{name.lower().replace(".", "_")}"
 is_dll = true
 ''' for name in SPECS) + "".join(f'''
 [[modules]]
 project_name = "metro_sop_{online_slug(name)}"
-file_path = "inputs/sop/{ONLINE_VERSION}/{name.lower()}"
+file_path = "inputs/{input_path(name)}"
 guest_path = "sap/online/{ONLINE_VERSION}/{name.lower()}"
 out_directory_path = "generated_sop_{online_slug(name)}"
 is_dll = true
@@ -270,8 +284,7 @@ def stage(partition: Path, folder: Path, lzx: Path) -> dict:
     for name in modules():
         raw = module_bytes(partition, name)
         report["modules"][name] = verify(name, raw, lzx, exports)
-        target = (folder / "inputs" / "sop" / ONLINE_VERSION / name.lower() if name in ONLINE else
-                  folder / "inputs" / "sep" / VERSION / f"{name}.xex")
+        target = folder / "inputs" / input_path(name)
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists() and sha(target.read_bytes()) != spec(name)[0]:
             raise ValueError(f"staged module differs: {name}")

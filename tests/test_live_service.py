@@ -603,21 +603,18 @@ class WebTest(unittest.TestCase):
 
 class ValidateCertificateTest(unittest.TestCase):
     def test_trusts_only_certificates_from_the_web_ca(self):
-        import subprocess
+        import ssl
         import web
         import xsig
         with tempfile.TemporaryDirectory() as folder:
             ca, cert, _ = web.ensure_certificates(Path(folder))
-            der = subprocess.run(["openssl", "x509", "-in", str(cert), "-outform", "DER"],
-                                 capture_output=True, check=True).stdout
+            der = ssl.PEM_cert_to_DER_cert(cert.read_text())
             status, body, headers = xsig.validate_certificate_response(
                 struct.pack("<H", len(der)) + der, ca)
             self.assertEqual(status, "200 OK")
             result, expiry = struct.unpack("<IQ", body)
             self.assertEqual(result, 0)
             self.assertGreater(expiry, 0x01D0000000000000)
-            ca_der = subprocess.run(["openssl", "x509", "-in", str(ca), "-outform", "DER"],
-                                    capture_output=True, check=True).stdout
             other = Path(folder) / "other"
             other.mkdir()
             other_ca, _, _ = web.ensure_certificates(other)
@@ -625,7 +622,10 @@ class ValidateCertificateTest(unittest.TestCase):
                 struct.pack("<H", len(der)) + der, other_ca)
             self.assertEqual(status, "403 Forbidden")
             self.assertEqual(headers["X-Err"], "0x80090325")
-            self.assertTrue(ca_der)
+            tampered = der[:-1] + bytes([der[-1] ^ 1])
+            status, _, _ = xsig.validate_certificate_response(
+                struct.pack("<H", len(tampered)) + tampered, ca)
+            self.assertEqual(status, "403 Forbidden")
         with self.assertRaises(xsig.XsigError):
             xsig.parse_certificate(b"\x05\x00abc")
 

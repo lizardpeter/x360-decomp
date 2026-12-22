@@ -397,3 +397,34 @@ machine account (XEMACS), Kerberos AS (XEAS) and TGS (XETGS), then the gateway.
   the pre-release hub is the Madrid (2011 update) beta channel the file carries unconditionally.
   The manifest also names afplayer.xex as a system extension, which 17559's system online manifest
   does not list. Why its Open Tray tile draws without the disc icon is not yet known.
+
+## On Windows: Launch Live.cmd
+
+Until December 2026 only the Linux captures ran the dashboard signed in; the Windows package had
+neither the service nor the system partitions and their modules. With the profile modules it now
+ships all of it (tools/package_metro_windows.py):
+
+- `Prepare Live.cmd` makes a private Python environment, runs `tools/metro_live.py prepare`
+  (the pinned originals, staged with the tools the captures use) and starts the service once.
+- `Launch Live.cmd` runs `metro_live.py launch`: a fresh copy of both system partitions, the hard
+  drive's gamer pictures, the member's account (issued on the first launch and kept), the service
+  on 127.0.0.1 and the dashboard with the live-signin capture's options, less its traces.
+- `Home Layout.cmd` lists and chooses the layouts.
+
+Three things stood in the way of Windows:
+
+- Dash.Search.xex (system partition) and Dash.Search.lex (online) gave native libraries that
+  differ only in case, one file there. The online modules' libraries are now `dash_17559_sop_*`.
+- web.py and xsig.py ran the `openssl` command. They now use `cryptography`, which refuses to sign
+  certificates with SHA-1, so web.py signs the certificate body itself; the certificates have the
+  same DER structure as before (compared field by field with an `openssl ca` pair).
+- The default asyncio loop stops reading a UDP socket after a send to a closed console fails; the
+  service uses the selector loop on Windows.
+
+The Windows workflow builds the modules, then prepares the content and starts the service from a
+copy of the package. The dashboard itself has not been seen on screen on Windows by the project:
+the CI host has no Vulkan GPU.
+
+The profile-creation capture ends with "Some Xbox Live content is temporarily unavailable"
+(8B010008). That is the faithful build refusing the service's unsigned home, as described above,
+not a fault of the new profile: that capture does not set X360_METRO_UNSIGNED_EPIX.

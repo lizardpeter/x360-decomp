@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
-from package_metro_windows import pe_identity,binary_files,REQUIRED,PROFILE_DLLS,LAUNCH,IMPORT_PROFILE,package
+from package_metro_windows import pe_identity,binary_files,REQUIRED,PROFILE_DLLS,SYSTEM_DLLS,LIVE_SUPPORT,LAUNCH,IMPORT_PROFILE,package
 
 def pe(path,machine=0x8664,magic=0x20b,dll=False):
     data=bytearray(128);data[:2]=b"MZ"
@@ -45,7 +45,10 @@ class TestWindowsPackage(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"missing original profile DLLs"):
                 binary_files(root,True)
             for name in PROFILE_DLLS:pe(root/name,dll=True)
-            self.assertEqual({p.name for p in binary_files(root,True)},REQUIRED|PROFILE_DLLS)
+            with self.assertRaisesRegex(ValueError,"missing system module DLLs"):
+                binary_files(root,True)
+            for name in SYSTEM_DLLS:pe(root/name,dll=True)
+            self.assertEqual({p.name for p in binary_files(root,True)},REQUIRED|PROFILE_DLLS|SYSTEM_DLLS)
             with self.assertRaisesRegex(ValueError,"unexpected original profile DLLs"):
                 binary_files(root)
             (root/next(iter(PROFILE_DLLS))).unlink()
@@ -117,3 +120,16 @@ class TestWindowsPackage(unittest.TestCase):
         self.assertIn('if /i "%~1"=="storage-preflight" goto storagepreflight',LAUNCH)
         self.assertIn(':storagepreflight\nset X360_METRO_PROFILE_MODULE_PREFLIGHT=\nrem Explicit verification requires at least one parsed imported package.\nset X360_METRO_PROFILE_STORAGE_PREFLIGHT=2\ngoto runpreflight',LAUNCH)
         self.assertIn(':runpreflight\nset X360_METRO_TEXT_PREFLIGHT=1\nset X360_METRO_BOOT=\nset X360_METRO_INTRO=',LAUNCH)
+
+    def test_system_module_names_differ_without_case(self):
+        from stage_system_ext_modules import library,modules
+        self.assertEqual(len({library(n).lower() for n in modules()}),len(modules()))
+        self.assertEqual(len(SYSTEM_DLLS),14)
+        self.assertFalse(SYSTEM_DLLS&(REQUIRED|PROFILE_DLLS))
+
+    def test_live_launcher_ships_its_service(self):
+        self.assertIn('if /i "%~1"=="live" goto live',LAUNCH)
+        self.assertIn('tools\\metro_live.py launch "%CD%\\dash_17559.exe"',LAUNCH)
+        for name in ("tools/metro_live.py","services/live/server.py","services/live/keys/xmacs_private.pem"):
+            self.assertIn(name,LIVE_SUPPORT)
+        self.assertFalse([n for n in LIVE_SUPPORT if "state" in n or "\\" in n])

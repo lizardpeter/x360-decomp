@@ -22,3 +22,8 @@ __pycache__/
 /profile-storage/
 /user-data/
 /local-profiles/
+
+# tools/metro_live.py, when run from the repository
+/live-console/
+/live-python/
+/metro-live.log

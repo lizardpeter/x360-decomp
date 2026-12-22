@@ -156,3 +156,8 @@ Both failing steps were the capture's, not the guest's:
   (`keyboard_focus_not_found`). `tools/metro_keyboard_focus.py` judges every key by its median
   colour and knows both highlights; on that run's last frame it reads row 3, column 7. Whether a
   run failed depended on the random name, so earlier passes do not contradict this.
+
+Integrated run 50935132035 confirms both: all four directions change Home (two reversible pairs),
+the Guide opens over it and closes back to the same frame, and the profile flow ran from the typed
+name through the avatar choice to the signed-in profile (`sign_in_verified=true`). Only the boot
+animation transition step still fails, for the reason above.

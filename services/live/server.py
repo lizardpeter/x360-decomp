@@ -506,6 +506,10 @@ async def main() -> int:
 
 if __name__ == "__main__":
     try:
-        sys.exit(asyncio.run(main()))
+        # Windows' default (proactor) loop stops reading a UDP socket after one failed send to a
+        # console that has closed; the selector loop reports it and goes on.
+        factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+        with asyncio.Runner(loop_factory=factory) as runner:
+            sys.exit(runner.run(main()))
     except KeyboardInterrupt:
         pass

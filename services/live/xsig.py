@@ -19,9 +19,12 @@ from __future__ import annotations
 import datetime
 import logging
 import struct
-import subprocess
-import tempfile
 from pathlib import Path
+
+from cryptography import x509
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding
 
 LOG = logging.getLogger("live")
 
@@ -46,28 +49,24 @@ def parse_certificate(body: bytes) -> bytes:
 
 
 def issued_by(certificate: bytes, ca_cert: Path) -> tuple[bool, str]:
-    """Whether the CA issued the certificate (openssl verifies the signature), and why not."""
-    with tempfile.NamedTemporaryFile(suffix=".der") as der:
-        der.write(certificate)
-        der.flush()
-        pem = subprocess.run(["openssl", "x509", "-inform", "DER", "-in", der.name],
-                             capture_output=True)
-        if pem.returncode:
-            return False, pem.stderr.decode(errors="replace").strip()
-        check = subprocess.run(["openssl", "verify", "-CAfile", str(ca_cert),
-                                "-attime", str(int(datetime.datetime(2020, 1, 1).timestamp()))],
-                               input=pem.stdout, capture_output=True)
-    return check.returncode == 0, (check.stdout + check.stderr).decode(errors="replace").strip()
+    """Whether the CA issued the certificate (issuer name and signature), and why not."""
+    # The CA signs RSA with SHA-1 only (web.py), so that is the one signature accepted.
+    try:
+        subject = x509.load_der_x509_certificate(certificate)
+        issuer = x509.load_pem_x509_certificate(ca_cert.read_bytes())
+        if subject.issuer != issuer.subject:
+            return False, "another issuer"
+        issuer.public_key().verify(subject.signature, subject.tbs_certificate_bytes,
+                                   padding.PKCS1v15(), hashes.SHA1())
+    except InvalidSignature:
+        return False, "the CA did not sign it"
+    except ValueError as error:
+        return False, str(error)
+    return True, "signature verified"
 
 
 def not_after_filetime(certificate: bytes) -> int:
-    with tempfile.NamedTemporaryFile(suffix=".der") as der:
-        der.write(certificate)
-        der.flush()
-        out = subprocess.run(["openssl", "x509", "-inform", "DER", "-in", der.name, "-noout",
-                              "-enddate"], capture_output=True, text=True, check=True).stdout
-    when = datetime.datetime.strptime(out.strip().split("=", 1)[1], "%b %d %H:%M:%S %Y %Z")
-    when = when.replace(tzinfo=datetime.timezone.utc)
+    when = x509.load_der_x509_certificate(certificate).not_valid_after_utc
     return int((when - FILETIME_EPOCH).total_seconds()) * 10_000_000
 
 

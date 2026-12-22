@@ -5,7 +5,11 @@ import hashlib
 import json
 import shutil
 import struct
+import sys
 from pathlib import Path
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from stage_system_ext_modules import library,modules
 
 ROOT=Path(__file__).resolve().parents[1]
 REQUIRED={"dash_17559.exe","dash_17559_xam.dll","dash_17559_hud.dll","dash_17559_bootanim.dll",
@@ -13,6 +17,13 @@ REQUIRED={"dash_17559.exe","dash_17559_xam.dll","dash_17559_hud.dll","dash_17559
           "rexapu.dll","rexhid.dll","rexui.dll","rexgpu.dll","rexxam.dll",
           "rexgpu-xenos-vulkan.dll","rexapu-sdl3.dll","rexhid-sdl3.dll","rexui-sdl3.dll","sdl3.dll"}
 PROFILE_DLLS={f"dash_17559_{name}.dll" for name in ("signin","deviceselector","vk","gamerprofile","createprofile")}
+# The system extended partition's and the online system modules (stage_system_ext_modules.py).
+SYSTEM_DLLS={library(name).lower()+".dll" for name in modules()}
+# What Prepare Live.cmd and Launch Live.cmd need: the staging tools and the Live service.
+LIVE_SUPPORT=("tools/metro_live.py","tools/stage_system_ext_partition.py","tools/stage_system_aux_partition.py",
+              "tools/stage_live_content.py","tools/stage_hdd_content.py","analysis/archives/system_update.json",
+              *sorted(str(p.relative_to(ROOT)).replace("\\","/") for p in (ROOT/"services"/"live").glob("*.py")),
+              *sorted(str(p.relative_to(ROOT)).replace("\\","/") for p in (ROOT/"services"/"live"/"keys").glob("*.pem")))
 SUPPORT=("target.toml","tools/fetch_originals.py","tools/prepare_recompilation.py","tools/pirs.py",
          "tools/stage_dashboard_runtime.py","tools/prepare_windows_inputs.py","tools/stage_metro_profile.py","docs/native-offline-profiles.md","analysis/pirs_17559/members.json")
 def pe_identity(path):
@@ -42,6 +53,11 @@ def binary_files(folder,profile_modules=False):
         raise ValueError("missing original profile DLLs: "+", ".join(sorted(PROFILE_DLLS-present)))
     if not profile_modules and present:
         raise ValueError("unexpected original profile DLLs in baseline package")
+    system=names & SYSTEM_DLLS
+    if profile_modules and system!=SYSTEM_DLLS:
+        raise ValueError("missing system module DLLs: "+", ".join(sorted(SYSTEM_DLLS-system)))
+    if not profile_modules and system:
+        raise ValueError("unexpected system module DLLs in baseline package")
     return sorted(files,key=lambda p:p.name.lower())
 LAUNCH=r"""@echo off
 setlocal
@@ -79,6 +95,7 @@ if /i "%~1"=="1080p" (
 )
 if /i "%~1"=="intro" set X360_METRO_INTRO=1
 if /i "%~1"=="guide" goto guide
+if /i "%~1"=="live" goto live
 if /i "%~1"=="profile-preflight" goto profilepreflight
 if /i "%~1"=="storage-preflight" goto storagepreflight
 if /i "%~1"=="preflight" goto preflight
@@ -94,6 +111,16 @@ set "code=%ERRORLEVEL%"
 echo Native host exit code: %code%. See %METRO_LOG%.
 pause
 exit /b %code%
+:live
+if not exist "live-python\Scripts\python.exe" goto missinglive
+"%CD%\live-python\Scripts\python.exe" tools\metro_live.py launch "%CD%\dash_17559.exe" --title.game_root="%CD%\inputs" --title.entry=dash.xex --gpu.driver=vulkan --ui.fullscreen=false --ui.window_width=1280 --ui.window_height=720 %METRO_RENDER_ARGS% %METRO_VIDEO_ARGS% %METRO_SCALE_ARGS% %METRO_INPUT_ARGS% --log.level=info --log.flush_level=info
+set "code=%ERRORLEVEL%"
+pause
+exit /b %code%
+:missinglive
+echo Run Prepare Live.cmd first.
+pause
+exit /b 1
 :storagepreflight
 set X360_METRO_PROFILE_MODULE_PREFLIGHT=
 rem Explicit verification requires at least one parsed imported package.
@@ -152,6 +179,52 @@ python tools\prepare_windows_inputs.py
 :result
 set "code=%ERRORLEVEL%"
 echo Input preparation exit code: %code%
+pause
+exit /b %code%
+"""
+PREPARE_LIVE=r"""@echo off
+setlocal
+cd /d "%~dp0"
+if exist "live-python\Scripts\python.exe" goto packages
+py -3 --version >nul 2>&1
+if errorlevel 1 goto python
+py -3 -m venv live-python
+goto created
+:python
+python -m venv live-python
+:created
+if errorlevel 1 goto failed
+:packages
+"%CD%\live-python\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check cryptography
+if errorlevel 1 goto failed
+"%CD%\live-python\Scripts\python.exe" tools\metro_live.py prepare
+if errorlevel 1 goto failed
+"%CD%\live-python\Scripts\python.exe" tools\metro_live.py check
+if errorlevel 1 goto failed
+echo Ready. Run Launch Live.cmd.
+pause
+exit /b 0
+:failed
+echo Live preparation failed; see the message above.
+pause
+exit /b 1
+"""
+HOME_LAYOUT=r"""@echo off
+setlocal
+cd /d "%~dp0"
+if not exist "live-python\Scripts\python.exe" (
+    echo Run Prepare Live.cmd first.
+    pause
+    exit /b 1
+)
+set "METRO_LAYOUT=%~1"
+if defined METRO_LAYOUT goto choose
+"%CD%\live-python\Scripts\python.exe" tools\metro_live.py layout
+set /p "METRO_LAYOUT=Layout to use (Enter keeps the current one): "
+if not defined METRO_LAYOUT exit /b 0
+:choose
+"%CD%\live-python\Scripts\python.exe" tools\metro_live.py layout "%METRO_LAYOUT%"
+set "code=%ERRORLEVEL%"
 pause
 exit /b %code%
 """
@@ -218,6 +291,29 @@ dash_17559.exe --title.game_root="%CD%\\inputs" --title.entry=dash.xex --gpu.dri
 No original firmware file is included in the downloadable artifact. The
 local setup script checks exact sizes and SHA-256 digests before staging.
 """
+LIVE_README="""
+Signed in to Live (Launch Live.cmd):
+Launch Live.cmd runs the dashboard as a complete 17559 console signed in to the
+project's own Live service, which it starts on this computer (127.0.0.1 only; it
+never contacts Microsoft's servers). After Prepare Inputs.cmd:
+
+1. Run Prepare Live.cmd once. It makes a private Python environment in
+   live-python, downloads the pinned system partition files, home layouts and
+   gamer pictures (about 340 MB) and checks that the service starts.
+2. Run Launch Live.cmd. The first launch asks for a gamertag, creates the
+   profile and signs it in; later launches sign the same profile in. Sign-in
+   follows about 20 seconds after Home appears.
+3. Home Layout.cmd lists the home layouts and switches between them (2013,
+   2012, 2011, classic, current, service), also while the dashboard runs.
+
+The profile, account and partition copies are in live-console and
+services\\live\\state; delete both to start over. The home is served without
+Microsoft's signature, which this launcher alone allows (an enhanced-build
+option). This path is verified in CI on Linux with software rendering; on
+Windows only the build, the preparation and the service are checked, not the
+dashboard on screen. If it fails, keep metro-live.log and
+live-console\\live-service.log.
+"""
 def package(folder,output,commit,sdk_source,profile_modules=False):
     files=binary_files(folder,profile_modules)
     if output.exists():raise ValueError("package output must be fresh")
@@ -229,7 +325,7 @@ def package(folder,output,commit,sdk_source,profile_modules=False):
         shutil.copy2(src,dst)
         rows.append({"file":dst.name,"bytes":dst.stat().st_size,
                      "sha256":hashlib.sha256(dst.read_bytes()).hexdigest(),**info})
-    for rel in SUPPORT:
+    for rel in SUPPORT+(LIVE_SUPPORT if profile_modules else ()):
         dst=output/rel;dst.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(ROOT/rel,dst)
     licenses=output/"licenses"
@@ -248,17 +344,22 @@ def package(folder,output,commit,sdk_source,profile_modules=False):
     if profile_modules:
         launchers.update({
             "Launch Guide Diagnostic.cmd":'@echo off\ncall "%~dp0launch.cmd" guide\n',
+            "Prepare Live.cmd":PREPARE_LIVE,
+            "Launch Live.cmd":'@echo off\ncall "%~dp0launch.cmd" live\n',
+            "Home Layout.cmd":HOME_LAYOUT,
             "Verify Profile Modules.cmd":'@echo off\ncall "%~dp0launch.cmd" profile-preflight\n'})
     for name,text in launchers.items():
         (output/name).write_bytes(text.replace("\r\n","\n").replace("\n","\r\n").encode("ascii"))
     details=README
     if profile_modules:
+        details+=LIVE_README
         details+="\nThis diagnostic includes all five original native profile UI DLLs.\nVerify Profile Modules.cmd runs ten load/unload cycles without executing\ntheir entrypoints. Launch Guide Diagnostic.cmd enables the original XAM\nlaunch handshake and Guide traces. F9 requests the Guide. Guide display\nand profile sign-in are still under test.\n"
     (output/"README.txt").write_text(details,encoding="utf-8")
     (output/"windows-preflight.json").write_text(json.dumps({"passed":False,"status":"not_run","interactive_dashboard_verified":False},indent=2)+"\n")
     report={"commit":commit,"architecture":"Windows AMD64 PE32+","configuration":"Release",
             "original_inputs_included":False,"interactive_dashboard_verified":False,
             "profile_modules_included":profile_modules,"profile_module_dlls":sorted(PROFILE_DLLS) if profile_modules else [],
+            "system_module_dlls":sorted(SYSTEM_DLLS) if profile_modules else [],"live_launcher_included":profile_modules,
             "guide_verified":False,"sign_in_verified":False,"binaries":rows}
     (output/"native-package.json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps({"binaries":len(rows),"bytes":sum(r["bytes"] for r in rows),"commit":commit}))

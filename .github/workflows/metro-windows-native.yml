@@ -17,10 +17,13 @@ on:
       - 'tools/native/**'
       - 'tools/instrument_*.py'
       - 'tools/package_metro_windows.py'
+      - 'tools/metro_live.py'
+      - 'services/live/**'
       - 'tools/prepare_windows_inputs.py'
       - 'tools/lzx_adapter.c'
       - 'tools/fetch_originals.py'
       - 'tests/test_metro_windows_package.py'
+      - 'tests/test_metro_live.py'
       - 'analysis/**'
       - 'target.toml'
       - '.github/workflows/metro-windows-native.yml'
@@ -32,7 +35,7 @@ permissions:
 jobs:
   windows-x64:
     runs-on: windows-2022
-    timeout-minutes: 120
+    timeout-minutes: 240
     env:
       METRO_PROFILE_MODULES: ${{ (github.event_name == 'push' || inputs.profile_modules) && '1' || '0' }}
     defaults:
@@ -46,7 +49,13 @@ jobs:
         with:
           python-version: '3.12'
       - name: Validate Windows package scripts
-        run: python -m unittest discover -s tests -p test_metro_windows_package.py
+        run: |
+          python -m pip install cryptography
+          python -m unittest discover -s tests -p test_metro_windows_package.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p test_metro_live.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p test_live_service.py
       - name: Verify original input and patch tests
         run: |
           python -m unittest discover -s tests -p test_metro_xam_aot.py
@@ -104,6 +113,14 @@ jobs:
         if: env.METRO_PROFILE_MODULES == '1'
         run: |
           python tools/stage_metro_profile_modules.py --integrated build/fixed-imports/dash_17559 --receipt build/receipts/windows-profile-integration.json
+      - name: Stage the system extended partition's and online system modules
+        if: env.METRO_PROFILE_MODULES == '1'
+        run: |
+          python tools/fetch_originals.py --only system_update --only system_online_luaext --only system_online_dash_search --only system_online_dash_social --only system_online_dash_contentexplorer --only system_online_dash_mp_core
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/stage_system_ext_partition.py --output build/system-ext-partition --receipt build/receipts/windows-system-ext-partition.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/stage_system_ext_modules.py --partition build/system-ext-partition --integrated build/fixed-imports/dash_17559 --lzx build/lzx_adapter.dll --receipt build/receipts/windows-system-ext-modules.json
       - name: Set up persistent native compiler cache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
@@ -214,6 +231,16 @@ jobs:
         run: |
           $folder = (Resolve-Path build/fixed-imports/dash_17559).Path
           python tools/verify_metro_profile_storage.py --host build/metro-win64/dash_17559.exe --inputs "$folder/inputs" --fixture build/sdk-source/tests/fixtures/filesystem/stfs_con.bin --output build/receipts/windows-synthetic-profile-storage.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Prepare Live content and start the Live service from the package
+        if: steps.package.outcome == 'success' && env.METRO_PROFILE_MODULES == '1'
+        run: |
+          # A copy: what this downloads must not reach the uploaded package.
+          Copy-Item -Recurse build/metro-win64 build/metro-win64-live-check
+          python build/metro-win64-live-check/tools/metro_live.py prepare
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python build/metro-win64-live-check/tools/metro_live.py check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload native Windows binaries (even if mapping preflight fails)
