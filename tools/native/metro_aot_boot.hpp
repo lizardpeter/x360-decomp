@@ -396,7 +396,11 @@ namespace live_account {
 inline constexpr rex::u32 kProfileCreate=0x816DC468, kGetCreationStatus=0x816D78A0,
     kCreateEnumerator=0x816DB860, kEnumerate=0x816D7860, kSaveAccountInfo=0x816DAFC8,
     kLoadAccountInfo=0x816DB020, kUserLogon=0x8199C630,
-    kSetUserPresetWindowsLiveCreds=0x816DD1F0, kGuideReady=0x81AAC264, kWriteGamerTile=0x81670E08;
+    kSetUserPresetWindowsLiveCreds=0x816DD1F0, kGuideReady=0x81AAC264, kWriteGamerTile=0x81670E08,
+    kAvatarGetMetadataLocalUser=0x81674950, kShowAvatarMiniCreatorUI=0x816C45F8;
+// What XamAvatarGetMetadataLocalUser answers for a member who has not chosen an avatar (816DFE3C
+// asks the same question for the sign-in screen), and XamShow...UI's while other system UI is up.
+inline constexpr rex::u32 kNoAvatar=0x80990001, kUiBusy=5;
 // XamProfileGetCreationStatus answers E_PENDING until the creation task ends, then frees it.
 inline constexpr rex::u32 kInfoSize=0x17C, kPending=0x8000000A;
 // XamProfileEnumerate's record: the offline XUID, the account information at 8 and the device at
@@ -550,6 +554,19 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
                     const auto tile=run(kWriteGamerTile,{0,0xFFFE07D1u,0x00020001u+n,0x00010001u+n,0,0});
                     MetroLine{}<<"METRO_LIVE gamer_tile picture=0x"<<std::hex<<(0x00020001u+n)
                              <<" result=0x"<<tile<<std::dec<<std::endl;
+                }
+                // createprofile's next step (901066C4) is the avatar chooser, XamShowAvatarMiniCreatorUI
+                // (user, 1), and the sign-in screen opens it for any member without an avatar. A
+                // member signed in here passed neither, and showed as a grey figure.
+                if(live==0){
+                    rex::u32 has=run(kAvatarGetMetadataLocalUser,{0,a+0x800,0}), shown=kUiBusy;
+                    MetroLine{}<<"METRO_LIVE avatar metadata=0x"<<std::hex<<has<<std::dec<<std::endl;
+                    for(int i=0;i<600 && has==kNoAvatar && shown==kUiBusy;++i){
+                        rex::kernel::KernelThread::SleepFor(std::chrono::seconds(2));
+                        shown=run(kShowAvatarMiniCreatorUI,{0,1});
+                    }
+                    if(has==kNoAvatar)
+                        MetroLine{}<<"METRO_LIVE avatar chooser=0x"<<std::hex<<shown<<std::dec<<std::endl;
                 }
                 (void)guest.Free(a);
                 return 0;

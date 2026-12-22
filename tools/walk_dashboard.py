@@ -40,6 +40,8 @@ FAULT = re.compile(r"exception:|BUGCHECK|bugcheck|STOP:? 0x|METRO_BOOT exit_reas
                    r"unresolved|unregistered function|no function registered|METRO_BOOT fail", re.I)
 # OCR rarely keeps the title whole; any two of the notice's phrases are enough.
 DATA_SHARING = re.compile(r"third party games.*(Learn|privacy|publishers)|data\s*sharing", re.I)
+# The avatar chooser XAM opens for a member who has none (Guide.AvatarMiniCreator.xex).
+AVATAR_CHOOSER = re.compile(r"express\s+yourself|select one here|customi[sz]e your own", re.I)
 MISSING = re.compile(r"NtCreateFile failed path='([^']+)'")
 
 
@@ -279,6 +281,16 @@ def main() -> int:
                     if len(rows) > 1:
                         rows.pop()
                     rows.append(session.look("00-home", ["B"]))
+                for number in range(5):  # A takes the highlighted avatar.
+                    if not AVATAR_CHOOSER.search(rows[-1]["text"]):
+                        if number or not session.logged(r"^METRO_LIVE avatar metadata=0x80990001$"):
+                            break
+                        session.wait_for(lambda: session.logged(r"^METRO_LIVE avatar chooser="), 30)
+                        time.sleep(8)
+                    else:
+                        session.press("A")
+                        time.sleep(10)
+                    rows.append(session.look(f"00-avatar-{number}", ["A"]))
                 for number, (step, keys, wait) in enumerate(steps, 1):
                     if not session.alive():
                         break

@@ -41,6 +41,13 @@ back-3: B
 sign-in-or-out: down A 8
 back-4: B
 
+[avatar]
+social: @social
+me: right A 12
+right-1: right 3
+right-2: right 3
+right-3: right 3
+
 [games]
 games: @games
 first: A 10
