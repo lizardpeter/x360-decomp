@@ -495,3 +495,12 @@ Not working:
 - GetSubscriptionInfo is asked over and over (363 times in the home session) since it has an answer.
 - The GTA V tile opens nothing; luaext.xex loads and registers for its type (LUAXZP).
 - The Apps store and Avatar Store pages stay on the spinner.
+
+## Walk run 51127576624 (2026-12-22)
+
+With the Epix root on https, `xtoken.py`, `XeGetAccountInfo` and the member's sign-in event in guest memory:
+
+- My Pins opens and shows its empty page. The Activity Feed trades its tokens, asks for the feed and shows "There's no activity to show right now".
+- Privacy & Online Settings opens. It shows the member as **Child**, although the service answers with the adult group; the page's reading of `GetParentalControls` or `GetUserParentalControlGroup` is not matched yet.
+- Search still ends in 80004005 (`80004005-8af3094f-a5449533`), now after its `fields` requests are answered, so the settings file is no longer the only cause.
+- Account still loads without end, and the second Settings tile ends in 807b0194: `/media/{locale}/Details` has no handler, and `Guide.MP.Purchase.xex` is not among the staged files.
