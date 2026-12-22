@@ -15,6 +15,16 @@ mode_width="${METRO_CAPTURE_WIDTH:-1280}"
 mode_height="${METRO_CAPTURE_HEIGHT:-720}"
 primary_submit="${METRO_BOOTANIM_PRIMARY_SUBMIT:-true}"
 case "$primary_submit" in true|false) ;; *) exit 2 ;; esac
+# METRO_GUEST_CLOCK=stepped (default host): guest time advances one 60 Hz vblank at a time and each
+# vblank waits for the guest's frame, up to a second when it draws none. The original drops update
+# gaps over 100 ms (9800FE54), so on a renderer slower than that its animation cannot end in host
+# time. No guest code, flag or gate changes; only the clock the hosted console reads.
+guest_clock="${METRO_GUEST_CLOCK:-host}"
+case "$guest_clock" in
+  host) ;;
+  stepped) export X360_GUEST_CLOCK_STEP_US=16667 X360_GUEST_CLOCK_VBLANK_TIMEOUT_MS=1000 ;;
+  *) echo "Unknown guest clock: $guest_clock" >&2; exit 2 ;;
+esac
 mkdir -p "$out/user-root"
 ./metro_bootanim_live --app.user_root="$out/user-root" --title.game_root="$inputs" --title.entry=bootanim.xex \
   --ui.fullscreen=false --ui.window_width="$mode_width" --ui.window_height="$mode_height" \
@@ -26,7 +36,7 @@ pid=$!
 trap 'kill -KILL "$pid" 2>/dev/null || true' EXIT
 count=0;last_sample_time=-2
 # Observe long enough for software Vulkan without determining the guest exit.
-deadline=$((SECONDS+105))
+deadline=$((SECONDS+${METRO_CAPTURE_SECONDS:-105}))
 while ((SECONDS<deadline)); do
     kill -0 "$pid" 2>/dev/null || break
     window="$(xdotool search --onlyvisible --pid "$pid" 2>/dev/null | head -1 || true)"
@@ -59,7 +69,7 @@ printf 'exit_code=%s\ncaptured_frames=%s\ntimed_out=%s\nanimation_visually_verif
 grep -E '^BOOTANIM_LIVE ' "$out/bootanim-live.log" | tee "$out/gates.txt" || true
 placeholder_frames="$(grep -c 'Skipping Vulkan frame presentation due to async placeholder draw' "$out/bootanim-live.log" || true)"
 printf 'requested_guest_mode=%sx%s\nrender_scale=1x1\nasync_shader_compilation=false\nplaceholder_draw_frames=%s\n' "$mode_width" "$mode_height" "$placeholder_frames" >> "$out/receipt.txt"
-printf 'primary_submit=%s\n' "$primary_submit" >> "$out/receipt.txt"
+printf 'primary_submit=%s\nguest_clock=%s\n' "$primary_submit" "$guest_clock" >> "$out/receipt.txt"
 grep -E '^METRO_INTRO_TIMING ' "$out/bootanim-live.log" > "$out/update-timing.txt" || true
 cat "$out/receipt.txt"
 grep -q '^BOOTANIM_LIVE original_entry ' "$out/gates.txt"

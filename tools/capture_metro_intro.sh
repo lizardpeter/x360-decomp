@@ -13,6 +13,16 @@ export X360_METRO_BOOT=1 X360_METRO_INTRO=1 X360_METRO_LOCAL_PROFILES=0
 user_root="$(mktemp -d "$out/user.XXXXXXXX")"
 mode_width="${METRO_CAPTURE_WIDTH:-1280}"
 mode_height="${METRO_CAPTURE_HEIGHT:-720}"
+# METRO_GUEST_CLOCK=stepped (default host): guest time advances one 60 Hz vblank at a time and each
+# vblank waits for the guest's frame, up to a second when it draws none. The original drops update
+# gaps over 100 ms (9800FE54), so on a renderer slower than that its animation cannot end in host
+# time. No guest code, flag or gate changes; only the clock the hosted console reads.
+guest_clock="${METRO_GUEST_CLOCK:-host}"
+case "$guest_clock" in
+  host) ;;
+  stepped) export X360_GUEST_CLOCK_STEP_US=16667 X360_GUEST_CLOCK_VBLANK_TIMEOUT_MS=1000 ;;
+  *) echo "Unknown guest clock: $guest_clock" >&2; exit 2 ;;
+esac
 perf_args=()
 [[ "${METRO_INTRO_PERF:-0}" == 1 ]] && perf_args=(--gpu.vulkan.frame_stats=true)
 cd "$native"
@@ -31,7 +41,7 @@ perf_started=false
 last_sample_time=-2
 # This is a diagnostic observation budget, not a guest handoff deadline.
 : > "$out/dashboard-samples.txt"
-deadline=$((SECONDS+110))
+deadline=$((SECONDS+${METRO_CAPTURE_SECONDS:-110}))
 while ((SECONDS<deadline)); do
     kill -0 "$pid" 2>/dev/null || break
     win="$(xdotool search --onlyvisible --pid "$pid" 2>/dev/null | head -1 || true)"
@@ -95,7 +105,7 @@ trap - EXIT
 printf 'intro_frames=%s\npost_handoff_frames=%s\nalive_at_capture_end=%s\nexit_code=%s\nmenu_visually_verified=false\naudio_audibly_verified=false\n' \
   "$intro" "$dash" "$alive" "$status" > "$out/receipt.txt"
 grep -E '^METRO_(INTRO|BOOT) (pass|fail|original_entry|original_return|original_initial_update_event|post_handoff_frames|guest_exit)' "$out/integrated.log" >> "$out/receipt.txt" || true
-printf 'requested_guest_mode=%sx%s\nrender_scale=1x1\nasync_shader_compilation=false\n' "$mode_width" "$mode_height" >> "$out/receipt.txt"
+printf 'requested_guest_mode=%sx%s\nrender_scale=1x1\nasync_shader_compilation=false\nguest_clock=%s\n' "$mode_width" "$mode_height" "$guest_clock" >> "$out/receipt.txt"
 placeholder_frames="$(grep -c 'Skipping Vulkan frame presentation due to async placeholder draw' "$out/integrated.log" || true)"
 printf 'placeholder_draw_frames=%s\n' "$placeholder_frames" >> "$out/receipt.txt"
 grep -E '^METRO_BOOT exit_reason=' "$out/integrated.log" >> "$out/receipt.txt" || true
