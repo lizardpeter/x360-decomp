@@ -16,6 +16,7 @@
 #include <random>
 #include <string>
 #include <rex/kernel/guest_memory.h>
+#include <rex/chrono.h>
 #include <rex/ppc/context.h>
 #include <rex/kernel/module.h>
 #include <stdexcept>
@@ -573,8 +574,19 @@ inline void startup(PPCContext& ctx, rex::u8* base) {
         rex::u64 args[]={entry.intro_handle,0};
         intro_entered.store(true,std::memory_order_release);
         MetroLine{}<<"METRO_INTRO original_entry flags=0"<<std::endl;
+        // A test machine that draws in software takes over 100 ms a frame, and the original
+        // animation does not advance for one that long: it would never end. Such a run may slow
+        // the guest's clock while the animation plays. Nothing else sets this.
+        const char* slow=std::getenv("X360_METRO_INTRO_CLOCK");
+        const double rate=slow?std::atof(slow):0.0;
+        const bool slowed=rate>=0.1 && rate<1.0;
+        if (slowed) {
+            rex::Clock::SetGuestTimeScalar(rate);
+            MetroLine{}<<"METRO_INTRO guest_clock_rate "<<rate<<std::endl;
+        }
         const auto result=entry.dispatcher->Execute(thread->GetThreadState(),
             metro_intro::kStart,args,2);
+        if (slowed) rex::Clock::SetGuestTimeScalar(1.0);
         intro_returned.store(true,std::memory_order_release);
         MetroLine{}<<"METRO_INTRO original_return result=0x"<<std::hex<<result<<std::dec<<std::endl;
         // Join the actual control publication, not a timed sleep loop.
