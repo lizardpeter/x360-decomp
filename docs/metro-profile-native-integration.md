@@ -111,7 +111,9 @@ So in host time the step needs a real GPU (or a faster software one); the guest 
 
 Since December 2026 the CI steps run it with `METRO_GUEST_CLOCK=stepped` instead: guest time advances one 60 Hz vblank at a time and each vblank waits for the guest's frame (at most a second when it draws none), the clock the scene capture uses. Guest code, the control call and the gates are the same; the receipt names the clock. Standalone run 50953090319 is the first where the original animation ended by itself in CI: the update event, control argument zero with flag B, about 315 presented frames, `original_return r3=0x0` and exit code 0. This says nothing about speed in host time, which still needs a GPU.
 
-That run also reached the sound step, which no earlier one had. It now looks for the original boot sound (`artifacts/audio/bootanim`) in what the host played: one lag for the whole sound, and every second of it must correlate at 0.95 or more there.
+Run 50956099348 then passed the integrated step whole: original animation, `original_completion`, XAM attach and dashboard entry on one runtime, and the original Home fading in on the frames after it.
+
+The sound step, which no earlier run had reached, now looks for the original boot sound (`artifacts/audio/bootanim`) in what the host played: one lag for the whole sound, and every second of it must correlate at 0.95 or more there. Run 50956096975 found it at a correlation of 1.0 in every second (0.9999 in the last), 0.62 of the resource's level.
 
 ### The Guide press closed a message box (December 2026)
 

@@ -36,6 +36,9 @@ cd "$native"
 pid=$!
 trap 'kill -KILL "$pid" 2>/dev/null || true' EXIT
 intro=0;dash=0;last_intro=0;last_dash=0
+# Dashboard samples 10 frames apart: the original Home fades in over about 25, so the last ones
+# show it whole.
+dash_samples=8
 # Optional CPU profile of the running intro (METRO_INTRO_PERF=1): where its update time goes.
 perf_started=false
 last_sample_time=-2
@@ -52,14 +55,14 @@ while ((SECONDS<deadline)); do
     fi
     if [[ -n "$win" ]]; then
         frame="$(grep -E '^METRO_INTRO frames [0-9]+$' "$out/integrated.log" | tail -1 | awk '{print $3}' || true)"
-        if [[ "$frame" =~ ^[0-9]+$ ]] && ((frame>=last_intro+4 && intro<12 && SECONDS-last_sample_time>=2)) &&
+        if [[ "$frame" =~ ^[0-9]+$ ]] && ((frame>=last_intro+12 && intro<40 && SECONDS-last_sample_time>=2)) &&
            ! grep -Fq 'METRO_INTRO original_return ' "$out/integrated.log"; then
             if import -window "$win" "$out/intro-$(printf '%03d' "$intro").png" 2>/dev/null; then
                 intro=$((intro+1));last_intro="$frame";last_sample_time=$SECONDS
             fi
         fi
         frame="$(grep -E '^METRO_INTRO post_handoff_frames [0-9]+$' "$out/integrated.log" | tail -1 | awk '{print $3}' || true)"
-        if [[ "$frame" =~ ^[0-9]+$ ]] && ((frame>=last_dash+5 && dash<4)) &&
+        if [[ "$frame" =~ ^[0-9]+$ ]] && ((frame>=last_dash+10 && dash<dash_samples)) &&
            grep -Fxq 'METRO_BOOT pass dashboard_entry' "$out/integrated.log"; then
             # A surface with only the previous intro or blank pixels cannot
             # be counted as a successful dashboard capture. Keep authentic
@@ -80,7 +83,7 @@ while ((SECONDS<deadline)); do
             fi
         fi
     fi
-    if ((dash>=4)); then break; fi
+    if ((dash>=dash_samples)); then break; fi
     sleep 0.4
 done
 if [[ "$perf_started" == true ]]; then
@@ -116,7 +119,7 @@ for gate in "METRO_INTRO pass loaded_as_user_module" "METRO_INTRO pass original_
 done
 test "$placeholder_frames" -eq 0
 test "$intro" -gt 0
-test "$dash" -eq 4
+test "$dash" -eq "$dash_samples"
 test "$alive" = true
 
 # Require the original event and original graceful-control return, in order.
