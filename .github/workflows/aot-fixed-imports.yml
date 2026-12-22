@@ -83,6 +83,10 @@ jobs:
           python -m unittest discover -s tests -p test_metro_fault_localization.py
           python -m unittest discover -s tests -p test_metro_heap_probes.py
           python -m unittest discover -s tests -p test_hdd_content.py
+          # With the runner's own Python packages, which the captures' Live service uses.
+          python3 -c 'import cryptography' 2>/dev/null || python3 -m pip install --quiet cryptography
+          python3 -m unittest discover -s tests -p test_live_service.py
+          python3 -m unittest discover -s tests -p test_metro_live.py
           python tools/fetch_originals.py --only dash --only dash_basic --only pirs --only shared_resources
           if [ "${{ inputs.profile_modules }}" = true ]; then
             python tools/fetch_originals.py --only system_update

@@ -66,7 +66,11 @@ def issued_by(certificate: bytes, ca_cert: Path) -> tuple[bool, str]:
 
 
 def not_after_filetime(certificate: bytes) -> int:
-    when = x509.load_der_x509_certificate(certificate).not_valid_after_utc
+    parsed = x509.load_der_x509_certificate(certificate)
+    if hasattr(parsed, "not_valid_after_utc"):  # cryptography 42 and newer
+        when = parsed.not_valid_after_utc
+    else:
+        when = parsed.not_valid_after.replace(tzinfo=datetime.timezone.utc)
     return int((when - FILETIME_EPOCH).total_seconds()) * 10_000_000
 
 

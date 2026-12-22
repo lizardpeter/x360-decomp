@@ -428,3 +428,8 @@ the CI host has no Vulkan GPU.
 The profile-creation capture ends with "Some Xbox Live content is temporarily unavailable"
 (8B010008). That is the faithful build refusing the service's unsigned home, as described above,
 not a fault of the new profile: that capture does not set X360_METRO_UNSIGNED_EPIX.
+
+Run 50943142965, the first capture with those certificates, was refused at the Live sign-in
+(8007065B): the console's TLS client took the certificate, but the CI host's cryptography 41 has
+no `not_valid_after_utc`, so ValidateCertificate got no answer. xsig.py now reads the date with
+either version, and the Linux workflow runs the service's tests with the packages it will use.
