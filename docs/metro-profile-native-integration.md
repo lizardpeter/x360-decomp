@@ -167,3 +167,9 @@ Integrated run 50935132035 confirms both: all four directions change Home (two r
 the Guide opens over it and closes back to the same frame, and the profile flow ran from the typed
 name through the avatar choice to the signed-in profile (`sign_in_verified=true`). Only the boot
 animation transition step still fails, for the reason above.
+
+Run 50956097060 (031aae9) is the first in which every step of the integrated workflow passed: System
+settings, the Guide, creating a profile, the member's Live sign-in with all six layouts, and the
+boot animation into the dashboard. Run 50959957533 shows the animation to its settled logo and Home
+fully faded in after it. All of this is Linux with software rendering; the boot step uses the
+frame-paced clock.
