@@ -1,0 +1,49 @@
+name: Metro SDK Windows memory tests
+# The guest memory code has a Windows half that Linux runs never reach: views, page protection,
+# aliased pages. This builds the pinned SDK's unit tests on Windows and runs those.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/sdk_pin.py'
+      - '.github/workflows/metro-sdk-windows-memory.yml'
+permissions:
+  contents: read
+jobs:
+  memory:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: lizardpeter/rexglue-sdk
+          ref: 2e6bc7c1e6f0ff9d9037b5f4899be878e12a5bca
+          path: build/sdk-source
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./build/sdk-source/.github/actions/setup-toolchain
+        with:
+          platform: win-amd64
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+          vsversion: '2022'
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          variant: sccache
+          key: metro-windows-sdk-tests
+          max-size: 3G
+      - name: Build the unit tests
+        working-directory: build/sdk-source
+        run: |
+          cmake --preset win-amd64 -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ "-DCMAKE_CXX_FLAGS=-Wno-error=deprecated-declarations" -DCMAKE_CONFIGURATION_TYPES=Release -DCMAKE_DEFAULT_BUILD_TYPE=Release -DCMAKE_DEFAULT_CONFIGS=Release -DREXGLUE_BUILD_TESTS=ON -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build out/build/win-amd64 --config Release --target unit_tests --parallel 4
+      - name: Run the memory tests
+        working-directory: build/sdk-source
+        run: |
+          $tests = Get-ChildItem out -Recurse -Filter unit_tests.exe | Select-Object -First 1
+          & $tests.FullName "[file_mapping],[mapped_memory],DoubleMapPages*,*view*" --reporter console --durations yes
+          exit $LASTEXITCODE
