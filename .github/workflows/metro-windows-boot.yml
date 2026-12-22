@@ -1,0 +1,100 @@
+name: Metro native Windows graphical boot
+# Boots a built Windows package in a window, as a person starting it does: the signed-in console
+# with or without the original boot animation, on Mesa's software Vulkan driver (MSYS2's package).
+# The package job itself only loads the modules without a window.
+on:
+  workflow_dispatch:
+    inputs:
+      package_run:
+        description: Run id of the "Metro native Windows x64 package" job to boot
+        required: true
+      intro:
+        description: Play the original boot animation first
+        type: boolean
+        default: true
+      seconds:
+        description: How long the console runs
+        default: '150'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  boot:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Fetch the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $name = gh api "repos/${{ github.repository }}/actions/runs/${{ inputs.package_run }}/artifacts" --jq '.artifacts[] | select(.name | startswith("metro-windows-x64-")) | .name'
+          gh run download ${{ inputs.package_run }} -R ${{ github.repository }} -n $name -D package
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install the software Vulkan driver
+        run: |
+          C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-mesa mingw-w64-ucrt-x86_64-vulkan-loader"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem C:\msys64\ucrt64\share\vulkan\icd.d, C:\msys64\ucrt64\bin\*vulkan* | Select-Object FullName
+      - name: Prepare the console
+        run: |
+          & "package\Start Xbox 360.cmd" prepare
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Boot it
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          $out = (Resolve-Path out).Path
+          $package = (Resolve-Path package).Path
+          $icd = Get-ChildItem C:\msys64\ucrt64\share\vulkan\icd.d\lvp_icd*.json | Select-Object -First 1
+          # Administrators' processes take the driver from the registry only.
+          New-Item -Force HKLM:\SOFTWARE\Khronos\Vulkan\Drivers | Out-Null
+          New-ItemProperty -Force HKLM:\SOFTWARE\Khronos\Vulkan\Drivers -Name $icd.FullName -PropertyType DWord -Value 0 | Out-Null
+          if (!(Test-Path C:\Windows\System32\vulkan-1.dll)) { Copy-Item C:\msys64\ucrt64\bin\libvulkan-1.dll "$package\vulkan-1.dll" }
+          $env:PATH += ";C:\msys64\ucrt64\bin"
+          $env:X360_METRO_GUIDE_TRACE = "1"
+          $arguments = @("tools\metro_live.py","launch")
+          if ("${{ inputs.intro }}" -eq "true") { $arguments += "--intro" }
+          $arguments += @("--gamertag","Walker","$package\dash_17559.exe","--title.game_root=$package\inputs","--title.entry=dash.xex","--gpu.driver=vulkan","--ui.fullscreen=false","--ui.window_width=1280","--ui.window_height=720","--gpu.xenos.async_shader_compilation=false","--ui.video_mode_width=1280","--ui.video_mode_height=720","--hid.mnk_mode=true","--hid.mnk_mouse=false","--log.level=info","--log.flush_level=info")
+          $host_ = Start-Process "$package\live-python\Scripts\python.exe" -ArgumentList $arguments -WorkingDirectory $package -PassThru -RedirectStandardOutput "$out\launcher.log" -RedirectStandardError "$out\launcher-errors.log"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $image = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $image.Save("$out\$name.png")
+          }
+          $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
+          "cdb present: $(Test-Path $cdb)"
+          $dumped = $false; $handoff = $null
+          $until = (Get-Date).AddSeconds([int]"${{ inputs.seconds }}")
+          for ($i = 0; (Get-Date) -lt $until; $i++) {
+            Start-Sleep 2
+            if ($i % 5 -eq 0) { try { Shot ("{0:d3}" -f ($i * 2)) } catch { "no screenshot: $_" } }
+            $dash = Get-Process dash_17559 -ErrorAction SilentlyContinue
+            if (!$dash) { "the console has exited after $($i * 2) s"; if ($i -gt 5) { break } else { continue } }
+            $log = Get-Content "$package\metro-live.log" -Raw -ErrorAction SilentlyContinue
+            if (!$handoff -and $log -match "METRO_GUIDE_LAUNCH begin") { $handoff = Get-Date }
+            # The hand-off to XAM waits 20 seconds: 10 in, it has stalled. Look at every thread.
+            if ($handoff -and !$dumped -and ((Get-Date) - $handoff).TotalSeconds -gt 10 -and $log -notmatch "METRO_GUIDE_LAUNCH complete") {
+              $dumped = $true
+              & $cdb -p $dash.Id -pv -y $package -c "lm; ~*kn 60; qd" *> "$out\stacks.txt"
+            }
+          }
+          $alive = [bool](Get-Process dash_17559 -ErrorAction SilentlyContinue)
+          try { Shot "end" } catch {}
+          Get-Process dash_17559 -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 3
+          Copy-Item "$package\metro-live.log","$package\logs\*","$package\live-console\live-service.log" $out -ErrorAction SilentlyContinue
+          Get-ChildItem $package -Recurse -Filter "metro_boot*.log" | Copy-Item -Destination $out -ErrorAction SilentlyContinue
+          $log = Get-Content "$package\metro-live.log" -Raw
+          Select-String -Path "$package\metro-live.log" -Pattern "METRO_BOOT (pass|fail)|METRO_INTRO (pass|fail|original)|METRO_GUIDE_LAUNCH|exception:|Vulkan device" | ForEach-Object { $_.Line }
+          if (!$alive) { throw "the console did not keep running" }
+          if ($log -notmatch "METRO_GUIDE_LAUNCH complete") { throw "the console did not reach the dashboard" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: metro-windows-boot
+          path: out/
+          retention-days: 7
