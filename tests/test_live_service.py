@@ -480,6 +480,14 @@ class PresenceTest(unittest.TestCase):
         self.assertEqual(userservices.enum_family(bytes.fromhex("abcfec7214970900")), bytes(2))
         with self.assertRaises(userservices.UserServiceError):
             userservices.enum_family(bytes(7))
+        owned = marketplace.subscription_offers(
+            b"MachinePuid=1&PostCSV=true&QueryModifiers=22&UserPuid=2&Names=PaymentTypes&Values=2")
+        root = ElementTree.fromstring(owned)
+        live = "{http://www.live.com/marketplace}"
+        entry = root.find("{http://www.w3.org/2005/Atom}entry")
+        self.assertEqual(entry.findtext(live + "subscriptionGroupReducedTitle"), "Xbox LIVE Gold")
+        self.assertEqual(len(entry.findall(f".//{live}offerInstance")), 1)
+        self.assertEqual(root.findtext(live + "totalItems"), "1")
         offers = marketplace.subscription_offers(b"MachinePuid=1&PostCSV=true&UserPuid=2")
         self.assertIn(b"<live:totalItems>0</live:totalItems>", offers)
         with self.assertRaises(marketplace.MarketplaceError):
