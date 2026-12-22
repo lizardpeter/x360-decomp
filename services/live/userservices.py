@@ -139,8 +139,11 @@ def user_tenure(body: bytes, now: float | None = None) -> bytes:
 
 
 def subscription_info(body: bytes) -> bytes:
-    LOG.info("subscription of %016X: none paid for", member(body, 8, "GetSubscriptionInfo"))
-    return struct.pack("<BI", 0, 0)
+    """Type 1. XAM keeps the type in the profile and takes a kept 0 for "never asked"
+    (ReadSubscriptionTypeProfileSettings), so with 0 it asked 363 times in one session (walk run
+    51045179678). What the real types mean is not known; 1 is the first it will keep."""
+    LOG.info("subscription of %016X: type 1", member(body, 8, "GetSubscriptionInfo"))
+    return struct.pack("<BI", 1, 0)
 
 
 def family_gold_users(body: bytes) -> bytes:

@@ -6,6 +6,10 @@ on:
         description: "Only walk the signed-in dashboard, no other captures"
         type: boolean
         default: false
+      walk_sessions:
+        description: "Sessions of tools/walks/signed_in.txt to walk, all when empty"
+        type: string
+        default: ""
   push:
     paths:
       - 'tools/sdk_pin.py'
@@ -49,3 +53,4 @@ jobs:
     with:
       profile_modules: true
       walk_only: ${{ inputs.walk_only || false }}
+      walk_sessions: ${{ inputs.walk_sessions || '' }}

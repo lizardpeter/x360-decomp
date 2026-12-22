@@ -103,7 +103,7 @@ class AccountQueryTest(unittest.TestCase):
             b"/xuacs/GetUserTenure.ashx", self.XUID + struct.pack("<I", 0xFFFE07D1)))
         self.assertEqual(years, 0)
         self.assertGreater(until, 134000000000000000)
-        self.assertEqual(self.ask(b"/xuacs/GetSubscriptionInfo.ashx", self.XUID), bytes(5))
+        self.assertEqual(self.ask(b"/xuacs/GetSubscriptionInfo.ashx", self.XUID), b"\x01" + bytes(4))
         self.assertEqual(self.ask(b"/xuacs/FamilySubscriptionGoldUserCount.ashx", self.XUID), bytes(4))
         self.assertEqual(self.ask(b"/xbos/XeSubscriptionEnumerate.ashx", bytes(48)), bytes(6))
 
