@@ -191,3 +191,8 @@ boot animation, then starts XAM, the dashboard and the member's Live sign-in in 
 `tools/capture_full_boot.sh` runs that launcher in the integrated workflow and requires the
 order animation complete, XAM attached, dashboard entered, Live sign-in result 0. It uses the
 stepped clock, so it says nothing about speed.
+
+Run 50974287365 passed every step, with profile creation (`guest_package_written`,
+`sign_in_verified=true`) and this boot included. Its frames show the animation to the settled
+logo, Home fading in, and the member's gamertag and picture at the top right. The last frame has the
+original's "Data Sharing" notice over Home; the capture does not dismiss it.
