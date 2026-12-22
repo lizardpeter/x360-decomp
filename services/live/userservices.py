@@ -92,6 +92,10 @@ FAMILY_GOLD_USERS = b"/xuacs/FamilySubscriptionGoldUserCount.ashx"
 ENUM_SUBSCRIPTIONS = b"/xbos/XeSubscriptionEnumerate.ashx"
 GROUP_TEMPLATES = b"/xuacs/GetParentalControlGroupTemplates.ashx"
 USER_GROUPS = b"/xuacs/GetUserParentalControlGroup.ashx"
+# Ordinal 0x1706, "xon/5": {u64 xuid, u64 xuid} -> {u32 granted[8], u32 second[8]}, the privilege
+# numbers 0-0xFF as bits (word n >> 5, bit n & 31; Dash.PrivacyUI.xex 9CA1E9D0). The page reads the
+# second set for 0xFE alone, when the first lacks it (9CA153A8).
+PARENTAL_CONTROLS = b"/xuacs/GetParentalControls.ashx"
 GROUP_CHILD, GROUP_TEEN, GROUP_ADULT = 0, 1, 2
 # The privileges Dash.PrivacyUI.xex 9CA181D8 looks up; one it does not find makes the page
 # "currently unavailable". A pair is (everyone, friends only).
@@ -100,7 +104,8 @@ PRIVILEGES = (0xFF, 0xFE, 0xD9, 0xF5, 0xED, 0xD3, 0xDC, 0xD4)
 # (setting 1, 2, 4, 8): 1 and 2 are one choice and 4 and 8 another. Both zero is allowed, both set
 # is friends only, and 4 alone is blocked.
 GROUP_SETTINGS = {GROUP_CHILD: (1, 1, 1, 0), GROUP_TEEN: (1, 1, 1, 1), GROUP_ADULT: (0, 0, 0, 0)}
-SERVICES = {GROUP_TEMPLATES: "5", USER_GROUPS: "5", ANONYMOUS_ID: "5", USER_TENURE: "5", SUBSCRIPTION_INFO: "5", FAMILY_GOLD_USERS: "5",
+SERVICES = {GROUP_TEMPLATES: "5", USER_GROUPS: "5", PARENTAL_CONTROLS: "5", ANONYMOUS_ID: "5",
+            USER_TENURE: "5", SUBSCRIPTION_INFO: "5", FAMILY_GOLD_USERS: "5",
             ENUM_SUBSCRIPTIONS: "4", AGE_GROUP: "5", ENUM_FAMILY: "5", ENUM_TITLES: "23", SYNC_SETTINGS: "22",
             QUERY_DOWNLOAD_QUEUES: "a"}
 AGE_GROUP_ADULT = 2
@@ -177,15 +182,30 @@ def enum_subscriptions(body: bytes) -> bytes:
     return struct.pack("<HI", 0, 0)
 
 
+def group_privileges(group: int) -> dict[int, int]:
+    held = {privilege: int(group != GROUP_CHILD) for privilege in PRIVILEGES}
+    for everyone, friends in PRIVILEGE_PAIRS:
+        held |= {everyone: int(group == GROUP_ADULT), friends: int(group == GROUP_TEEN)}
+    return held
+
+
+def parental_controls(body: bytes) -> bytes:
+    """The member's own choices: those of the adult group, as user_groups says."""
+    if len(body) != 16:
+        raise UserServiceError(f"GetParentalControls request of {len(body)} bytes")
+    granted = [0] * 8
+    for privilege, held in group_privileges(GROUP_ADULT).items():
+        granted[privilege >> 5] |= held << (privilege & 31)
+    return struct.pack("<16I", *granted, *[0] * 8)
+
+
 def group_templates(body: bytes) -> bytes:
     """What Live's own templates held is not known. These are this service's: everything for an
     adult, friends only for a teenager, nothing for a child."""
     member(body, 8, "GetParentalControlGroupTemplates")
     answer = b""
     for group, settings in GROUP_SETTINGS.items():
-        rows = [(privilege, int(group != GROUP_CHILD)) for privilege in PRIVILEGES]
-        for everyone, friends in PRIVILEGE_PAIRS:
-            rows += [(everyone, int(group == GROUP_ADULT)), (friends, int(group == GROUP_TEEN))]
+        rows = list(group_privileges(group).items())
         answer += struct.pack("<IB", group, len(rows)) + b"".join(struct.pack("<IB", *r) for r in rows)
         answer += bytes([len(settings)]) + b"".join(
             struct.pack("<IB", 1 << bit, value) for bit, value in enumerate(settings))
