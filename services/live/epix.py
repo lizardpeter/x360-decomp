@@ -279,6 +279,8 @@ def assign_preview_audience(data: bytes) -> bytes:
 # request, so a switch reaches a running console at its next poll (about a minute); without it,
 # the service's default (--epix-layout).
 CONTENT: Path | None = None
+# The pages a home opens (tools/fetch_epix_pages.py), for whichever genuine layout names them.
+PAGES = "epix-pages"
 STATE: Path | None = None
 DEFAULT_LAYOUT = SERVICE_LAYOUT
 
@@ -318,6 +320,8 @@ def lookup(path: str) -> bytes | None:
         return home_manifest() if parts[1] == HOME_MANIFEST else None
     file = CONTENT / "epix" / layout / parts[1]
     if not file.is_file():
+        file = CONTENT / PAGES / parts[1]
+    if not file.is_file():
         return None
     data = genuine_file(file.read_bytes())
     return data if data[:4] == XSIGNER_MAGIC else assign_preview_audience(assign_treatments(data))
@@ -344,6 +348,8 @@ def asset(path: str) -> tuple[bytes, str] | None:
     match = ASSET.fullmatch(path.lower())
     if match:
         file = folder / "assets" / f"{match[1]}.{match[2]}"
+        if not file.is_file():
+            file = CONTENT / PAGES / "assets" / file.name
     else:
         # Other files a layout names by plain path (download-ssl.xboxlive.com/content/
         # dashboard/images/...), staged under files/ with the same path.

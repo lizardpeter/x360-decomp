@@ -22,10 +22,7 @@ the partition-relative guest path XAM loads them by.
 The online system extensions (ONLINE) are recompiled the same way. The system online manifest names
 them; XAM's demand-update fetcher keeps them in the system auxiliary partition's online cache
 (\\sap\\online\\<version>\\<name>, staged by tools/stage_system_aux_partition.py) and loads
-them from there: luaext.xex (the Lua runtime of the hub's Lua tiles), Dash.Search.lex (bing),
-Dash.Social.lex (social), Dash.MP.ContentExplorer.lex (recommendation slots) and
-Dash.MP.Core.xex (the marketplace core the hub asks for next, run 49387069279). They are pinned
-originals (target.toml system_online_*), read here from originals/.
+them from there. They come from one pinned archive (tools/online_modules.py).
 """
 import argparse
 import collections
@@ -35,7 +32,8 @@ from pathlib import Path
 
 from analyze_decoded import imports, ordinal_exports, pe_info
 from decode_image import decode
-from prepare_recompilation import ROOT, original, sha
+import online_modules
+from prepare_recompilation import ROOT, sha
 from stage_metro_xam_aot import rows
 from xex import parse as parse_xex
 
@@ -81,39 +79,71 @@ SPECS = {
                                 {"xam.xex": 79, "xboxkrnl.exe": 7}),
 }
 
-# Online system extensions: file name -> (target.toml source, then as SPECS).
+# Online system extensions (tools/online_modules.py): file name -> as SPECS.
 ONLINE_VERSION = "20446700"
 ONLINE = {
-    "luaext.xex": ("system_online_luaext",
-                   "3941cf2b71d147ebc3345afbbf658ef56fa65ae272740674158a089bab916aca",
-                   "53d41b1ff0c15851e169c4b374d44a648b65fd749ab1551ac6540ec10e094a3b",
-                   0x9ED30000, 241664, 0x9ED3EEA8, 456,
-                   {"dash.xex": 202, "xam.xex": 6, "xboxkrnl.exe": 52}),
-    "Dash.Search.lex": ("system_online_dash_search",
-                        "80f42b98c48c0392bb034d53a5da17aa12ed10e98881f06fbd491e04bbd256ad",
-                        "ddd95686c4b1fa35dd4ed1e4eee9232de93771681112a8dacec0692543aee5a8",
-                        0x9B030000, 253952, 0x9B036000, 290,
-                        {"dash.xex": 16, "xam.xex": 5, "xboxkrnl.exe": 43}),
-    "Dash.Social.lex": ("system_online_dash_social",
-                        "42c18026e9ec24ae54e1749f54fe327a91b4a9704ccbd1a31b74de5ad49dfa73",
-                        "a1c51628e919fc850830ca4685460925d0c2275ae175078db6fe39947e89d9f7",
-                        0x9AF00000, 888832, 0x9AF086B0, 473,
-                        {"dash.xex": 119, "xam.xex": 100, "xboxkrnl.exe": 68}),
-    "Dash.MP.ContentExplorer.lex": ("system_online_dash_contentexplorer",
-                                    "6ef972c81031f2b557bf9510afeaddc42145bc29b9a0eeddefd980ca52d51ea1",
-                                    "ffb64d56258c99317a836459b0c4438c408c5ee6c1ceb4e85c1f8c8174b1fa1f",
-                                    0x9B100000, 1343488, 0x9B102000, 59,
-                                    {"dash.xex": 3, "xboxkrnl.exe": 36}),
-    "Dash.MP.Core.xex": ("system_online_dash_mp_core",
-                         "b47f40d0e53fdb887b8a289c95e955fd81e2165354453a1becb129ec75829631",
-                         "3d94b453651177ed66a7e3a1dc9df1cffb7716c327333552f4583ba6566c4257",
-                         0x9EBF0000, 716800, 0x9EC00000, 1174,
-                         {"dash.xex": 132, "xam.xex": 100, "xboxkrnl.exe": 80}),
+    "luaext.xex": ("3941cf2b71d147ebc3345afbbf658ef56fa65ae272740674158a089bab916aca",
+        "53d41b1ff0c15851e169c4b374d44a648b65fd749ab1551ac6540ec10e094a3b",
+        0x9ED30000, 241664, 0x9ED3EEA8, 456, {"dash.xex": 202, "xam.xex": 6, "xboxkrnl.exe": 52}),
+    "Dash.Search.lex": ("80f42b98c48c0392bb034d53a5da17aa12ed10e98881f06fbd491e04bbd256ad",
+        "ddd95686c4b1fa35dd4ed1e4eee9232de93771681112a8dacec0692543aee5a8",
+        0x9B030000, 253952, 0x9B036000, 290, {"dash.xex": 16, "xam.xex": 5, "xboxkrnl.exe": 43}),
+    "Dash.Social.lex": ("42c18026e9ec24ae54e1749f54fe327a91b4a9704ccbd1a31b74de5ad49dfa73",
+        "a1c51628e919fc850830ca4685460925d0c2275ae175078db6fe39947e89d9f7",
+        0x9AF00000, 888832, 0x9AF086B0, 473, {"dash.xex": 119, "xam.xex": 100, "xboxkrnl.exe": 68}),
+    "Dash.MP.ContentExplorer.lex": ("6ef972c81031f2b557bf9510afeaddc42145bc29b9a0eeddefd980ca52d51ea1",
+        "ffb64d56258c99317a836459b0c4438c408c5ee6c1ceb4e85c1f8c8174b1fa1f",
+        0x9B100000, 1343488, 0x9B102000, 59, {"dash.xex": 3, "xboxkrnl.exe": 36}),
+    "Dash.MP.Core.xex": ("b47f40d0e53fdb887b8a289c95e955fd81e2165354453a1becb129ec75829631",
+        "3d94b453651177ed66a7e3a1dc9df1cffb7716c327333552f4583ba6566c4257",
+        0x9EBF0000, 716800, 0x9EC00000, 1174, {"dash.xex": 132, "xam.xex": 100, "xboxkrnl.exe": 80}),
+    "Dash.OnlineCommon.lex": ("2bb2a9142860d5f0c3c3a1b7ec638ebf78f3177c0787364c5ecc359f5d81bdc8",
+        "39fef59e4e0a56b8c0bf21034f986de9e5741a16d815da61fa2560ad6e5256d9",
+        0x9BB10000, 225280, 0x9BB18B08, 330, {"dash.xex": 84, "xam.xex": 21, "xboxkrnl.exe": 48}),
+    "Dash.MP.AccountMgmt.lex": ("ddb9237d39e6da6ccc31d99ff3ceb2f4d1de9bf1568cfa58a006fc26c0c11979",
+        "47ca007e4253b156570abd67d84f56137a9c04a29f0d6372ff71e24bcbcb43f5",
+        0x9D430000, 438272, 0x9D433000, 182, {"dash.xex": 21, "xam.xex": 6, "xboxkrnl.exe": 51}),
+    "Dash.MP.Purchase.lex": ("5733a3ef9ff726596bdc1d5a7606b7e1ca5256285339df2fc38ee90f6e6eb722",
+        "a25759088d30d6fbd2fcb584cb42412abb176a23a1e5822ed3d20f7de1362d6c",
+        0x9C400000, 262144, 0x9C402000, 63, {"dash.xex": 10, "xam.xex": 4, "xboxkrnl.exe": 36}),
+    "Dash.FamilyCenter.xex": ("5819a67778044928d9e5f348080affced09b266d12c79b48cae466cd079c910a",
+        "a054e7ac175517ee9d7c9a440b01dd32a4a72fc96771dcbeb358fa40b01ed7e9",
+        0x9C900000, 212992, 0x9C9053C0, 310, {"dash.xex": 67, "xam.xex": 46, "xboxkrnl.exe": 50}),
+    "Dash.PrivacyUI.xex": ("98cc4c43e877fe7e1b50a1bc417772208c427b1f0fd025d7f1ea4ebcedc35448",
+        "49ac6b35d9d2f3371a7e36f9dcf41e16b8dd56f75498eaf32248859bf592e272",
+        0x9CA00000, 532480, 0x9CA083C0, 604, {"dash.xex": 62, "xam.xex": 73, "xboxkrnl.exe": 63}),
+    "Dash.LF.GamerTagChange.lex": ("f2463eb184cda258e2751fde9931859df8543890733f7b91817c2face5ef8839",
+        "49c08483289654d987500c8791523411b80afde328958173cdf0b14cb8389202",
+        0x9BC10000, 430080, 0x9BC12000, 70, {"dash.xex": 11, "xam.xex": 6, "xboxkrnl.exe": 43}),
+    "Guide.ChatAndMessenger.xex": ("94498b4c0a379ac22312eedb2ec7997dc25c3a61c28d99406f8525ca664956f3",
+        "d76dffd396bdc4a83e32bc26be53aab3b99f28938cc03c38bba504dd6379487b",
+        0x90100000, 69632, 0x90106A98, 137, {"xam.xex": 104, "xboxkrnl.exe": 12}),
+    "Guide.Friends.xex": ("da9a10caf3c39ad8bf591798dde6222b15e0c60c0dfa5cb6d153e0b2eb1ba61d",
+        "470c42e38bb4220510b18238750665b3c24e9d6d1fa49e5ae1cc8cbbf0aede84",
+        0x90100000, 471040, 0x9012DAC0, 1006, {"xam.xex": 209, "xboxkrnl.exe": 37}),
+    "Guide.Beacons.xex": ("b0be93608b1be6899f8edbc9d495503ee8bb3e87104fe544579491b7a9c54193",
+        "00a63bec85fa061cbfa12ac631f0c696b0d2f90f66826762dcef24aa031e268d",
+        0x90100000, 569344, 0x901119E0, 1382, {"xam.xex": 245, "xboxkrnl.exe": 35}),
+    "Guide.Voicemail.xex": ("819bac4593d5048eba3cccc2513dbc0eb700f6e69f43d09d02fb93c5b5e71d98",
+        "37561c9c85b5353906a637a7706c6d6fcfedeb97903f3f06b9cf76ef43470632",
+        0x90100000, 188416, 0x9010CA60, 247, {"xam.xex": 117, "xboxkrnl.exe": 22}),
+    "Guide.PlayerFeedback.xex": ("de7a264f01481d70e08715d1f946b5f6c0c8dd403a4667434754017e2caecc58",
+        "c9369857000ebaa7637997d7ff61e98e1d7be33926b29ca140906b0bfd153f40",
+        0x90100000, 204800, 0x901088A8, 216, {"xam.xex": 95, "xboxkrnl.exe": 7}),
+    "Guide.SocialPost.xex": ("f7ef09d9b297fd9243fd91aca7777116d784f3351cdda6afb747a4f4e97dda52",
+        "92cefdad9a385056529c8e2b2dad5478474db643c5c65ada97c1c9e18b0a1561",
+        0x90100000, 622592, 0x90115D20, 1468, {"xam.xex": 226, "xboxkrnl.exe": 31}),
+    "Guide.NetworkStorage.xex": ("5aeaec8e9eee5766729f6e12bbdd7a689d5c3654849f8c3859be5603c780a9be",
+        "fd2b907e947bb6e5aeaeb81b17872ad48a50cd4eade2dad03aa5af963bcd3e7e",
+        0x90100000, 532480, 0x90113D50, 1390, {"xam.xex": 265, "xboxkrnl.exe": 37}),
+    "Guide.MP.Download.xex": ("14777668fc4a3f991a182276a38b8cd8b594d6289b4594b6f0d26b5bd24f90a3",
+        "3b7eac3d190f5ed1dffe0e2d0017e755b696641e1616cca46f5cfc00f9d2f5cd",
+        0x90100000, 978944, 0x9011AC08, 2049, {"xam.xex": 312, "xboxkrnl.exe": 40}),
 }
 
 
 def spec(name: str) -> tuple:
-    return SPECS[name] if name in SPECS else ONLINE[name][1:]
+    return SPECS[name] if name in SPECS else ONLINE[name]
 
 
 def modules() -> list[str]:
@@ -224,7 +254,7 @@ def export_ordinals(partition: Path, lzx: Path) -> dict[str, set[int]]:
 
 def module_bytes(partition: Path, name: str) -> bytes:
     if name in ONLINE:
-        return original(ONLINE[name][0])
+        return online_modules.modules()[name][1]
     return (partition / VERSION / f"{name}.xex").read_bytes()
 
 

@@ -101,7 +101,7 @@ jobs:
             python tools/fetch_originals.py --only system_update
             python tools/stage_system_ext_partition.py --output build/system-ext-partition --receipt build/receipts/system-ext-partition.json
             python tools/fetch_originals.py --only system_online_manifest
-            for id in epix_current epix_classic epix_2012 epix_2013 epix_2011 system_online_luaext system_online_dash_search system_online_dash_social system_online_dash_contentexplorer system_online_dash_mp_core; do
+            for id in epix_current epix_classic epix_2012 epix_2013 epix_2011 epix_pages system_online_modules; do
               python tools/fetch_originals.py --only "$id"
             done
             python tools/stage_live_content.py
@@ -122,7 +122,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lizardpeter/rexglue-sdk
-          ref: 24dc6e35cfbb8d3042aad0bf40444a3e3475f088
+          ref: 12729793198b3c5dbe4ed3f044d0c85aad067b91
           path: build/sdk-source
           submodules: recursive
           fetch-depth: 0
@@ -176,7 +176,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/sdk-source/out/install/linux-amd64
-          key: rexglue-linux-amd64-debug-release-24dc6e35cfbb
+          key: rexglue-linux-amd64-debug-release-12729793198b
       - name: Build corrected SDK
         if: steps.sdk_cache.outputs.cache-hit != 'true'
         working-directory: build/sdk-source

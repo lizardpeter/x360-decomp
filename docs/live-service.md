@@ -404,6 +404,15 @@ machine account (XEMACS), Kerberos AS (XEAS) and TGS (XETGS), then the gateway.
   equal the hard drive's device id, a Live account's (20000001) do not. The device is at +0x184
   (816D7950). No capture had started the same console twice; tools/walk_dashboard.py now does.
 
+- The dashboard walk (tools/walk_dashboard.py, run 50994384398) opened every tab, tile and Guide
+  page as a member. Refused there: Guide > Friends and Settings > Family (807B0194: their modules,
+  Guide.Friends.xex and Dash.FamilyCenter.xex, were not on the service) and the tiles that open
+  another Epix page (exl-welcomeFreebird.xml, DashGamesMP-London.xml, DashAppsMP.xml: 404).
+  download.xbox.com still serves all 33 modules the system online manifest names and
+  epix.xbox.com 122 pages, 106 of them with Microsoft's signature; both are now pinned
+  (system_online_modules, epix_pages). Nineteen modules are recompiled, cached and served
+  (tools/online_modules.py); every genuine layout falls back to the pages.
+
 ## On Windows: Launch Live.cmd
 
 Until December 2026 only the Linux captures ran the dashboard signed in; the Windows package had

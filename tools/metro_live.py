@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the packaged dashboard as a complete console signed in to the project's Live service.
 
-    metro_live.py prepare            get and stage the pinned originals (once, about 340 MB)
+    metro_live.py prepare            get and stage the pinned originals (once, about 450 MB)
     metro_live.py check              start and stop the Live service without the dashboard
     metro_live.py layout [NAME]      list the home layouts or choose one (also while running)
     metro_live.py launch EXE ARGS    start the service, then the dashboard with ARGS
@@ -36,9 +36,7 @@ CONSOLE = ROOT / "live-console"
 OFFSET = 20000
 DEFAULT_LAYOUT = "2013"
 SOURCES = ("system_update", "system_online_manifest", "epix_current", "epix_classic", "epix_2012",
-           "epix_2013", "epix_2011", "system_online_luaext", "system_online_dash_search",
-           "system_online_dash_social", "system_online_dash_contentexplorer",
-           "system_online_dash_mp_core", "hdd_gamer_pictures")
+           "epix_2013", "epix_2011", "epix_pages", "system_online_modules", "hdd_gamer_pictures")
 
 
 def prepare() -> int:
@@ -67,7 +65,7 @@ def require_prepared() -> None:
     except ImportError:
         raise SystemExit("The cryptography package is missing. Run Prepare Live.cmd first.")
     missing = [p.name for p in (SYSTEM_EXT / "system.manifest", SYSTEM_AUX / "online",
-                                CONTENT / "epix", HDD / "Content") if not p.exists()]
+                                CONTENT / "epix-pages", HDD / "Content") if not p.exists()]
     if missing:
         raise SystemExit(f"Missing prepared content ({', '.join(missing)}). "
                          "Run Prepare Live.cmd first.")

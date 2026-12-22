@@ -27,6 +27,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 KEYS = {"up": "w", "down": "s", "left": "a", "right": "d", "A": "space", "B": "BackSpace",
         "X": "x", "Y": "y", "LB": "q", "RB": "e", "LT": "1", "RT": "3", "back": "Tab",
         "start": "F10", "guide": "F9"}
+# "hub" leaves whatever is open, by B or the Guide button, until the hub's tabs show again.
+HUB = "hub"
 REFUSED = re.compile(r"\b501\b|\b404\b|no handler|refused|unanswered|WARNING|ERROR|Traceback")
 FAULT = re.compile(r"exception:|BUGCHECK|bugcheck|STOP:? 0x|METRO_BOOT exit_reason|SIGSEGV|"
                    r"unresolved|unregistered function|no function registered|METRO_BOOT fail", re.I)
@@ -53,7 +55,7 @@ def parse(text: str) -> list[tuple[str, list[tuple[str, list[str], float]]]]:
         if not colon or not sessions or not re.fullmatch(r"[a-z0-9-]+", name):
             raise ValueError(f"line {number}: expected 'name: keys [seconds]' in a session")
         for word in words:
-            if word not in KEYS:
+            if word not in KEYS and word != HUB:
                 raise ValueError(f"line {number}: unknown key {word}")
         if name in [step[0] for step in sessions[-1][1]]:
             raise ValueError(f"line {number}: {name} is used twice")
@@ -135,6 +137,29 @@ class Session:
         subprocess.run(["xdotool", "keyup", KEYS[key]], check=False)
         time.sleep(0.6)
 
+    def text(self, shot: Path) -> str:
+        subprocess.run(["import", "-window", str(self.window), str(shot)], check=False,
+                       capture_output=True)
+        if not shot.exists():
+            return ""
+        big = subprocess.run(["convert", str(shot), "-colorspace", "Gray", "-resize", "200%",
+                              "png:-"], capture_output=True).stdout
+        return subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "11"],
+                              input=big, capture_output=True).stdout.decode("utf-8", "replace")
+
+    def hub(self) -> None:
+        shot = self.out / "hub.tmp.png"
+        for _ in range(6):
+            text = self.text(shot).lower()
+            shot.unlink(missing_ok=True)
+            if "xbox guide" in text:
+                self.press("guide")
+            elif sum(tab in text for tab in ("home", "social", "games", "settings", "apps")) >= 4:
+                return
+            else:
+                self.press("B")
+            time.sleep(3)
+
     def added(self, path: Path) -> str:
         if not path.exists():
             return ""
@@ -145,15 +170,7 @@ class Session:
         return data.decode("utf-8", "replace")
 
     def look(self, name: str, keys: list[str]) -> dict:
-        shot = self.out / f"{name}.png"
-        subprocess.run(["import", "-window", str(self.window), str(shot)], check=False,
-                       capture_output=True)
-        text = ""
-        if shot.exists():
-            big = subprocess.run(["convert", str(shot), "-colorspace", "Gray", "-resize", "200%",
-                                  "png:-"], capture_output=True).stdout
-            text = subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "11"],
-                                  input=big, capture_output=True).stdout.decode("utf-8", "replace")
+        text = self.text(self.out / f"{name}.png")
         boot, live = self.added(self.log), self.added(self.live)
         return {"step": name, "keys": keys, "alive": self.alive(),
                 "text": " | ".join(x.strip() for x in text.splitlines() if x.strip()),
@@ -207,7 +224,7 @@ def main() -> int:
                     if not session.alive():
                         break
                     for key in keys:
-                        session.press(key)
+                        session.hub() if key == HUB else session.press(key)
                     time.sleep(wait)
                     rows.append(session.look(f"{number:02d}-{step}", keys))
             died = started and not session.alive()

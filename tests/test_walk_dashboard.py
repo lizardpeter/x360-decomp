@@ -14,6 +14,9 @@ class TestWalk(unittest.TestCase):
         self.assertEqual(sessions["tabs"][0], ("social", ["RB"], 4.0))
         self.assertEqual(sessions["home"][0], ("my-pins", ["down", "A"], 8.0))
 
+    def test_hub_is_a_step_word(self):
+        self.assertEqual(walk.parse("[s]\nx: hub guide A 3"), [("s", [("x", ["hub", "guide", "A"], 3.0)])])
+
     def test_errors_name_the_line(self):
         for text in ("x: A", "[s]\nx: jump", "[s]\nx: A\nx: B", "[s]\nBad Name: A"):
             with self.assertRaisesRegex(ValueError, "line"):

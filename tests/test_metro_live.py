@@ -47,6 +47,7 @@ class MetroLiveTest(unittest.TestCase):
                             signed_manifest(b"xonm")),
                            ("live-content/epix/2013/dashhome.xml", b"<manifest>2013</manifest>"),
                            ("live-content/epix/2012/dashhome.xml", b"<manifest>2012</manifest>"),
+                           ("live-content/epix-pages/exl-page.xml", b"<manifest>page</manifest>"),
                            ("hdd-content/Content/0000000000000000/p.GamerPicture", b"PIRS")):
             path = build / name
             path.parent.mkdir(parents=True, exist_ok=True)

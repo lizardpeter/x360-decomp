@@ -20,7 +20,7 @@ PROFILE_DLLS={f"dash_17559_{name}.dll" for name in ("signin","deviceselector","v
 # The system extended partition's and the online system modules (stage_system_ext_modules.py).
 SYSTEM_DLLS={library(name).lower()+".dll" for name in modules()}
 # What Prepare Live.cmd and Launch Live.cmd need: the staging tools and the Live service.
-LIVE_SUPPORT=("tools/metro_live.py","tools/stage_system_ext_partition.py","tools/stage_system_aux_partition.py",
+LIVE_SUPPORT=("tools/metro_live.py","tools/online_modules.py","tools/stage_system_ext_partition.py","tools/stage_system_aux_partition.py",
               "tools/stage_live_content.py","tools/stage_hdd_content.py","analysis/archives/system_update.json",
               *sorted(str(p.relative_to(ROOT)).replace("\\","/") for p in (ROOT/"services"/"live").glob("*.py")),
               *sorted(str(p.relative_to(ROOT)).replace("\\","/") for p in (ROOT/"services"/"live"/"keys").glob("*.pem")))
@@ -341,7 +341,7 @@ never contacts Microsoft's servers). After Prepare Inputs.cmd:
 
 1. Run Prepare Live.cmd once. It makes a private Python environment in
    live-python, downloads the pinned system partition files, home layouts and
-   gamer pictures (about 340 MB) and checks that the service starts.
+   gamer pictures (about 450 MB) and checks that the service starts.
 2. Run Launch Live.cmd. The first launch asks for a gamertag, creates the
    profile and signs it in; later launches sign the same profile in. Sign-in
    follows about 20 seconds after Home appears.

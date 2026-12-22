@@ -10,6 +10,7 @@ From verified originals (target.toml):
   epix/2013/...               epix_2013: the retail US hub of September 2013 and its assets
   epix/2011/...               epix_2011: a 2011 hub (the Xbox companion app's stub data) and its assets
 Each layout archive holds dashhome.xml, assets/<asset id>.<ext> and files/<path>.
+  epix-pages/...              epix_pages: the pages those homes open, and their assets
   system-online/<SHA-1>/<name>  the system online extensions the console downloads by hash
 """
 from __future__ import annotations
@@ -22,17 +23,14 @@ import tarfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from prepare_recompilation import ROOT, config, original  # noqa: E402
+from online_modules import RECOMPILED, modules  # noqa: E402
+from prepare_recompilation import ROOT, original  # noqa: E402
 
 LAYOUT_FILES: dict[str, tuple[str, str]] = {}
 LAYOUT_ARCHIVES = {"epix_current": "current", "epix_classic": "classic", "epix_2012": "2012",
                    "epix_2013": "2013", "epix_2011": "2011"}
-SYSTEM_ONLINE = ("system_online_luaext", "system_online_dash_search", "system_online_dash_social",
-                 "system_online_dash_contentexplorer", "system_online_dash_mp_core")
-
-
-def source(ident: str) -> dict:
-    return next(s for s in config()["source"] if s["id"] == ident)
+# Pages every genuine layout may open, beside its own files (services/live/epix.py).
+PAGES = "epix-pages"
 
 
 def stage(output: Path) -> list[str]:
@@ -44,8 +42,9 @@ def stage(output: Path) -> list[str]:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(original(ident))
         staged.append(f"epix/{layout}/{name}")
-    for ident, layout in LAYOUT_ARCHIVES.items():
-        folder = output / "epix" / layout
+    folders = [(ident, f"epix/{layout}") for ident, layout in LAYOUT_ARCHIVES.items()]
+    for ident, where in [*folders, ("epix_pages", PAGES)]:
+        folder = output / where
         with tarfile.open(fileobj=io.BytesIO(original(ident))) as archive:
             for member in archive.getmembers():
                 parts = Path(member.name).parts
@@ -54,13 +53,12 @@ def stage(output: Path) -> list[str]:
                 target = folder / member.name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(archive.extractfile(member).read())
-                staged.append(f"epix/{layout}/{member.name}")
-    for ident in SYSTEM_ONLINE:
-        key = source(ident)["key"]
-        sha1, name = key.split("/")[-2:]
+                staged.append(f"{where}/{member.name}")
+    for name in RECOMPILED:
+        sha1, data = modules()[name]
         target = output / "system-online" / sha1 / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(original(ident))
+        target.write_bytes(data)
         staged.append(f"system-online/{sha1}/{name}")
     return staged
 

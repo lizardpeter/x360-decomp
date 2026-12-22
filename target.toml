@@ -96,30 +96,22 @@ bytes = 49100800
 sha256 = "c1dc2ead3c39b63550d898ea015cc05aee59b962c3280cb89e142b369618f8ae"
 
 [[source]]
-# System online extensions the 17559 home asks download.xbox.com for, by the SHA-1 the system
-# online manifest names; as download.xbox.com still served them in December 2026.
-id = "system_online_luaext"
-key = "x360/Xbox360-Metro-V2-17559/live/system-online/060704740E5A28EBA145EAAAF9EC6B427F9D430D/luaext.xex"
-bytes = 270336
-sha256 = "3941cf2b71d147ebc3345afbbf658ef56fa65ae272740674158a089bab916aca"
+# The 33 system online extensions the system online manifest names, as <SHA-1>/<name>, each with
+# the SHA-1 the manifest gives it, as download.xbox.com still served them in December 2026
+# (tools/online_modules.py says which are recompiled).
+id = "system_online_modules"
+key = "x360/Xbox360-Metro-V2-17559/live/system-online/modules.tar"
+bytes = 25640960
+sha256 = "64b3a1ae14f4136b9e3aef82a8e82b2ee35ae52030280de10bb08adef5b0be71"
 
 [[source]]
-id = "system_online_dash_search"
-key = "x360/Xbox360-Metro-V2-17559/live/system-online/90D3CCCF751CDA56738264047EDF22A3092436EA/Dash.Search.lex"
-bytes = 266240
-sha256 = "80f42b98c48c0392bb034d53a5da17aa12ed10e98881f06fbd491e04bbd256ad"
-
-[[source]]
-id = "system_online_dash_contentexplorer"
-key = "x360/Xbox360-Metro-V2-17559/live/system-online/5FDB7661E8A27DA7B4B053174ED8898D0669F749/Dash.MP.ContentExplorer.lex"
-bytes = 1347584
-sha256 = "6ef972c81031f2b557bf9510afeaddc42145bc29b9a0eeddefd980ca52d51ea1"
-
-[[source]]
-id = "system_online_dash_mp_core"
-key = "x360/Xbox360-Metro-V2-17559/live/system-online/CDB0C5E353DE33EB87479C8770756D70F1B525E6/Dash.MP.Core.xex"
-bytes = 729088
-sha256 = "b47f40d0e53fdb887b8a289c95e955fd81e2165354453a1becb129ec75829631"
+# The Epix pages the home layouts open (store, welcome, sales ...) that epix.xbox.com still served
+# in December 2026, 106 of 122 XSigner-signed, with the assets they show up to 1.5 MB each
+# (tools/fetch_epix_pages.py).
+id = "epix_pages"
+key = "x360/Xbox360-Metro-V2-17559/live/epix/pages.tar"
+bytes = 83486720
+sha256 = "8e69306946b6d1eb40031ea4da00ea277f4a7c3907beb0cac913e2347251001f"
 
 [[source]]
 # Microsoft's gamer pictures a retail console's hard drive carries, the dashboard's
@@ -130,12 +122,6 @@ id = "hdd_gamer_pictures"
 key = "x360/Xbox360-Metro-V2-17559/hdd/gamer-pictures/xbox-360-blades-hard-drive-gamer-profile-pictures.zip"
 bytes = 1002451
 sha256 = "9ebed664be824b8cdb6d215f4a64e0f241a5a121ce2f29435a6a3b3811fbee3c"
-
-[[source]]
-id = "system_online_dash_social"
-key = "x360/Xbox360-Metro-V2-17559/live/system-online/908E27CB2FDD32E63A41A4A062048F8522D27C8D/Dash.Social.lex"
-bytes = 925696
-sha256 = "42c18026e9ec24ae54e1749f54fe327a91b4a9704ccbd1a31b74de5ad49dfa73"
 
 [[source]]
 id = "xebuild"

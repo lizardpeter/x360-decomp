@@ -21,12 +21,12 @@ keeps them; the staged partition is such a console's, with the pinned extensions
 against the SHA-1 its key and the manifest name) at the version the manifest gives them.
 """
 import argparse
-import hashlib
 import json
 import struct
 from pathlib import Path
 
-from prepare_recompilation import config, original, sha
+from online_modules import RECOMPILED, manifest_hashes, modules
+from prepare_recompilation import original, sha
 
 BODY = 0x138
 
@@ -36,11 +36,6 @@ def revision(data: bytes) -> int:
     if data[:4] != b"XMNP" or data[BODY:BODY + 4] != b"xonm":
         raise ValueError("not a system online manifest")
     return struct.unpack_from(">Q", data, BODY + 0x18)[0]
-
-
-# The extensions the 17559 home loads (target.toml system_online_*).
-EXTENSIONS = ("system_online_luaext", "system_online_dash_search", "system_online_dash_social",
-              "system_online_dash_contentexplorer", "system_online_dash_mp_core")
 
 
 def extension_version(manifest: bytes, name: str) -> int:
@@ -58,12 +53,10 @@ def extension_version(manifest: bytes, name: str) -> int:
 
 def stage_extensions(manifest: bytes, output: Path) -> list[dict]:
     staged = []
-    for ident in EXTENSIONS:
-        row = next(r for r in config()["source"] if r["id"] == ident)
-        digest, name = row["key"].split("/")[-2:]
-        data = original(ident)
-        if hashlib.sha1(data).hexdigest().upper() != digest or digest.encode() not in \
-                manifest.hex().upper().encode():
+    hashes = manifest_hashes(manifest)
+    for name in RECOMPILED:
+        digest, data = modules()[name]
+        if hashes[name] != digest:
             raise ValueError(f"{name} does not have the SHA-1 the manifest names")
         version = extension_version(manifest, name)
         target = output / "online" / f"{version:08X}" / name.lower()

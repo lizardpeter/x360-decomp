@@ -67,39 +67,41 @@ back-6: B
 
 [guide-social]
 guide: guide 5
-friends: down A 8
-back-1: B
-party: down A 8
-back-2: B
-messages: down A 8
-back-3: B
-beacons: down A 8
-back-4: B
-chat: down A 8
-back-5: B
+friends: down A 12
+beacons: hub guide down down down down A 12
+messages: hub guide down down down A 12
+party: hub guide down down A 12
+chat: hub guide down down down down down A 12
 
-[guide-blades]
-guide: guide 5
-media: right
-media-first: A 8
-back-1: B
-settings: right
-settings-first: A 8
-back-2: B
-settings-second: down A 8
-back-3: B
-settings-third: down A 8
-back-4: B
-games: left left left
-games-first: A 8
-back-5: B
-games-second: down A 8
-back-6: B
-games-third: down A 8
-back-7: B
-closed: guide 5
+[guide-media]
+media: guide right 4
+video: A 10
+music: hub guide right down A 10
+pictures: hub guide right down down A 10
+select-music: hub guide right down down down down A 10
+
+[guide-settings]
+settings: guide right right 4
+first: A 10
+second: hub guide right right down A 10
+third: hub guide right right down down A 10
+fourth: hub guide right right down down down A 10
+fifth: hub guide right right down down down down A 10
+
+[guide-games]
+games: guide left 4
+first: A 10
+second: hub guide left down A 10
+third: hub guide left down down A 10
+fourth: hub guide left down down down A 10
+fifth: hub guide left down down down down A 10
+
+[friends-page]
+friends: RB A 8
+beacons: down A 12
+add-friend: hub A 6
+add-friend-open: down down A 12
 
 [bing]
 bing: LB
 search: A 10
-back-1: B
