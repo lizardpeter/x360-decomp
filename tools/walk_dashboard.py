@@ -101,7 +101,7 @@ class Session:
         self.marks = {self.log: 0, self.live: 0}
         runtime = out.resolve() / "xdg"
         runtime.mkdir(mode=0o700)
-        env = dict(os.environ, SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="x11",
+        env = dict(os.environ, X360_METRO_AVATARS="1", SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="x11",
                    XDG_RUNTIME_DIR=str(runtime))
         self.launcher = subprocess.Popen(
             [sys.executable, str(ROOT / "tools" / "metro_live.py"), "launch", "--gamertag",

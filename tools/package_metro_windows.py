@@ -22,7 +22,7 @@ SYSTEM_DLLS={library(name).lower()+".dll" for name in modules()}
 # What Prepare Live.cmd and Launch Live.cmd need: the staging tools and the Live service.
 LIVE_SUPPORT=("tools/metro_live.py","tools/online_modules.py","tools/stage_system_ext_partition.py","tools/stage_system_aux_partition.py",
               "tools/stage_live_content.py","tools/stage_hdd_content.py","analysis/archives/system_update.json",
-              *sorted(str(p.relative_to(ROOT)).replace("\\","/") for p in (ROOT/"services"/"live").glob("*.py")),
+              *sorted(str(p.relative_to(ROOT)).replace("\\","/") for p in (ROOT/"services"/"live").iterdir() if p.suffix in (".py",".json")),
               *sorted(str(p.relative_to(ROOT)).replace("\\","/") for p in (ROOT/"services"/"live"/"keys").glob("*.pem")))
 SUPPORT=("target.toml","tools/fetch_originals.py","tools/prepare_recompilation.py","tools/pirs.py",
          "tools/stage_dashboard_runtime.py","tools/prepare_windows_inputs.py","tools/stage_metro_profile.py","docs/native-offline-profiles.md","analysis/pirs_17559/members.json")

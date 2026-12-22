@@ -352,6 +352,8 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
                 answer = userservices.family_gold_users(body[:length])
             elif path == userservices.ENUM_SUBSCRIPTIONS:
                 answer = userservices.enum_subscriptions(body[:length])
+            elif path == userservices.READ_SETTINGS:
+                answer = userservices.read_settings(body[:length], STATE)
             else:
                 answer = userservices.sync_settings(body[:length], STATE)
         except userservices.UserServiceError as error:
@@ -371,6 +373,13 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
         try:
             if body[:4] == struct.pack("<I", presence.LIST_MESSAGES):
                 return presence.http_response("200 OK", presence.message_list(body[:length]))
+            kind = int.from_bytes(body[:4], "little")
+            if kind == presence.FIND_USER:
+                return presence.http_response("200 OK", presence.find_user(body[:length]))
+            if kind in presence.FRIEND_MESSAGES:
+                LOG.info("friend message %#x from %016X about %016X",
+                         *presence.friend_message(body[:length]))
+                return presence.http_response("200 OK", b"")
             alive = presence.parse_alive(body[:length])
         except presence.PresenceError as error:
             LOG.warning("presence refused: %s", error)

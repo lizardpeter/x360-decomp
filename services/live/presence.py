@@ -18,7 +18,11 @@ precedes the array it sizes.
 AliveContinue reads the result at native +0x20 and hands the rest to
 CXLiveFriendsLegacy::ProcessAliveReply; it does not read the reply's header. A result of S_OK
 goes straight to ProcessAliveReply (0x001512F0 and 0x001512F1 are special presence statuses).
-The test account has no friends and blocks no one.
+The console takes the friends only when the list's version is not the one it has cached
+(CXLiveFriendsLegacy::ProcessAliveReply). No one is blocked.
+
+Friend calls use the same path with other message types: after the header, the member's XUID and
+the other member's. They have no response fields.
 """
 
 from __future__ import annotations
@@ -26,6 +30,8 @@ from __future__ import annotations
 import logging
 import struct
 from dataclasses import dataclass
+
+import friends
 
 LOG = logging.getLogger("live.presence")
 
@@ -68,8 +74,12 @@ def parse_alive(body: bytes) -> Alive:
                  body[GAMERTAG_LENGTH_AT + 2:GAMERTAG_LENGTH_AT + 6])
 
 
-def alive_response(alive: Alive) -> bytes:
-    rest = struct.pack("<iIHIH", 0, 0, 0, 0, 0)
+def alive_response(alive: Alive, state=None) -> bytes:
+    version, held = friends.listed(alive.xuid, state)
+    rest = struct.pack("<iIHIH", 0, version, len(held), 0, 0)
+    for xuid, gamertag, status in held:
+        name = gamertag.encode("ascii") + b"\0"
+        rest += struct.pack("<QHB", xuid, len(name), status) + name
     # The reply's header type is not read by the console (see the module notes); it carries the
     # request's type and sequence number back.
     return HEADER.pack(alive.kind, len(rest), alive.seq, alive.sgaddr) + rest
@@ -94,6 +104,45 @@ def message_list(body: bytes) -> bytes:
     LOG.info("messages of %016X (type %d, %d from %d): none", xuid, wanted, limit, first)
     rest = struct.pack("<II", 0, 0)
     return HEADER.pack(kind, len(rest), seq, sgaddr) + rest
+
+
+# Friend messages (2015 XOnlinepFriendsRemove, ...AcceptRequest, ...RejectRequest;
+# XFriendsRequestWorker_Setup), and what each makes of the other member. The service's own members
+# accept a request at once.
+REMOVE_FRIEND, ACCEPT_FRIEND, REJECT_FRIEND, REQUEST_FRIEND = 0x3ED, 0x3EE, 0x3EF, 0x416
+FRIEND_MESSAGES = {REMOVE_FRIEND: None, ACCEPT_FRIEND: friends.FRIEND, REJECT_FRIEND: None,
+                   REQUEST_FRIEND: friends.FRIEND}
+
+
+def friend_message(body: bytes, state=None) -> tuple[int, int, int]:
+    """Apply one friend message; (type, the member, the other member)."""
+    if len(body) < HEADER.size + 16:
+        raise PresenceError(f"friend message of {len(body)} bytes")
+    kind = HEADER.unpack_from(body)[0]
+    owner, other = struct.unpack_from("<QQ", body, HEADER.size)
+    if not friends.change(owner, other, FRIEND_MESSAGES[kind], state):
+        raise PresenceError(f"friend message {kind:#x} for {other:016X}, whom the service does not know")
+    return kind, owner, other
+
+
+# XUserFindUser (schema ordinal 0xA02): after the header the member's XUID, the XUID wanted or 0,
+# and a 16-byte gamertag. The response is 32 bytes the caller does not read, the XUID and gamertag.
+FIND_USER = 0x423
+
+
+def find_user(body: bytes, state=None) -> bytes:
+    if len(body) != HEADER.size + 32:
+        raise PresenceError(f"find user request of {len(body)} bytes")
+    _, xuid, name = struct.unpack_from("<QQ16s", body, HEADER.size)
+    if xuid:
+        known = friends.member(xuid, state)
+        found = (xuid, known["gamertag"]) if known else None
+    else:
+        found = friends.find(name.split(b"\0")[0].decode("ascii", "replace"), state)
+    if found is None:
+        raise PresenceError(f"no member {xuid:016X} {name!r}")
+    LOG.info("find user %016X %r: %016X %s", xuid, name, *found)
+    return body[:HEADER.size] + struct.pack("<Q16s", found[0], found[1].encode("ascii"))
 
 
 def http_response(status: str, body: bytes) -> bytes:

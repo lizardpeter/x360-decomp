@@ -77,12 +77,15 @@ title, with a version one past the highest it has given.
 from __future__ import annotations
 
 import hashlib
+import base64
 import json
 import logging
 import struct
 import time
 from dataclasses import dataclass
 from pathlib import Path
+
+import friends
 
 LOG = logging.getLogger("live.userservices")
 
@@ -116,7 +119,7 @@ GROUP_SETTINGS = {GROUP_CHILD: (1, 1, 1, 0), GROUP_TEEN: (1, 1, 1, 1), GROUP_ADU
 SERVICES = {GROUP_TEMPLATES: "5", ACCOUNT_INFO: "5", USER_GROUPS: "5", PARENTAL_CONTROLS: "5", ANONYMOUS_ID: "5",
             USER_TENURE: "5", SUBSCRIPTION_INFO: "5", FAMILY_GOLD_USERS: "5",
             ENUM_SUBSCRIPTIONS: "4", AGE_GROUP: "5", ENUM_FAMILY: "5", ENUM_TITLES: "23", SYNC_SETTINGS: "22",
-            QUERY_DOWNLOAD_QUEUES: "a"}
+            QUERY_DOWNLOAD_QUEUES: "a", b"/xstats/readsettings.ashx": "22"}
 AGE_GROUP_ADULT = 2
 FILETIME_1970 = 116444736000000000
 
@@ -296,6 +299,57 @@ def sync_settings(body: bytes, state: Path | None = None) -> bytes:
              xuid, title, len(sent), version, len(held), saved["version"])
     return (struct.pack("<QHH", saved["version"], 0, len(held)) +
             b"".join(setting.pack() for setting in held))
+
+
+# Ordinal 0x711, "xon/22": what other members' profiles say, and what the console asks of its own.
+#   request   u64 XUID (who asks), u16 count and that many u64 XUIDs, u16 count and that many u32
+#             setting ids, u32 title id (schema parameters 0 to 4, then 5 first: the title leads)
+#   response  u16 count, then the settings as syncsettings has them
+READ_SETTINGS = b"/xstats/readsettings.ashx"
+AVATAR, GAMER_PICTURE, GAMERSCORE = 0x63E80044, 0x4064000F, 0x10040006
+AVATAR_SIZE = 1000      # XAVATAR_METADATA
+AVATARS = Path(__file__).resolve().parent / "avatars.json"
+
+
+def avatar_of(member: dict, xuid: int) -> bytes | None:
+    """The avatar of a house member: one of the avatars the original XAM made (avatars.json, by
+    tools/collect_avatars.py), always the same one."""
+    made = json.loads(AVATARS.read_text())[member["gender"]] if AVATARS.exists() else []
+    return base64.b64decode(made[xuid % len(made)]) if made else None
+
+
+def house_settings(member: dict, xuid: int) -> dict[int, bytes]:
+    n = xuid % 12       # one of the dashboard's twelve pictures, as a new profile gets
+    held = {GAMER_PICTURE: f"fffe07d1{0x20001 + n:08x}{0x10001 + n:08x}\0".encode("utf-16-le"),
+            GAMERSCORE: struct.pack("<I", 5 * (xuid % 4000))}
+    if avatar := avatar_of(member, xuid):
+        held[AVATAR] = avatar
+    return held
+
+
+def read_settings(body: bytes, state: Path | None = None) -> bytes:
+    try:
+        title, asker, count = struct.unpack_from("<IQH", body)
+        at = 14
+        xuids = struct.unpack_from(f"<{count}Q", body, at)
+        at += 8 * count
+        wanted_count = struct.unpack_from("<H", body, at)[0]
+        wanted = struct.unpack_from(f"<{wanted_count}I", body, at + 2)
+    except struct.error as error:
+        raise UserServiceError(f"readsettings request of {len(body)} bytes: {error}") from error
+    found = []
+    for xuid in xuids:
+        held = {}
+        if member := friends.member(xuid, state):
+            held = house_settings(member, xuid)
+        path = (state or STATE) / f"settings-{xuid:016X}-{title:08X}.json"
+        if path.exists():
+            held |= {int(k, 16): bytes.fromhex(v["value"])
+                     for k, v in json.loads(path.read_text())["settings"].items()}
+        found += [Setting(1, xuid, i, held[i]) for i in wanted if i in held]
+    LOG.info("settings %s of %s for %016X: %d held", [f"{x:08X}" for x in wanted],
+             [f"{x:016X}" for x in xuids], asker, len(found))
+    return struct.pack("<H", len(found)) + b"".join(x.pack() for x in found)
 
 
 def http_response(status: str, body: bytes, service: str) -> bytes:

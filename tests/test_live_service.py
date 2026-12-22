@@ -11,6 +11,7 @@ import shutil
 import tempfile
 import json
 import unittest
+from unittest import mock
 import urllib.parse
 from pathlib import Path
 
@@ -19,6 +20,7 @@ sys.path.insert(0, str(LIVE))
 
 import accounts  # noqa: E402
 import connsrv  # noqa: E402
+import friends  # noqa: E402
 import der  # noqa: E402
 import gateway  # noqa: E402
 import kerberos  # noqa: E402
@@ -452,7 +454,7 @@ class ConnectionServerTest(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<i", answer.data, 0x18)[0], 0)
 
     def test_unknown_request_gets_no_reply(self):
-        message = connsrv.HEADER.pack(1, 101, 7, 1, 0x1C, 0) + bytes(4)
+        message = connsrv.HEADER.pack(1, 199, 7, 1, 0x1C, 0) + bytes(4)
         messages, consumed = connsrv.split(message)
         self.assertEqual(consumed, len(message))
         self.assertIsNone(connsrv.answer(*messages[0]))
@@ -471,11 +473,73 @@ class PresenceTest(unittest.TestCase):
         self.assertEqual((alive.kind, alive.seq, alive.xuid, alive.gamertag),
                          (0x401, 2, 0x0009D44654A8A3B5, "pyhkrysn"))
         self.assertEqual(alive.ina, bytes([10, 36, 0, 100]))
-        answer = presence.alive_response(alive)
+        with tempfile.TemporaryDirectory() as folder:
+            answer = presence.alive_response(alive, Path(folder))
         kind, length, seq, _ = presence.HEADER.unpack_from(answer)
-        self.assertEqual((kind, length, seq, len(answer)), (0x401, 16, 2, 48))
-        # result S_OK, friends version, no friends, blocks version, no blocks
-        self.assertEqual(struct.unpack_from("<iIHIH", answer, 32), (0, 0, 0, 0, 0))
+        self.assertEqual((kind, length, seq), (0x401, len(answer) - 32, 2))
+        # result S_OK, friends version, friends, blocks version, no blocks
+        count = len(friends.HOUSE)
+        self.assertEqual(struct.unpack_from("<iIHIH", answer, 32), (0, 1, count, 0, 0))
+        at, names = 48, set()
+        for _ in range(count):
+            xuid, size, status = struct.unpack_from("<QHB", answer, at)
+            names.add(answer[at + 11:at + 11 + size])
+            self.assertEqual((xuid >> 48, status), (9, friends.FRIEND))
+            at += 11 + size
+        self.assertEqual(at, len(answer))
+        self.assertEqual(names, {row[0].encode() + b"\0" for row in friends.HOUSE})
+
+    def friend_call(self, kind, *fields):
+        body = b"".join(struct.pack("<Q", x) if isinstance(x, int) else x for x in fields)
+        return presence.HEADER.pack(kind, len(body), 3, bytes(20)) + body
+
+    def test_a_friend_is_found_added_and_removed(self):
+        me = 0x0009D44654A8A3B5
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(friends.accounts, "STATE", Path(folder)):
+            asked = self.friend_call(presence.FIND_USER, me, 0, b"New Friend 2".ljust(16, b"\0"))
+            xuid, name = struct.unpack_from("<Q16s", presence.find_user(asked), presence.HEADER.size)
+            self.assertEqual(name.rstrip(b"\0"), b"New Friend 2")
+            version, before = friends.listed(me)
+            presence.friend_message(self.friend_call(presence.REQUEST_FRIEND, me, xuid, bytes(20)))
+            after, now = friends.listed(me)
+            self.assertEqual((after, len(now)), (version + 1, len(before) + 1))
+            self.assertIn((xuid, "New Friend 2", friends.FRIEND), now)
+            presence.friend_message(self.friend_call(presence.REMOVE_FRIEND, me, xuid))
+            self.assertEqual(friends.listed(me)[1], before)
+            with self.assertRaises(presence.PresenceError):
+                presence.friend_message(self.friend_call(presence.ACCEPT_FRIEND, me, 5))
+            with self.assertRaises(presence.PresenceError):
+                presence.find_user(self.friend_call(presence.FIND_USER, me, 0, b"9bad!".ljust(16, b"\0")))
+
+    def test_presence_and_profiles_of_friends(self):
+        me = 0x0009D44654A8A3B5
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(friends.accounts, "STATE", Path(folder)):
+            xuid = next(x for x, name, _ in friends.listed(me)[1] if name == "CobaltFerret")
+            body = struct.pack("<I", 3) + b"".join(
+                connsrv.OBJECT.pack(size, kind, 0, who) for size, kind, who in (
+                    (0x40, connsrv.BASIC_PRESENCE, xuid), (0xA2 + 128, connsrv.RICH_PRESENCE, xuid),
+                    (0x40, connsrv.BASIC_PRESENCE, 7)))
+            header = (1, connsrv.SUBSCRIBE, 9, 1, connsrv.HEADER.size + len(body), 0)
+            answer = connsrv.answer(header, body)
+            self.assertEqual(connsrv.HEADER.unpack_from(answer), (1, 303, 9, 1, len(answer), 0))
+            self.assertEqual(struct.unpack_from("<iI", answer, 24), (0, 2))
+            size, kind, _, who = connsrv.OBJECT.unpack_from(answer, 32)
+            self.assertEqual((size, kind, who), (20 + 36, connsrv.BASIC_PRESENCE, xuid))
+            name, state, _, _, title = struct.unpack_from("<16sII8sI", answer, 52)
+            self.assertEqual((name.rstrip(b"\0"), state, title), (b"CobaltFerret", 3, 0x4D5307E6))
+            count = struct.unpack_from("<H", answer, 32 + size + 20)[0]
+            text = answer[32 + size + 22:]
+            self.assertEqual((len(text), text[:count].decode("utf-16-le")), (2 * count, "Playing Halo 3"))
+
+            request = (struct.pack("<IQHQH", 0xFFFE07D1, me, 1, xuid, 2) +
+                       struct.pack("<II", userservices.GAMER_PICTURE, 0x1234))
+            answer = userservices.read_settings(request, Path(folder))
+            self.assertEqual(struct.unpack_from("<HIQIH", answer),
+                             (1, 1, xuid, userservices.GAMER_PICTURE, 50))
+            with self.assertRaises(userservices.UserServiceError):
+                userservices.read_settings(request[:-1], Path(folder))
 
     def test_a_truncated_alive_is_refused(self):
         with self.assertRaises(presence.PresenceError):

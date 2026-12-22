@@ -397,7 +397,7 @@ inline constexpr rex::u32 kProfileCreate=0x816DC468, kGetCreationStatus=0x816D78
     kCreateEnumerator=0x816DB860, kEnumerate=0x816D7860, kSaveAccountInfo=0x816DAFC8,
     kLoadAccountInfo=0x816DB020, kUserLogon=0x8199C630,
     kSetUserPresetWindowsLiveCreds=0x816DD1F0, kGuideReady=0x81AAC264, kWriteGamerTile=0x81670E08,
-    kAvatarGetMetadataLocalUser=0x81674950, kShowAvatarMiniCreatorUI=0x816C45F8;
+    kAvatarGetMetadataLocalUser=0x81674950, kAvatarGetMetadataRandom=0x81675258, kShowAvatarMiniCreatorUI=0x816C45F8;
 // What XamAvatarGetMetadataLocalUser answers for a member who has not chosen an avatar (816DFE3C
 // asks the same question for the sign-in screen), and XamShow...UI's while other system UI is up.
 inline constexpr rex::u32 kNoAvatar=0x80990001, kUiBusy=5;
@@ -554,6 +554,23 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
                     const auto tile=run(kWriteGamerTile,{0,0xFFFE07D1u,0x00020001u+n,0x00010001u+n,0,0});
                     MetroLine{}<<"METRO_LIVE gamer_tile picture=0x"<<std::hex<<(0x00020001u+n)
                              <<" result=0x"<<tile<<std::dec<<std::endl;
+                }
+                // For tools/collect_avatars.py: avatars made by the original XamAvatarGetMetadataRandom
+                // (body type, count, XAVATAR_METADATA[count]), printed for the service's own members.
+                if(std::getenv("X360_METRO_AVATARS")){
+                    constexpr rex::u32 kEach=8,kSize=1000;
+                    auto made=guest.Allocate(kEach*kSize,16,rex::kernel::GuestProtect::kReadWrite,
+                                             rex::kernel::GuestHeap::kSystem);
+                    for(rex::u32 body=1;made && body<=2;++body){
+                        const auto result=run(kAvatarGetMetadataRandom,{body,kEach,*made,0});
+                        MetroLine{}<<"METRO_AVATAR body="<<body<<" result=0x"<<std::hex<<result<<std::dec<<std::endl;
+                        if(result!=0)continue;
+                        const auto* bytes=reinterpret_cast<const rex::u8*>(
+                            guest.GetWritableSpan(*made,kEach*kSize)->data());
+                        for(rex::u32 n=0;n<kEach;++n)
+                            MetroLine{}<<"METRO_AVATAR body="<<body<<" metadata="<<hex(bytes+n*kSize,kSize)<<std::endl;
+                    }
+                    if(made)(void)guest.Free(*made);
                 }
                 // createprofile's next step (901066C4) is the avatar chooser, XamShowAvatarMiniCreatorUI
                 // (user, 1), and the sign-in screen opens it for any member without an avatar. A
