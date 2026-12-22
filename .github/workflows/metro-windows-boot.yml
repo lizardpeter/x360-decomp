@@ -51,7 +51,10 @@ jobs:
           # Administrators' processes take the driver from the registry only.
           New-Item -Force HKLM:\SOFTWARE\Khronos\Vulkan\Drivers | Out-Null
           New-ItemProperty -Force HKLM:\SOFTWARE\Khronos\Vulkan\Drivers -Name $icd.FullName -PropertyType DWord -Value 0 | Out-Null
-          if (!(Test-Path C:\Windows\System32\vulkan-1.dll)) { Copy-Item C:\msys64\ucrt64\bin\libvulkan-1.dll "$package\vulkan-1.dll" }
+          if (!(Test-Path C:\Windows\System32\vulkan-1.dll)) {
+            $loader = Get-ChildItem C:\msys64\ucrt64\bin -Filter "*vulkan-1.dll" | Select-Object -First 1
+            Copy-Item $loader.FullName "$package\vulkan-1.dll"
+          }
           $env:PATH += ";C:\msys64\ucrt64\bin"
           $env:X360_METRO_GUIDE_TRACE = "1"
           $arguments = @("tools\metro_live.py","launch")
