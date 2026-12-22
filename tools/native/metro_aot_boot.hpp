@@ -574,13 +574,14 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
                 }
                 // createprofile's next step (901066C4) is the avatar chooser, XamShowAvatarMiniCreatorUI
                 // (user, 1), and the sign-in screen opens it for any member without an avatar. A
-                // member signed in here passed neither, and showed as a grey figure.
+                // member signed in here passed neither, and showed as a grey figure. After a 1 the
+                // chooser goes on to createprofile's offline summary (90104C24); this one is 0.
                 if(live==0){
                     rex::u32 has=run(kAvatarGetMetadataLocalUser,{0,a+0x800,0}), shown=kUiBusy;
                     MetroLine{}<<"METRO_LIVE avatar metadata=0x"<<std::hex<<has<<std::dec<<std::endl;
                     for(int i=0;i<600 && has==kNoAvatar && shown==kUiBusy;++i){
                         rex::kernel::KernelThread::SleepFor(std::chrono::seconds(2));
-                        shown=run(kShowAvatarMiniCreatorUI,{0,1});
+                        shown=run(kShowAvatarMiniCreatorUI,{0,0});
                     }
                     if(has==kNoAvatar)
                         MetroLine{}<<"METRO_LIVE avatar chooser=0x"<<std::hex<<shown<<std::dec<<std::endl;

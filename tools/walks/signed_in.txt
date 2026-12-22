@@ -36,10 +36,9 @@ friends: A 10
 back-1: B
 activity: down A 10
 back-2: B
-avatar-store: down A 10
+sign-in-or-out: down down A 8
 back-3: B
-sign-in-or-out: down A 8
-back-4: B
+avatar-store: up A restarted 5
 
 [avatar]
 social: @social

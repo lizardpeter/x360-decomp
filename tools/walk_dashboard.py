@@ -240,11 +240,14 @@ class Session:
                 "missing": sorted(set(MISSING.findall(boot)))[:20]}
 
     def close(self) -> None:
-        if self.alive():
-            os.kill(self.host, signal.SIGKILL)
+        # The launcher may have started the dashboard again: every host it has, not only the first.
+        for host in subprocess.run(["pgrep", "-P", str(self.launcher.pid), "-f", "dash_17559"],
+                                   capture_output=True, text=True).stdout.split():
+            os.kill(int(host), signal.SIGKILL)
         try:
             self.launcher.wait(40)
         except subprocess.TimeoutExpired:
+            subprocess.run(["pkill", "-P", str(self.launcher.pid)], check=False)  # the service
             self.launcher.kill()
         for source, name in ((self.log, "boot.log"), (self.live, "live.log")):
             if source.exists():

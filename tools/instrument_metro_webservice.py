@@ -39,6 +39,12 @@ RUNS = (
      0x818F6290, 0x818F6380),
     (0x818F6A90, 0x818F6B50),
     (0x818F6CB0, 0x818F6D88, 0x818F6FE8, 0x818F70D0),
+    # The friends list (CXLiveFriendsLegacy): its enumerator and the rebuild from an Alive reply
+    (0x818DDF40, 0x818DE0F0, 0x818DE2E0),
+    (0x818DEA88, 0x818DEDF8, 0x818DF170),
+    # The dashboard's own Xbox.User.GetFriends and the call it makes the enumerator with
+    (0x929036F8, 0x92903978),
+    (0x9288D1E8, 0x9288D348),
 )
 STARTS = {start for run in RUNS for start in run[:-1]}
 # Reset and set of the "title signed in" event at 81A83018, from inside larger table entries.
@@ -96,20 +102,22 @@ def insert(source: str) -> tuple[str, collections.Counter]:
 
 
 def instrument(directory: Path) -> dict:
-    if directory.name != "generated_xam" or not directory.is_dir():
-        raise ValueError("expected generated XAM directory")
+    if directory.name not in ("generated_xam", "generated") or not directory.is_dir():
+        raise ValueError("expected the generated XAM or dashboard directory")
+    # The dashboard is linked at 92000000, above XAM.
+    starts = {pc for pc in STARTS if (pc >= 0x92000000) == (directory.name == "generated")}
     pending, hits = {}, collections.Counter()
     for path in sorted(directory.rglob("*.cpp")):
         text, found = insert(path.read_text())
         if found:
             pending[path] = text
             hits.update(found)
-    missing = sorted(STARTS - hits.keys())
+    missing = sorted(starts - hits.keys())
     if missing:
         raise ValueError("no generated code for " + ", ".join(f"{pc:08X}" for pc in missing))
     for path, text in pending.items():
         path.write_text(text)
-    return {"entries": len(STARTS), "calls": len(hits) - len(STARTS)}
+    return {"entries": len(starts), "calls": len(hits) - len(starts)}
 
 
 def main() -> None:
