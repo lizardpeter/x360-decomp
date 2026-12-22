@@ -22,7 +22,7 @@ def main():
     result=stage(inputs,members,census,original("shared_resources"),fonts,True,True)
     # Native module loader expects these sibling paths as well as the
     # original system/ and flash/ resource trees.
-    for name in ("xam","hud"):
+    for name in ("xam","hud","minimediaplayer"):
         result["files"].append(put(inputs,name+".xex",members["$flash_"+name+".xex"]["payload"]))
     result["files"].sort(key=lambda r:r["path"])
     result["file_count"]=len(result["files"])

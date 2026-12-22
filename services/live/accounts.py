@@ -11,6 +11,7 @@ XAMACCOUNTINFO, as XamUserValidateAccountInfo (2015 reference 817A8A20) checks i
   +0x00 flags: 0x20000000 Live enabled (0x40000000 recovering)
   +0x08 gamertag, 15 UTF-16 characters and a terminator
   +0x28 online XUID, 0x0009 in its top 16 bits
+  +0x30 what Live last said of the member (USER_FLAGS)
   +0x34 service network ID ('PROD')
   +0x3C online domain, 20 bytes;  +0x50 Kerberos realm, 24 bytes
   +0x68 online key, 16 bytes, not all zero
@@ -39,6 +40,12 @@ from pathlib import Path
 STATE = Path(__file__).resolve().parent / "state"
 ACCOUNT_INFO_SIZE = 0x17C
 FLAG_LIVE_ENABLED = 0x20000000
+# What Live says of a member, as XAM reads it (816DDFD8): the language in bits 25-29, the
+# subscription tier in bits 20-23 (0 none, 3 Silver, 6 Gold) and the country in bits 8-15. The
+# dashboard greys out Account and Privacy, and more, for a member of no tier
+# (<condition>!EcoLiveTier(None)</condition>).
+TIER_GOLD, COUNTRY_US, LANGUAGE_ENGLISH = 6, 0x67, 1
+USER_FLAGS = LANGUAGE_ENGLISH << 25 | TIER_GOLD << 20 | COUNTRY_US << 8
 ONLINE_XUID_BASE = 0x0009000000000000
 DOMAIN = "xbox.com"
 REALM = "XBOX.COM"
@@ -87,6 +94,7 @@ def account_info(account: dict) -> bytes:
     struct.pack_into(">I", record, 0x00, FLAG_LIVE_ENABLED)
     record[0x08:0x08 + 2 * len(account["gamertag"])] = account["gamertag"].encode("utf-16-be")
     struct.pack_into(">Q", record, 0x28, int(account["xuid"], 16))
+    struct.pack_into(">I", record, 0x30, USER_FLAGS)
     struct.pack_into(">I", record, 0x34, NETWORK_ID)
     record[0x3C:0x3C + len(account["domain"])] = account["domain"].encode("ascii")
     record[0x50:0x50 + len(account["realm"])] = account["realm"].encode("ascii")

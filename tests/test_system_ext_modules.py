@@ -21,6 +21,7 @@ class SystemExtModulesTest(unittest.TestCase):
         added = result["modules"][len(sem.PREVIOUS):]
         self.assertEqual([m["guest_path"] for m in added],
                          [f"sep/20449700/{name}.xex" for name in sem.SPECS] +
+                     [f"{name}.xex" for name in sem.FLASH] +
                      [f"sap/online/20446700/{name.lower()}" for name in sem.ONLINE])
         self.assertIn("sep/20449700/Xam.Community.xex", [m["guest_path"] for m in added])
         self.assertTrue(all(m["is_dll"] for m in added))

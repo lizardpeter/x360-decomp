@@ -343,6 +343,8 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
         return xsts.http_response("200 OK", answer)
     if request_line[:2] == [b"POST", presence.PATH]:
         try:
+            if body[:4] == struct.pack("<I", presence.LIST_MESSAGES):
+                return presence.http_response("200 OK", presence.message_list(body[:length]))
             alive = presence.parse_alive(body[:length])
         except presence.PresenceError as error:
             LOG.warning("presence refused: %s", error)

@@ -124,7 +124,7 @@ class TestWindowsPackage(unittest.TestCase):
     def test_system_module_names_differ_without_case(self):
         from stage_system_ext_modules import library,modules
         self.assertEqual(len({library(n).lower() for n in modules()}),len(modules()))
-        self.assertEqual(len(SYSTEM_DLLS),28)
+        self.assertEqual(len(SYSTEM_DLLS),29)
         self.assertFalse(SYSTEM_DLLS&(REQUIRED|PROFILE_DLLS))
 
     def test_one_start_prepares_what_is_missing_then_boots(self):

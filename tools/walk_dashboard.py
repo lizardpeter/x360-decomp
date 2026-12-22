@@ -214,11 +214,15 @@ def main() -> int:
             started = session.start()
             if started:
                 rows.append(session.look("00-start", []))
-                if DATA_SHARING.search(rows[-1]["text"]):
+                for _ in range(3):  # The notice takes a moment to accept keys.
+                    if not DATA_SHARING.search(rows[-1]["text"]):
+                        break
                     session.press("down")
                     time.sleep(1)
                     session.press("A")
                     time.sleep(4)
+                    if len(rows) > 1:
+                        rows.pop()
                     rows.append(session.look("00-home", ["down", "A"]))
                 for number, (step, keys, wait) in enumerate(steps, 1):
                     if not session.alive():

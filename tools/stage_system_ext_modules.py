@@ -33,7 +33,8 @@ from pathlib import Path
 from analyze_decoded import imports, ordinal_exports, pe_info
 from decode_image import decode
 import online_modules
-from prepare_recompilation import ROOT, sha
+from pirs import parse as parse_pirs
+from prepare_recompilation import ROOT, original, sha
 from stage_metro_xam_aot import rows
 from xex import parse as parse_xex
 
@@ -77,6 +78,14 @@ SPECS = {
                                 "047c9e9c2ec552b8f787e452a328d9b693e4bc8a3656e3afcdc726ae7d09c856",
                                 0x90100000, 475136, 0x90104BB0, 143,
                                 {"xam.xex": 79, "xboxkrnl.exe": 7}),
+}
+
+# Modules of the dashboard's flash the menus load, as SPECS: the Guide's Select Music player
+# (walk run 51004476008: XexLoadImage minimediaplayer.xex -> C0000034). XAM loads them by file name.
+FLASH = {
+    "minimediaplayer": ("98e3937157e58e880e87ae65aee5fa761a366f5429befde421a7ccd530fb805d",
+                        "ac151e16592d142d797ec973f03f44dc6dfaa297f0ef4f956b53fd65f83f1d55",
+                        0x90100000, 126976, 0x9010C360, 330, {"xam.xex": 81, "xboxkrnl.exe": 7}),
 }
 
 # Online system extensions (tools/online_modules.py): file name -> as SPECS.
@@ -143,11 +152,11 @@ ONLINE = {
 
 
 def spec(name: str) -> tuple:
-    return SPECS[name] if name in SPECS else ONLINE[name]
+    return next(table[name] for table in (SPECS, FLASH, ONLINE) if name in table)
 
 
 def modules() -> list[str]:
-    return list(SPECS) + list(ONLINE)
+    return list(SPECS) + list(FLASH) + list(ONLINE)
 
 
 def online_slug(name: str) -> str:
@@ -160,6 +169,8 @@ def input_path(name: str) -> str:
     Dash.Search.xex and dash.search.lex differ only in case, one file on Windows."""
     if name in ONLINE:
         return f"sop/{ONLINE_VERSION}/sop.{name.lower()}"
+    if name in FLASH:
+        return f"{name}.xex"
     return f"sep/{VERSION}/{name}.xex"
 
 
@@ -212,6 +223,8 @@ def xam_bindings(name: str) -> list[tuple[int, int]]:
 def analysis_name(name: str) -> str:
     if name in ONLINE:
         return "sop_" + online_slug(name) + "_17559"
+    if name in FLASH:
+        return f"{name}_17559"
     return "sep_" + name.lower().replace(".", "_") + "_17559"
 
 
@@ -255,6 +268,8 @@ def export_ordinals(partition: Path, lzx: Path) -> dict[str, set[int]]:
 def module_bytes(partition: Path, name: str) -> bytes:
     if name in ONLINE:
         return online_modules.modules()[name][1]
+    if name in FLASH:
+        return parse_pirs(original("pirs"))[f"$flash_{name}.xex"]["payload"]
     return (partition / VERSION / f"{name}.xex").read_bytes()
 
 
@@ -285,6 +300,13 @@ guest_path = "sep/{VERSION}/{name}.xex"
 out_directory_path = "generated_sep_{name.lower().replace(".", "_")}"
 is_dll = true
 ''' for name in SPECS) + "".join(f'''
+[[modules]]
+project_name = "metro_flash_{name}"
+file_path = "inputs/{input_path(name)}"
+guest_path = "{name}.xex"
+out_directory_path = "generated_flash_{name}"
+is_dll = true
+''' for name in FLASH) + "".join(f'''
 [[modules]]
 project_name = "metro_sop_{online_slug(name)}"
 file_path = "inputs/{input_path(name)}"

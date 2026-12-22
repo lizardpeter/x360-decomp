@@ -75,6 +75,27 @@ def alive_response(alive: Alive) -> bytes:
     return HEADER.pack(alive.kind, len(rest), alive.seq, alive.sgaddr) + rest
 
 
+# The member's messages, asked for when the Guide's Community page opens (17559 81829FA0, schema
+# ordinal 0xB02, called at 818D20D4). After the header:
+#   request   the member's XUID, the message type wanted (1), the most to return (0x32), the first
+#   response  u32 result, u32 count, then per message its sender's XUID, two u32 (id and flags),
+#             a u64 time, a u32 and the 16-byte sender gamertag (44 bytes)
+LIST_MESSAGES = 0x41F
+LIST_MESSAGES_REQUEST = struct.Struct("<QIII")
+
+
+def message_list(body: bytes) -> bytes:
+    if len(body) != HEADER.size + LIST_MESSAGES_REQUEST.size:
+        raise PresenceError(f"message list request of {len(body)} bytes")
+    kind, length, seq, sgaddr = HEADER.unpack_from(body)
+    if kind != LIST_MESSAGES or length != LIST_MESSAGES_REQUEST.size:
+        raise PresenceError(f"message list request with type {kind:#x} and length {length}")
+    xuid, wanted, limit, first = LIST_MESSAGES_REQUEST.unpack_from(body, HEADER.size)
+    LOG.info("messages of %016X (type %d, %d from %d): none", xuid, wanted, limit, first)
+    rest = struct.pack("<II", 0, 0)
+    return HEADER.pack(kind, len(rest), seq, sgaddr) + rest
+
+
 def http_response(status: str, body: bytes) -> bytes:
     return (f"HTTP/1.0 {status}\r\nContent-Type: xon/{SERVICE}\r\n"
             f"Content-Length: {len(body)}\r\n\r\n").encode("ascii") + body

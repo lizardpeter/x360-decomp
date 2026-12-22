@@ -421,6 +421,17 @@ class PresenceTest(unittest.TestCase):
         with self.assertRaises(presence.PresenceError):
             presence.parse_alive(self.ALIVE[:-1])
 
+    def test_the_member_has_no_messages(self):
+        # Walk run 51004476008, opening the Guide's Community page.
+        request = bytes.fromhex("1f04000014000000040000000000000000000000000000000000000000000000"
+                                "597794a2787a0900010000003200000000000000")
+        answer = presence.message_list(request)
+        kind, length, seq, _ = presence.HEADER.unpack_from(answer)
+        self.assertEqual((kind, length, seq), (presence.LIST_MESSAGES, 8, 4))
+        self.assertEqual(answer[presence.HEADER.size:], bytes(8))
+        with self.assertRaises(presence.PresenceError):
+            presence.message_list(request[:-1])
+
 
 class UserServicesTest(unittest.TestCase):
     # The console's requests after the member's Live logon (run 49178968145).
@@ -715,6 +726,8 @@ class AccountTest(unittest.TestCase):
         xuid, = struct.unpack_from(">Q", record, 0x28)
         self.assertEqual(xuid >> 48, 0x0009)
         self.assertEqual(record[0x3C:0x44], b"xbox.com")
+        flags = struct.unpack_from(">I", record, 0x30)[0]
+        self.assertEqual((flags >> 20 & 0xF, flags >> 8 & 0xFF, flags >> 25 & 0x1F), (6, 0x67, 1))
         self.assertEqual(record[0x4F], 0)
         self.assertEqual(record[0x67], 0)
         self.assertNotEqual(record[0x68:0x78], bytes(16))

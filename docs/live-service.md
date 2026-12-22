@@ -420,6 +420,20 @@ machine account (XEMACS), Kerberos AS (XEAS) and TGS (XETGS), then the gateway.
   give: pins are kept per member; the feed, beacons, cloud saves and consoles are empty; there is
   no catalogue, so searches find nothing.
 
+- Walk run 51004476008: Friends, Party, Messages, Beacons & Activity and Add Friend open. What it
+  still showed, and the causes:
+  - The signed pages (DashGamesMP-London.xml, exl-welcomeFreebird.xml) arrived and were dropped.
+    XeKeysVerifyRSASignature did not hold the keys of indexes 1 to 3. The hypervisor fills them
+    from its own constants (HV 2E3B4-2E430); the SDK now holds them, and Microsoft's signature on
+    those pages verifies with index 1. This needs no unsigned-content override.
+  - Account and Privacy were greyed out (!EcoLiveTier(None)): neither the account record (+0x30)
+    nor the sign-in reply's per-user flags (+0x14) gave a subscription tier. Both now say Gold,
+    US, English.
+  - The Guide's Community page asked for the member's messages (XPNF type 0x41F, schema 0xB02) and
+    was refused; the service answers an empty list.
+  - Select Music failed D0000034: minimediaplayer.xex, a flash module, was neither beside the
+    dashboard nor recompiled.
+
 ## On Windows: Launch Live.cmd
 
 Until December 2026 only the Linux captures ran the dashboard signed in; the Windows package had

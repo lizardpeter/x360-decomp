@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 
 import der
 import xcrypto
+from accounts import USER_FLAGS
 from der import app, ctx, generalized_time, general_string, integer, octets, seq
 
 LOG = logging.getLogger("live.kerberos")
@@ -174,6 +175,7 @@ def service_address_block(site_ip: bytes, connection_id: bytes) -> bytes:
     (+0x7C), and an 8-byte identifier (+0xB0) the console keeps. Every user and every service is
     granted, every user holds every privilege, and no per-service address is given."""
     block = bytearray(0xB8)
+    struct.pack_into("<4I", block, 0x14, *([USER_FLAGS] * 4))
     block[0x24:0x28] = site_ip
     struct.pack_into("<12I", block, 0x28, *([ALL_PRIVILEGES] * 12))
     struct.pack_into("<I", block, 0x58, ALL_PRIVILEGES)
