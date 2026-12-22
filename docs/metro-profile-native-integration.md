@@ -100,14 +100,18 @@ The harness previously captured the Guide on a fixed frame count and could OCR a
 - **Profile created; sign-in needed obfuscation.** Run 48384977802 passed the storage check (`parsed=1`) and showed XAM's "Can't Sign In" dialog after creation. XAM keeps the Account file as `XeKeysObfuscate(roaming=1)` output (0x17C bytes of account info, plus a 16-byte HMAC and 8-byte confounder, 0x194 in all; 81686978). The write ignores the obfuscation status, but every read requires `XeKeysUnObfuscate` to succeed before `XamUserValidateAccountInfo`. Retail 80109628/801096F8 obfuscate with key vault key 0x19 (roamable; 0x17 for console-bound), through the hypervisor's `XeKeysHmacSha`, then RC4. Both exports are stubs and the host has no key vault, so no Account can be read back. Key 0x19 is the same on every retail console and the SDK already carries it, so both exports now follow retail with it; console-bound key 0x17 still needs a key vault and fails.
 - **Sign-in checks the console signature.** With obfuscation in place, run 48397324584 showed the logon (`XamUserLogon`, 8199C630) find the package and call `XeKeysConsoleSignatureVerification`, still a stub. XAM signs a new package header with `XeKeysConsolePrivateKeySign`. Both now use a hosted console certificate (the hosted console ID, retail type) and console key, signed by a hosted master key; the keys are generated for the project, public, and the same in every install. Certificates from real consoles verify too: Microsoft's master public key (key 0x3C) is read from the 17559 hypervisor's constant key table at HV + 0x11318 (its key lookup at 7F64), sha256 1b279d05…1da05888.
 
-## Integrated boot animation in CI (open)
+## Integrated boot animation in CI
 
 The original animation drops any update gap over 100 ms (9800EA30), so it only finishes when frames come faster than that. On the CI runner (4 cores, llvmpipe) frames take 120 to 150 ms:
 
 - `gpu.vulkan.frame_stats` (run 48455674752): about 138 draws and 320,000 indices a frame, no tessellation, 6 to 9 EDRAM copies, and no command-processor fence waits. This is the original scene's geometry, not something the host adds.
 - perf: one host thread runs llvmpipe's compiled vertex work at a full core, the serial part; the four llvmpipe raster threads are about 45% busy each. The original ring-buffer wait (98030058 → 98021200) spun a fifth core until the codegen turned Xenon `cctpl`/`db16cyc` into a host yield and pause. That is correct but did not shorten frames.
 
-So the step needs a real GPU (or a faster software one); the guest and host logic is behaving as on hardware. The gate is not relaxed.
+So in host time the step needs a real GPU (or a faster software one); the guest and host logic is behaving as on hardware. The gate is not relaxed.
+
+Since December 2026 the CI steps run it with `METRO_GUEST_CLOCK=stepped` instead: guest time advances one 60 Hz vblank at a time and each vblank waits for the guest's frame (at most a second when it draws none), the clock the scene capture uses. Guest code, the control call and the gates are the same; the receipt names the clock. Standalone run 50953090319 is the first where the original animation ended by itself in CI: the update event, control argument zero with flag B, about 315 presented frames, `original_return r3=0x0` and exit code 0. This says nothing about speed in host time, which still needs a GPU.
+
+That run also reached the sound step, which no earlier one had. It now looks for the original boot sound (`artifacts/audio/bootanim`) in what the host played: one lag for the whole sound, and every second of it must correlate at 0.95 or more there.
 
 ### The Guide press closed a message box (December 2026)
 

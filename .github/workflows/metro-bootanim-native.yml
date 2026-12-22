@@ -31,6 +31,7 @@ jobs:
       - name: Check staging and original input
         run: |
           python -m unittest discover -s tests -p test_metro_bootanim_aot.py
+          python -m pip install numpy
           python -m unittest discover -s tests -p test_bootanim_pcm_evidence.py
           python tools/fetch_originals.py --only dash --only dash_basic --only pirs
           mkdir -p build/receipts

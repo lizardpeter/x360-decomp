@@ -97,15 +97,22 @@ kill -INT "$recorder" 2>/dev/null || true
 wait "$recorder" 2>/dev/null || true
 recorder=""
 pactl unload-module "$module"
-python "$root/tools/bootanim_pcm_evidence.py" "$out/output.f32le" \
+# The animation's own sound is known (docs/system-audio.md): find it in what the host played.
+reference=()
+if [[ "$mode" == bootanim ]]; then
+    reference=(--reference "$root/artifacts/audio/bootanim/bootanim_0007a000.wav")
+fi
+python "$root/tools/bootanim_pcm_evidence.py" "$out/output.f32le" "${reference[@]}" \
+    --max-seconds "$((${METRO_CAPTURE_SECONDS:-60}+60))" \
     --boot-exit "$boot_status" --output "$out/pcm-evidence.json"
 cat "$out/pcm-evidence.json"
-# Distinguish non-silent output from correct-sounding original audio. This
-# gate establishes actual host PCM activity only; audible fidelity requires
-# further reference comparison. A silent run must fail the audio gate.
+# A silent run fails. The animation must also have played its own sound, whole and in time; for
+# the dashboard, whose sounds depend on the navigation, only activity is established.
 python - "$out/pcm-evidence.json" <<'PY'
 import json,sys
 d=json.load(open(sys.argv[1]))
 if not (d["baseline_silent"] and d["non_silent_output"] and d["finite_samples"] and d["boot_exit"]==0):
     raise SystemExit("Original native PCM output not established")
+if "reference" in d and not d["reference"]["matched"]:
+    raise SystemExit("The host output does not contain the original sound as decoded")
 PY
