@@ -660,7 +660,8 @@ jobs:
         if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true && inputs.walk_only == true
         run: |
           python3 -c 'import cryptography' 2>/dev/null || python3 -m pip install --quiet cryptography
-          command -v tesseract >/dev/null || sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth xdotool imagemagick mesa-vulkan-drivers tesseract-ocr tesseract-ocr-eng
           folder="$PWD/build/fixed-imports/dash_17559"
           status=0
           timeout --kill-after=10s 3000s xvfb-run -a -s '-screen 0 1440x900x24' python3 tools/walk_dashboard.py "$folder/native" "$folder/inputs" "$PWD/build/walk" || status=$?
