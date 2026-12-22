@@ -187,7 +187,8 @@ def service_address_block(site_ip: bytes, connection_id: bytes, title: int) -> b
 
     The title is what XNetLogonGetTitleID answers with. XAM asks for no token on a member's
     behalf until it equals the running title's id (TokenRequest::GetTitleSignInStatus, retail
-    816C0140) and waits for ever otherwise: with zero here My Pins never made a request."""
+    816C0140) and waits otherwise. Naming it is necessary but not enough: with it, walk run
+    51045179678 still asked for no token and My Pins still waited."""
     block = bytearray(0xB8)
     struct.pack_into("<I", block, 0x98, title)
     struct.pack_into("<4I", block, 0x14, *([USER_FLAGS] * 4))

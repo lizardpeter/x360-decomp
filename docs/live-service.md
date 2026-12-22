@@ -477,3 +477,21 @@ Run 50943142965, the first capture with those certificates, was refused at the L
 (8007065B): the console's TLS client took the certificate, but the CI host's cryptography 41 has
 no `not_valid_after_utc`, so ValidateCertificate got no answer. xsig.py now reads the date with
 either version, and the Linux workflow runs the service's tests with the packages it will use.
+
+## Walk run 51045179678 (2026-12-22)
+
+All 11 sessions signed in and no host died. Opens: friends, Add Friend, Party, Community, Recent,
+Achievements, the media sources, Browse Games and the game pages, Account Management, Family Center
+and Content Controls. The sign-in now names the running title (service address block +0x98) and the
+anonymous id, tenure, subscription and family queries have answers.
+
+Not working:
+
+- My Pins and My Activity wait for ever, and search answers 80004005. No request leaves the console
+  and no XSTS token is asked for, so the cause is inside XAM's web service layer or before it.
+  Next: trace TokenRequest::GetTitleSignInStatus (816C0140) and the web service task's return codes.
+- Privacy says it is unavailable: /xuacs/GetParentalControlGroupTemplates.ashx has no answer.
+- Your Memberships cannot be listed, although XeSubscriptionEnumerate answers with an empty list.
+- GetSubscriptionInfo is asked over and over (363 times in the home session) since it has an answer.
+- The GTA V tile opens nothing; luaext.xex loads and registers for its type (LUAXZP).
+- The Apps store and Avatar Store pages stay on the spinner.
