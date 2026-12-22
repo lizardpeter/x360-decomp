@@ -172,6 +172,13 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           if ($status -ne 0) { exit $status }
+          # The build's own code generation step comes first: it writes every generated source again,
+          # so the probes below must follow it. They were lost that way in every package up to
+          # f49fd0e4, whose XAM never told the host its interface was ready.
+          cmake -S "$folder" -B "$folder/native" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_COMPILER_LAUNCHER=sccache "-DCMAKE_CXX_FLAGS=-Wno-error=deprecated-declarations" "-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBUG" "-DCMAKE_PREFIX_PATH=$env:SDK"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "$folder/native" --target dash_17559_codegen
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/filter_zero_aot_mappings.py "$folder" --receipt build/receipts/windows-zero-address-mappings.json
           python tools/instrument_metro_heap.py "$folder/generated_xam" --receipt build/receipts/windows-heap-probes.json
           python tools/instrument_metro_ui.py "$folder" --receipt build/receipts/windows-ui-probes.json
@@ -191,12 +198,14 @@ jobs:
       - name: Compile native Windows EXE and guest DLLs
         run: |
           $folder = (Resolve-Path build/fixed-imports/dash_17559).Path
-          cmake -S "$folder" -B "$folder/native" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_COMPILER_LAUNCHER=sccache "-DCMAKE_CXX_FLAGS=-Wno-error=deprecated-declarations" "-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBUG" "-DCMAKE_PREFIX_PATH=$env:SDK"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build "$folder/native" --parallel 3 *> "$folder/build.log"
           $status = $LASTEXITCODE
           python tools/aot_diagnostics.py "$folder/build.log" --output build/receipts/windows-build.json
           if ($status -ne 0) { Get-Content "$folder/build.log" -Tail 80; exit $status }
+      - name: Verify the installed probes are in the native binaries
+        run: |
+          python tools/verify_native_probes.py build/fixed-imports/dash_17559 --receipt build/receipts/windows-native-probes.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package validated PE32+ native runtime
         id: package
         run: |
