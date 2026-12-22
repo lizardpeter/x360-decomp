@@ -181,12 +181,13 @@ python tools\prepare_windows_inputs.py
 :result
 set "code=%ERRORLEVEL%"
 echo Input preparation exit code: %code%
-pause
+if not defined METRO_NO_PAUSE pause
 exit /b %code%
 """
 PREPARE_LIVE=r"""@echo off
 setlocal
 cd /d "%~dp0"
+if exist "live-python\prepared.txt" del "live-python\prepared.txt"
 if exist "live-python\Scripts\python.exe" goto packages
 py -3 --version >nul 2>&1
 if errorlevel 1 goto python
@@ -203,12 +204,45 @@ if errorlevel 1 goto failed
 if errorlevel 1 goto failed
 "%CD%\live-python\Scripts\python.exe" tools\metro_live.py check
 if errorlevel 1 goto failed
-echo Ready. Run Launch Live.cmd.
-pause
+rem Written last: Start Xbox 360.cmd prepares again after an interrupted run.
+echo prepared> "live-python\prepared.txt"
+echo Ready. Run Start Xbox 360.cmd or Launch Live.cmd.
+if not defined METRO_NO_PAUSE pause
 exit /b 0
 :failed
 echo Live preparation failed; see the message above.
-pause
+if not defined METRO_NO_PAUSE pause
+exit /b 1
+"""
+# Everything in one: prepares whatever is not prepared yet, then boots from the animation to Live.
+# Both markers are the last thing their preparation writes. "prepare" stops before the boot.
+START=r"""@echo off
+setlocal
+cd /d "%~dp0"
+set METRO_NO_PAUSE=1
+if exist "local-input-receipt.json" if exist "live-python\prepared.txt" goto ready
+py -3 -c "import sys; sys.exit(sys.version_info<(3,11))" >nul 2>&1
+if not errorlevel 1 goto prepare
+python -c "import sys; sys.exit(sys.version_info<(3,11))" >nul 2>&1
+if not errorlevel 1 goto prepare
+echo Python 3.11 or newer is needed. Install it from python.org, then run this again.
+goto stop
+:prepare
+echo First start: getting the original files. This happens once.
+if exist "local-input-receipt.json" goto live
+call "%~dp0Prepare Inputs.cmd"
+if errorlevel 1 goto stop
+:live
+if exist "live-python\prepared.txt" goto ready
+call "%~dp0Prepare Live.cmd"
+if errorlevel 1 goto stop
+:ready
+if /i "%~1"=="prepare" exit /b 0
+call "%~dp0launch.cmd" fullboot
+exit /b %ERRORLEVEL%
+:stop
+echo Not started; see the message above.
+if /i not "%~1"=="prepare" pause
 exit /b 1
 """
 HOME_LAYOUT=r"""@echo off
@@ -294,6 +328,12 @@ No original firmware file is included in the downloadable artifact. The
 local setup script checks exact sizes and SHA-256 digests before staging.
 """
 LIVE_README="""
+Everything in one (Start Xbox 360.cmd):
+With Python 3.11+ installed, run Start Xbox 360.cmd and nothing else. The first
+start gets the original files (steps 2 above and 1 below); every start then
+plays the boot animation and signs the profile in to Live. If a preparation is
+interrupted, run it again.
+
 Signed in to Live (Launch Live.cmd):
 Launch Live.cmd runs the dashboard as a complete 17559 console signed in to the
 project's own Live service, which it starts on this computer (127.0.0.1 only; it
@@ -350,6 +390,7 @@ def package(folder,output,commit,sdk_source,profile_modules=False):
     if profile_modules:
         launchers.update({
             "Launch Guide Diagnostic.cmd":'@echo off\ncall "%~dp0launch.cmd" guide\n',
+            "Start Xbox 360.cmd":START,
             "Prepare Live.cmd":PREPARE_LIVE,
             "Launch Live.cmd":'@echo off\ncall "%~dp0launch.cmd" live\n',
             "Launch Full Boot.cmd":'@echo off\ncall "%~dp0launch.cmd" fullboot\n',

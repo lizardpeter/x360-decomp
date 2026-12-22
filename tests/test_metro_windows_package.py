@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
-from package_metro_windows import pe_identity,binary_files,REQUIRED,PROFILE_DLLS,SYSTEM_DLLS,LIVE_SUPPORT,LAUNCH,IMPORT_PROFILE,package
+from package_metro_windows import pe_identity,binary_files,REQUIRED,PROFILE_DLLS,SYSTEM_DLLS,LIVE_SUPPORT,LAUNCH,IMPORT_PROFILE,PREPARE,PREPARE_LIVE,START,package
 
 def pe(path,machine=0x8664,magic=0x20b,dll=False):
     data=bytearray(128);data[:2]=b"MZ"
@@ -126,6 +126,18 @@ class TestWindowsPackage(unittest.TestCase):
         self.assertEqual(len({library(n).lower() for n in modules()}),len(modules()))
         self.assertEqual(len(SYSTEM_DLLS),14)
         self.assertFalse(SYSTEM_DLLS&(REQUIRED|PROFILE_DLLS))
+
+    def test_one_start_prepares_what_is_missing_then_boots(self):
+        order=[START.index(x) for x in ('call "%~dp0Prepare Inputs.cmd"','call "%~dp0Prepare Live.cmd"',
+                                        'call "%~dp0launch.cmd" fullboot')]
+        self.assertEqual(order,sorted(order))
+        for text in (PREPARE,PREPARE_LIVE):
+            self.assertNotIn("\npause\n",text)
+        # The marker stands only for a preparation that finished.
+        self.assertLess(PREPARE_LIVE.index('del "live-python\\prepared.txt"'),PREPARE_LIVE.index("metro_live.py prepare"))
+        self.assertLess(PREPARE_LIVE.index("metro_live.py check"),PREPARE_LIVE.index("echo prepared>"))
+        source=(Path(__file__).resolve().parents[1]/"tools"/"prepare_windows_inputs.py").read_text()
+        self.assertIn('"local-input-receipt.json"',source)
 
     def test_live_launcher_ships_its_service(self):
         self.assertIn('if /i "%~1"=="live" goto live',LAUNCH)

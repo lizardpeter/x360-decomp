@@ -404,6 +404,7 @@ Until December 2026 only the Linux captures ran the dashboard signed in; the Win
 neither the service nor the system partitions and their modules. With the profile modules it now
 ships all of it (tools/package_metro_windows.py):
 
+- `Start Xbox 360.cmd` is all of the below in one: it prepares what is missing, then does the full boot.
 - `Prepare Live.cmd` makes a private Python environment, runs `tools/metro_live.py prepare`
   (the pinned originals, staged with the tools the captures use) and starts the service once.
 - `Launch Full Boot.cmd` is `Launch Live.cmd` with the original boot animation first (`--intro`).

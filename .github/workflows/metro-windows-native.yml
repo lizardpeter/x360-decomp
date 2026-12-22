@@ -233,15 +233,21 @@ jobs:
           python tools/verify_metro_profile_storage.py --host build/metro-win64/dash_17559.exe --inputs "$folder/inputs" --fixture build/sdk-source/tests/fixtures/filesystem/stfs_con.bin --output build/receipts/windows-synthetic-profile-storage.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Prepare Live content and start the Live service from the package
+      - name: Prepare a fresh package with its own Start Xbox 360.cmd and start the Live service
         if: steps.package.outcome == 'success' && env.METRO_PROFILE_MODULES == '1'
         run: |
           # A copy: what this downloads must not reach the uploaded package.
           Copy-Item -Recurse build/metro-win64 build/metro-win64-live-check
-          python build/metro-win64-live-check/tools/metro_live.py prepare
+          $start = (Resolve-Path "build/metro-win64-live-check/Start Xbox 360.cmd").Path
+          & $start prepare
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python build/metro-win64-live-check/tools/metro_live.py check
+          foreach ($file in "inputs/dash.xex","inputs/xam.xex","inputs/hud.xex","inputs/bootanim.xex","live-python/prepared.txt") {
+            if (!(Test-Path "build/metro-win64-live-check/$file")) { throw "not prepared: $file" }
+          }
+          # Prepared once: the second start has nothing left to do.
+          $again = & $start prepare
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($again) { throw "prepared twice: $again" }
 
       - name: Upload native Windows binaries (even if mapping preflight fails)
         if: always() && steps.package.outcome == 'success'
