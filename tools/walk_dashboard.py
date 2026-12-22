@@ -135,7 +135,7 @@ class Session:
         subprocess.run(["xdotool", "keydown", KEYS[key]], check=False)
         time.sleep(0.28)
         subprocess.run(["xdotool", "keyup", KEYS[key]], check=False)
-        time.sleep(0.6)
+        time.sleep(4 if key == "guide" else 0.6)  # The Guide slides in before it takes keys.
 
     def text(self, shot: Path) -> str:
         subprocess.run(["import", "-window", str(self.window), str(shot)], check=False,
