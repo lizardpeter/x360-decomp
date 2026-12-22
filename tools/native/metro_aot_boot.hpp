@@ -484,7 +484,7 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
     // user is signed in to Live, after which the Live ID client keeps its own tokens. XamUserLogonEx
     // takes a preset only from the entry of a user already signed in (8199E8E8), so the steps are:
     // sign in locally (8199C630, flags 0x120420, as signin.xex does for a profile without Live),
-    // preset slot 0, sign in to Live (flags 0x120424, signin.xex's flags for a Live profile).
+    // preset slot 0, sign in to Live (flags 0x1A0424: signin.xex's 0x120424 for a Live profile, as the title's).
     // Like the sign-up UI it stands in for, this runs once the dashboard is up (run 49094213712
     // showed a sign-in made before the dashboard's entry failing), on its own guest thread.
     // The account record holds the member name at 0x78 and the password at 0xEA.
@@ -531,7 +531,12 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
                 const auto preset=run(kSetUserPresetWindowsLiveCreds,{0,online,a+0x100,a+0x400});
                 MetroLine{}<<"METRO_LIVE join preset_windows_live_id="<<member<<" result=0x"
                          <<std::hex<<preset<<std::dec<<std::endl;
-                const auto live=run(kUserLogon,{a,0x120424,0});
+                // 0x80000 marks the running title's own sign-in, as XAM's title loader starts it for
+                // every title (XamUserStartAutoSignin, 816DD308, flags 0x80004 and more). Only a
+                // sign-in with it sets the event at 81A83018 when it ends (8199E0E4), and XAM hands
+                // out no member's token, so My Pins and search send nothing, until that event is set
+                // (TokenRequest::GetTitleSignInStatus, 816C0140; walk run 51075953745).
+                const auto live=run(kUserLogon,{a,0x1A0424,0});
                 MetroLine{}<<"METRO_LIVE join live_signin=0x"<<std::hex<<live<<std::dec<<std::endl;
                 // createprofile follows XamProfileCreate with the new profile's gamer picture
                 // (90104A68): XamWriteGamerTile (export 0x2F0) for the signed-in creating user

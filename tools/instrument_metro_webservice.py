@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Log what the original XAM web service and token functions return.
 
-My Pins, search and My Activity leave the console waiting without one request (docs/live-service.md,
+My Pins, search and My Activity left the console waiting without one request (docs/live-service.md,
 walk run 51045179678). This writes a line when one of the functions below is entered and after every
 call it makes, so the call that stops can be read off the log. Repeats of the same result are
 dropped. The original instructions are untouched, and nothing is written unless
@@ -25,6 +25,11 @@ RUNS = (
     # XOnlineCallWebService and its companions
     (0x81830218, 0x81830280, 0x818302E0, 0x81830340, 0x81830398, 0x818303D8),
     (0x81830638, 0x81830770, 0x81830800),
+    # The title loader's post-load steps and XamUserStartAutoSignin, XamUserLogon and its task
+    (0x8169ED78, 0x8169F348, 0x8169F4A8),
+    (0x816DD308, 0x816DD470),
+    (0x8199C630, 0x8199C730),
+    (0x8199C838, 0x8199E148),
     # WebServiceTaskManager
     (0x818E1040, 0x818E10B0, 0x818E1128, 0x818E1180, 0x818E1228, 0x818E1358, 0x818E1450, 0x818E14F0,
      0x818E15E0, 0x818E1650, 0x818E16F0, 0x818E1790, 0x818E1828, 0x818E1B28),
@@ -36,6 +41,8 @@ RUNS = (
     (0x818F6CB0, 0x818F6D88, 0x818F6FE8, 0x818F70D0),
 )
 STARTS = {start for run in RUNS for start in run[:-1]}
+# Reset and set of the "title signed in" event at 81A83018, from inside larger table entries.
+EVENTS = {0x816DB0C8, 0x816DB6F8}
 SPANS = [(run[0], run[-1]) for run in RUNS]
 STAMP = "// METRO_WEB_TRACE_INSERTED"
 CALL = re.compile(r"^[ \t]*// (bl|bctrl)\b(?: 0x([0-9a-fA-F]+))?")
@@ -68,7 +75,7 @@ def insert(source: str) -> tuple[str, collections.Counter]:
         if marker:
             pc = int(marker[2], 16)
             out.append(line)
-            if pc in STARTS:
+            if pc in STARTS or pc in EVENTS:
                 out.append(LINE.format(p=marker[1], what=f"enter {pc:08X}"))
                 hits[pc] += 1
             elif after and pc == after[0] + 4:
