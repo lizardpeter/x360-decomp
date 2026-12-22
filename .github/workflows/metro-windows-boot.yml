@@ -68,7 +68,7 @@ jobs:
           $env:X360_METRO_GUIDE_TRACE = "1"
           $arguments = @("tools\metro_live.py","launch")
           if ("${{ inputs.intro }}" -eq "true") { $arguments += "--intro" }
-          $arguments += @("--gamertag","Walker","$package\dash_17559.exe","--title.game_root=$package\inputs","--title.entry=dash.xex","--gpu.driver=vulkan","--ui.fullscreen=false","--ui.window_width=1280","--ui.window_height=720","--gpu.xenos.async_shader_compilation=false","--ui.video_mode_width=1280","--ui.video_mode_height=720","--hid.mnk_mode=true","--hid.mnk_mouse=false","--log.level=info","--log.flush_level=info")
+          $arguments += @("--gamertag","Walker","$package\dash_17559.exe","--title.game_root=$package\inputs","--title.entry=dash.xex","--gpu.driver=vulkan","--ui.fullscreen=false","--ui.window_width=1280","--ui.window_height=720","--gpu.xenos.async_shader_compilation=false","--ui.video_mode_width=1280","--ui.video_mode_height=720","--hid.mnk_mode=true","--hid.mnk_mouse=false","--hid.keybind_dpad_down=Down","--hid.keybind_dpad_right=Right","--hid.keybind_a=Space","--hid.keybind_b=Escape","--log.level=info","--log.flush_level=info")
           # The original animation ignores a frame that took over 100 ms, and software rendering takes
           # 143 ms at 720p (run 51114037305): it never ended. Standard definition is fast enough.
           if ("${{ inputs.intro }}" -eq "true") {
@@ -90,6 +90,17 @@ jobs:
           }
           $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
           "cdb present: $(Test-Path $cdb)"
+          Add-Type -Namespace Native -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr window); [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra); [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint type);'
+          function Press($window, [byte]$key) {
+            # The arrow keys need the extended flag, or SDL reads them as the number pad's.
+            $scan = [byte][Native.Keys]::MapVirtualKey($key, 0); $flags = if ($key -in 0x25..0x28) { 1 } else { 0 }
+            [Native.Keys]::SetForegroundWindow($window) | Out-Null; Start-Sleep -Milliseconds 300
+            [Native.Keys]::keybd_event($key, $scan, $flags, [UIntPtr]::Zero); Start-Sleep -Milliseconds 250
+            [Native.Keys]::keybd_event($key, $scan, $flags -bor 2, [UIntPtr]::Zero)
+          }
+          # Past the Data Sharing notice (Down, A), along the hub pages, and into the last one's tile.
+          $keys = [System.Collections.Queue]@(0x28, 0x20, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x20, 0x1B)
+          $ready = $null; $pressed = 0
           $dumped = $false; $handoff = $null
           $until = (Get-Date).AddSeconds([int]"${{ inputs.seconds }}")
           for ($i = 0; (Get-Date) -lt $until; $i++) {
@@ -99,6 +110,13 @@ jobs:
             if (!$dash) { "the console has exited after $($i * 2) s"; if ($i -gt 5) { break } else { continue } }
             $log = Get-Content "$package\metro-live.log" -Raw -ErrorAction SilentlyContinue
             if (!$handoff -and $log -match "METRO_GUIDE_LAUNCH begin") { $handoff = Get-Date }
+            if (!$ready -and $log -match "METRO_GUIDE_LAUNCH complete") { $ready = Get-Date }
+            if ($ready -and $keys.Count -and ((Get-Date) - $ready).TotalSeconds -gt 60 + 10 * $pressed) {
+              $key = $keys.Dequeue(); $pressed++
+              Press $dash.MainWindowHandle $key
+              Start-Sleep 5
+              try { Shot ("key{0:d2}-{1:x2}" -f $pressed, $key) } catch {}
+            }
             # The hand-off to XAM waits 20 seconds: 10 in, it has stalled. Look at every thread.
             if ($handoff -and !$dumped -and ((Get-Date) - $handoff).TotalSeconds -gt 10 -and $log -notmatch "METRO_GUIDE_LAUNCH complete") {
               $dumped = $true
