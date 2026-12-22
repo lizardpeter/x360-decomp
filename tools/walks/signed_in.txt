@@ -10,7 +10,7 @@ settings: RB
 bing: LB LB LB LB LB LB LB
 
 [home]
-my-pins: down A 8
+my-pins: down A 14
 back-1: B
 recent: down A 8
 back-2: B
@@ -18,6 +18,16 @@ hero: right up A 10
 back-3: B
 explore: down A 10
 back-4: B
+
+[bing]
+bing: LB
+search: A 10
+
+[friends-page]
+friends: RB A 8
+beacons: down A 12
+add-friend: hub A 6
+add-friend-open: down down A 12
 
 [social]
 social: RB
@@ -58,12 +68,14 @@ second: right A 10
 back-2: B
 third: right A 10
 back-3: B
-fourth: right A 10
+account: left left down A 14
 back-4: B
-lower: down A 10
+privacy: hub RB RB RB RB RB RB down right A 14
 back-5: B
-lower-left: left A 10
+family: right A 12
 back-6: B
+turn-off: right A 8
+back-7: B
 
 [guide-social]
 guide: guide 5
@@ -95,13 +107,3 @@ second: hub guide left down A 10
 third: hub guide left down down A 10
 fourth: hub guide left down down down A 10
 fifth: hub guide left down down down down A 10
-
-[friends-page]
-friends: RB A 8
-beacons: down A 12
-add-friend: hub A 6
-add-friend-open: down down A 12
-
-[bing]
-bing: LB
-search: A 10

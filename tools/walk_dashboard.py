@@ -135,7 +135,21 @@ class Session:
         subprocess.run(["xdotool", "keydown", KEYS[key]], check=False)
         time.sleep(0.28)
         subprocess.run(["xdotool", "keyup", KEYS[key]], check=False)
-        time.sleep(4 if key == "guide" else 0.6)  # The Guide slides in before it takes keys.
+        time.sleep(0.6)
+
+    def open_guide(self) -> None:
+        """Press the Guide button and wait for the Guide itself: how long it takes to come up
+        depends on what the software renderer is drawing (run 51030437474 pressed A too soon)."""
+        shot = self.out / "guide.tmp.png"
+        for _ in range(3):
+            self.press("guide")
+            for _ in range(6):
+                time.sleep(2)
+                text = self.text(shot).lower()
+                shot.unlink(missing_ok=True)
+                if "xbox guide" in text or "xbox home" in text:
+                    time.sleep(1)
+                    return
 
     def text(self, shot: Path) -> str:
         subprocess.run(["import", "-window", str(self.window), str(shot)], check=False,
@@ -217,18 +231,18 @@ def main() -> int:
                 for _ in range(3):  # The notice takes a moment to accept keys.
                     if not DATA_SHARING.search(rows[-1]["text"]):
                         break
-                    session.press("down")
-                    time.sleep(1)
-                    session.press("A")
+                    # B is Back. "down A" chose Learn More when the first key was lost.
+                    session.press("B")
                     time.sleep(4)
                     if len(rows) > 1:
                         rows.pop()
-                    rows.append(session.look("00-home", ["down", "A"]))
+                    rows.append(session.look("00-home", ["B"]))
                 for number, (step, keys, wait) in enumerate(steps, 1):
                     if not session.alive():
                         break
                     for key in keys:
-                        session.hub() if key == HUB else session.press(key)
+                        {HUB: session.hub, "guide": session.open_guide}.get(
+                            key, lambda: session.press(key))()
                     time.sleep(wait)
                     rows.append(session.look(f"{number:02d}-{step}", keys))
             died = started and not session.alive()

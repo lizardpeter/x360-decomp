@@ -29,6 +29,30 @@ encoding: values little-endian, in schema order, a count field before the array 
     response  u16 count (at most 10), then per member: u64 XUID, u16 role, the 16-byte gamertag.
               Settings > Family asks; the project's accounts are in no family.
 
+  POST /xuacs/XeGetANID.ashx (ordinal 0x062A, "xon/5")
+    request   u64 XUID
+    response  u16 length and that many bytes, the member's anonymous id, then a u32 HRESULT.
+              XAM keeps it for a day (AnIdTracker::HasAnIdExpired); unanswered, the dashboard
+              asked again every second.
+
+  POST /xuacs/GetUserTenure.ashx (ordinal 0x0635, "xon/5")
+    request   u64 XUID, u32 title id
+    response  u32 the years on Live, u32 the next milestone, u64 the FILETIME until which XAM
+              may keep the answer (XampProfileGetUserTenure)
+
+  POST /xuacs/GetSubscriptionInfo.ashx (ordinal 0x062C, "xon/5")
+    request   u64 XUID
+    response  u8 subscription type, u32 (XampUserGetSubscriptionType)
+
+  POST /xuacs/FamilySubscriptionGoldUserCount.ashx (ordinal 0x1703, "xon/5")
+    request   u64 XUID
+    response  u16, u16
+
+  POST /xbos/XeSubscriptionEnumerate.ashx (ordinal 0x0904, "xon/4")
+    request   48 bytes: u64 XUID, u64 machine id, then the title, page and filters
+    response  u16 count, the subscriptions, u32. Account Management asks; no member of this
+              service pays for one.
+
 The service keeps each member's settings per title (services/live/state, not in git): a sync
 stores what the console sent and returns every setting the service holds for that member and
 title, with a version one past the highest it has given.
@@ -36,9 +60,11 @@ title, with a version one past the highest it has given.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import struct
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -49,9 +75,16 @@ ENUM_TITLES = b"/xstats/enumtitles.ashx"
 SYNC_SETTINGS = b"/xstats/syncsettings.ashx"
 QUERY_DOWNLOAD_QUEUES = b"/Lists/QueryDownloadQueues.ashx"
 ENUM_FAMILY = b"/xuacs/EnumFamilyMembers.ashx"
-SERVICES = {AGE_GROUP: "5", ENUM_FAMILY: "5", ENUM_TITLES: "23", SYNC_SETTINGS: "22",
+ANONYMOUS_ID = b"/xuacs/XeGetANID.ashx"
+USER_TENURE = b"/xuacs/GetUserTenure.ashx"
+SUBSCRIPTION_INFO = b"/xuacs/GetSubscriptionInfo.ashx"
+FAMILY_GOLD_USERS = b"/xuacs/FamilySubscriptionGoldUserCount.ashx"
+ENUM_SUBSCRIPTIONS = b"/xbos/XeSubscriptionEnumerate.ashx"
+SERVICES = {ANONYMOUS_ID: "5", USER_TENURE: "5", SUBSCRIPTION_INFO: "5", FAMILY_GOLD_USERS: "5",
+            ENUM_SUBSCRIPTIONS: "4", AGE_GROUP: "5", ENUM_FAMILY: "5", ENUM_TITLES: "23", SYNC_SETTINGS: "22",
             QUERY_DOWNLOAD_QUEUES: "a"}
 AGE_GROUP_ADULT = 2
+FILETIME_1970 = 116444736000000000
 
 STATE = Path(__file__).resolve().parent / "state"
 
@@ -82,6 +115,43 @@ def enum_family(body: bytes) -> bytes:
         raise UserServiceError(f"EnumFamilyMembers request of {len(body)} bytes")
     LOG.info("family of %016X: none", struct.unpack("<Q", body)[0])
     return struct.pack("<H", 0)
+
+
+def member(body: bytes, size: int, what: str) -> int:
+    if len(body) != size:
+        raise UserServiceError(f"{what} request of {len(body)} bytes")
+    return struct.unpack_from("<Q", body)[0]
+
+
+def anonymous_id(body: bytes) -> bytes:
+    """An id that stays the same for a member and does not show who they are."""
+    xuid = member(body, 8, "XeGetANID")
+    name = hashlib.sha256(b"x360-decomp anonymous id" + struct.pack("<Q", xuid)).hexdigest()[:32]
+    return struct.pack("<H", len(name)) + name.upper().encode("ascii") + struct.pack("<I", 0)
+
+
+def user_tenure(body: bytes, now: float | None = None) -> bytes:
+    """A member in their first year, kept for a day."""
+    xuid = member(body, 12, "GetUserTenure")
+    LOG.info("tenure of %016X: first year", xuid)
+    until = int(((time.time() if now is None else now) + 86400) * 10_000_000) + FILETIME_1970
+    return struct.pack("<IIQ", 0, 1, until)
+
+
+def subscription_info(body: bytes) -> bytes:
+    LOG.info("subscription of %016X: none paid for", member(body, 8, "GetSubscriptionInfo"))
+    return struct.pack("<BI", 0, 0)
+
+
+def family_gold_users(body: bytes) -> bytes:
+    LOG.info("family Gold users of %016X: none",
+             member(body, 8, "FamilySubscriptionGoldUserCount"))
+    return struct.pack("<HH", 0, 0)
+
+
+def enum_subscriptions(body: bytes) -> bytes:
+    LOG.info("subscriptions of %016X: none", member(body, 48, "XeSubscriptionEnumerate"))
+    return struct.pack("<HI", 0, 0)
 
 
 def query_download_queues(body: bytes) -> bytes:

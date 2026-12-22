@@ -12,9 +12,10 @@ catalogue behind the store and search, so queries there find nothing. A request 
 is refused (404) and logged.
 
 The addresses are https, as the originals' own default for search is
-(https://eds.xboxlive.com/media): with http ones XAM's web service layer made no request at all for
-the calls that carry the member's token, pins and search among them (walk run 51017200642), while a
-plain HttpGet, the Activity Feed's, went out. web.py answers them under the service's certificate.
+(https://eds.xboxlive.com/media); web.py answers them under the service's certificate. A request
+that carries the member's token also needs the sign-in to name the running title
+(kerberos.service_address_block): until then XAM fetches no token and sends nothing, over http or
+https (walk runs 51017200642 and 51030437474).
 
 Not named on purpose: LiveServiceUrl.profile, .progress and .presence. XAM uses the XON services
 this project already answers (syncsettings, enumtitles, Alive) while those are absent.

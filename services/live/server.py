@@ -215,12 +215,17 @@ def answer_tgs(data: bytes) -> list[bytes]:
         return []
     LOG.info("TGS-REQ from %s@%s", holder.cname, holder.crealm)
     wanted = request.pa(kerberos.PA_XENON_SERVICE_REQUEST)
+    title = 0
     if wanted is not None:
         sealed = der.decode(wanted).child(2).value
         plain = xcrypto.rc4_hmac_decrypt(kerberos.nonce_key(holder.session_key, request.nonce),
                                          kerberos.USAGE_SERVICE_REQUEST, sealed)
-        LOG.info("service request: %s", plain.hex() if plain is not None else "does not decrypt")
-    block = kerberos.service_address_block(SERVICE_ADDRESS, os.urandom(8))
+        if plain is None:
+            LOG.warning("TGS-REQ service request does not decrypt")
+            return []
+        title = kerberos.service_request_title(plain)
+        LOG.info("service request for title %08X: %s", title, plain.hex())
+    block = kerberos.service_address_block(SERVICE_ADDRESS, os.urandom(8), title)
     padata = [(kerberos.PA_XENON_SERVICE_ADDRESS,
                kerberos.service_address_padata(holder.session_key, request.nonce, block))]
     LOG.info("TGS-REP for %s", request.sname)
@@ -328,6 +333,16 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
                 answer = userservices.enum_family(body[:length])
             elif path == userservices.QUERY_DOWNLOAD_QUEUES:
                 answer = userservices.query_download_queues(body[:length])
+            elif path == userservices.ANONYMOUS_ID:
+                answer = userservices.anonymous_id(body[:length])
+            elif path == userservices.USER_TENURE:
+                answer = userservices.user_tenure(body[:length])
+            elif path == userservices.SUBSCRIPTION_INFO:
+                answer = userservices.subscription_info(body[:length])
+            elif path == userservices.FAMILY_GOLD_USERS:
+                answer = userservices.family_gold_users(body[:length])
+            elif path == userservices.ENUM_SUBSCRIPTIONS:
+                answer = userservices.enum_subscriptions(body[:length])
             else:
                 answer = userservices.sync_settings(body[:length], STATE)
         except userservices.UserServiceError as error:

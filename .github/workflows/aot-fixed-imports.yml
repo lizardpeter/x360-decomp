@@ -664,7 +664,7 @@ jobs:
           sudo apt-get install -y xvfb xauth xdotool imagemagick mesa-vulkan-drivers tesseract-ocr tesseract-ocr-eng
           folder="$PWD/build/fixed-imports/dash_17559"
           status=0
-          timeout --kill-after=10s 3000s xvfb-run -a -s '-screen 0 1440x900x24' python3 tools/walk_dashboard.py "$folder/native" "$folder/inputs" "$PWD/build/walk" || status=$?
+          timeout --kill-after=10s 5400s xvfb-run -a -s '-screen 0 1440x900x24' python3 tools/walk_dashboard.py "$folder/native" "$folder/inputs" "$PWD/build/walk" || status=$?
           for log in build/walk/*/boot.log; do
             python tools/symbolize_metro_crash.py "$log" "$folder/native" "$SDK" > "$(dirname "$log")/symbolized.txt" 2>&1 || true
             grep -vE '^METRO_(BOOT|INTRO) (post_handoff_)?frames [0-9]+$|METRO_AUDIO_FLOW' "$log" | gzip -9 > "$log.gz" || true

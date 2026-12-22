@@ -167,14 +167,29 @@ def signed_nonce(nonce: int) -> int:
 ALL_PRIVILEGES = 0xFFFFFFFF
 
 
-def service_address_block(site_ip: bytes, connection_id: bytes) -> bytes:
+def service_request_title(plain: bytes) -> int:
+    """The title a service request (KerbAddServiceRequestPreAuth, 0x7E bytes, little-endian) signs
+    in: +2 the title library versions, +0x0A its base version, +0x0E its title id."""
+    if len(plain) < 0x12:
+        raise ValueError(f"service request of {len(plain)} bytes")
+    return struct.unpack_from("<I", plain, 0x0E)[0]
+
+
+def service_address_block(site_ip: bytes, connection_id: bytes, title: int) -> bytes:
     """XKERB_PA_XENON_SERVICE_ADDRESS3 (0xB8 bytes, little-endian), as KerbVerifyXenonService-
     AddressPreAuth reads it: hr, per-user results (+4), per-user flags (+0x14), the address the
     service sees (+0x24), per-user privileges 0xA0-0xFF (+0x28, three dwords a user), privileges
     0x80-0x9F (+0x58), the 2-bit service results (+0x5C, 0 granted), four service addresses
-    (+0x7C), and an 8-byte identifier (+0xB0) the console keeps. Every user and every service is
-    granted, every user holds every privilege, and no per-service address is given."""
+    (+0x7C), the title the services were granted to (+0x98), four {u8 service, u32 title}
+    exceptions to it (+0x9C), and an 8-byte identifier (+0xB0) the console keeps. Every user and
+    every service is granted, every user holds every privilege, and no per-service address is
+    given.
+
+    The title is what XNetLogonGetTitleID answers with. XAM asks for no token on a member's
+    behalf until it equals the running title's id (TokenRequest::GetTitleSignInStatus, retail
+    816C0140) and waits for ever otherwise: with zero here My Pins never made a request."""
     block = bytearray(0xB8)
+    struct.pack_into("<I", block, 0x98, title)
     struct.pack_into("<4I", block, 0x14, *([USER_FLAGS] * 4))
     block[0x24:0x28] = site_ip
     struct.pack_into("<12I", block, 0x28, *([ALL_PRIVILEGES] * 12))
