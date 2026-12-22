@@ -172,8 +172,12 @@ def web_request(request: bytes) -> bytes:
     line = head.split(b"\r\n", 1)[0].split()
     host = re.search(rb"^host:[ \t]*([^\r\n:]*)", head, re.I | re.M)
     if len(line) == 3 and host and host[1].strip().lower().decode("latin-1") in rest.hosts():
-        status, answer = rest.answer(line[0].decode("latin-1"), line[1].decode("latin-1"), body)
-        return _response(status, answer, "application/json; charset=utf-8")
+        found = re.search(rb"^accept:[ \t]*([^\r\n]*)", head, re.I | re.M)
+        accept = found[1].decode("latin-1") if found else ""
+        target = line[1].decode("latin-1")
+        status, answer = rest.answer(line[0].decode("latin-1"), target, body, accept=accept)
+        return _response(status, answer, "text/xml; charset=utf-8" if rest.wants_xml(target, accept)
+                         else "application/json; charset=utf-8")
     if len(line) == 3 and host and host[1].strip().lower().decode("latin-1") in xtoken.HOSTS:
         status, answer = xtoken.answer(host[1].strip().lower().decode("latin-1"),
                                        line[0].decode("latin-1"), line[1].decode("latin-1"), body)

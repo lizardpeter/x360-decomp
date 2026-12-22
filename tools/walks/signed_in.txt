@@ -60,9 +60,10 @@ back-1: hub
 apps: @apps
 first: A 10
 back-1: B
-second: down A 10
-back-2: B
-third: down A 10
+browse-apps: down A 14
+an-app: A 14
+back-2: B B
+third: hub @apps down down A 10
 back-3: B
 
 [settings]

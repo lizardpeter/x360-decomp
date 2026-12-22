@@ -2,6 +2,8 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest import mock
+from xml.etree import ElementTree
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +57,26 @@ class TestRest(unittest.TestCase):
                                (f"/storage{user}/savedgames/titles", "titles")):
             status, answer = self.ask("GET", target)
             self.assertEqual((status, answer[member]), ("200 OK", []), target)
+
+    def test_catalogue_answers_are_xml_unless_json_is_accepted(self):
+        apps = {"5848086a": ("ESPN & more", "http://epix.xbox.com/a.JPG?v=1#a.JPG", "app:5848086a")}
+        target = ("/media/en-us/Details?MaxItems=1&fields=all&ids=66ACD000-77FE-1000-9115-D8025848086a"
+                  "&mediaGroup=AppType")
+        def ask(target, accept=""):
+            request = f"GET {target} HTTP/1.1\r\nHost:eds.xboxlive.com\r\n{accept}\r\n".encode()
+            return web.web_request(request).partition(b"\r\n\r\n")
+        with mock.patch.object(rest.epix, "apps_by_title", return_value=apps):
+            head, _, body = ask(target)
+            self.assertIn(b"text/xml", head)
+            item = ElementTree.fromstring(body).find("Items/Item")
+            self.assertEqual((item.findtext("Name"), item.findtext("TitleId")),
+                             ("ESPN & more", str(0x5848086A)))
+            self.assertEqual(item.findtext("Images/Image/Url"), "http://epix.xbox.com/a.JPG?v=1")
+            self.assertIsNone(ElementTree.fromstring(ask(target.replace("86a", "86b"))[2]).find("Items/Item"))
+            head, _, body = ask(target, "Accept: application/json, */*\r\n")
+            self.assertIn(b"application/json", head)
+            self.assertEqual(json.loads(body)["Items"][0]["Name"], "ESPN & more")
+        self.assertIsNotNone(ElementTree.fromstring(ask("/media/en-us/Recommendations?x=1")[2]).find("Items"))
 
     def test_the_rest_is_refused(self):
         self.assertEqual(self.ask("GET", "/users/me")[0], "404 Not Found")

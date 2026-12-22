@@ -28,6 +28,9 @@ import logging
 import re
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
+from xml.sax.saxutils import escape
+
+import epix
 
 LOG = logging.getLogger("live.rest")
 STATE = Path(__file__).resolve().parent / "state"
@@ -138,6 +141,42 @@ def lists(method: str, match: re.Match, query: dict, body: dict, state: Path) ->
     return metadata(held)
 
 
+# The media catalogue ("EDS"). A caller that accepts JSON gets JSON. The dashboard's store pages do not
+# say so: Marketplace.Query (Lua) hands their answer to MPXml.ParseXml and reads Items.Item of
+# whatever the root is.
+def media_xml(result: dict) -> bytes:
+    """A catalogue answer as XML: a list's entries take the singular of its name."""
+    def node(name, value):
+        if isinstance(value, list):
+            return f"<{name}>{''.join(node(SINGULAR[name], x) for x in value)}</{name}>"
+        if isinstance(value, dict):
+            return f"<{name}>{''.join(node(k, v) for k, v in value.items())}</{name}>"
+        return f"<{name}>{escape(str(value))}</{name}>"
+    return ('<?xml version="1.0" encoding="utf-8"?>' + node("EDSResponse", result)).encode("utf-8")
+
+
+SINGULAR = {"Items": "Item", "Totals": "ResultCounter", "Images": "Image"}
+APP_ID = re.compile(r"66acd000-77fe-1000-9115-d802([0-9a-f]{8})")
+# The pictures the app page looks for (DataSet.AppInfo, _AppImageRank).
+APP_IMAGES = ((300, 300), (219, 300))
+
+
+def details(method, match, query, body, state):
+    """What is known of the apps asked for: the name and picture on their archived tile. There is
+    no catalogue behind it, so no description, rating or offer; an unknown id is not listed."""
+    items = []
+    if query.get("mediaGroup") == ["AppType"]:
+        apps = epix.apps_by_title()
+        for asked in APP_ID.finditer(query.get("ids", [""])[0].lower()):
+            if app := apps.get(asked[1]):
+                items.append({
+                    "MediaGroup": "AppType", "MediaItemType": "XboxApp", "ID": asked[0],
+                    "Name": app[0], "TitleId": int(asked[1], 16),
+                    "Images": [{"Purpose": "BoxArt", "Width": w, "Height": h,
+                                "Url": app[1].split("#")[0]} for w, h in APP_IMAGES]})
+    return {"Items": items, "Totals": []}
+
+
 def fixed(answer: dict):
     return lambda method, match, query, body, state: answer
 
@@ -148,8 +187,9 @@ ROUTES = [(re.compile(pattern), methods, handler) for pattern, methods, handler 
     (USER + r"/lists/(?P<kind>[^/]+)/(?P<name>[^/]+)(?P<rest>/.*)?", None, lists),
     (rf"/media/{LOCALE}/fields", ("GET",), fixed({"Fields": "all"})),
     (rf"/media/{LOCALE}/contentRating", ("GET",), fixed({"CrossMediaRatingToken": ""})),
+    (rf"(?i:/media/{LOCALE}/details)", ("GET",), details),
     # No catalogue: a query finds nothing.
-    (rf"(?i:/media/{LOCALE}/(?:browse|details|related|crossMediaGroupSearch|Recommendations))", ("GET",),
+    (rf"(?i:/media/{LOCALE}/(?:browse|related|crossMediaGroupSearch|Recommendations))", ("GET",),
      fixed({"Items": [], "Totals": []})),
     (USER + r"/beacons/titles", ("GET",), fixed({"beaconList": []})),
     (r"/social/jumpin" + USER + r"/friends", ("GET",), fixed({"friendWithBeaconsList": []})),
@@ -169,8 +209,14 @@ def hosts() -> set[str]:
     return {urlsplit(root).hostname for root in HIVE.values()}
 
 
-def answer(method: str, target: str, body: bytes, state: Path | None = None) -> tuple[str, bytes]:
-    """The status and JSON for one request to the hosts HIVE names."""
+def wants_xml(target: str, accept: str) -> bool:
+    """Whether the answer is a catalogue answer for a caller that does not take JSON."""
+    return target.lower().startswith("/media/") and "json" not in accept.lower()
+
+
+def answer(method: str, target: str, body: bytes, state: Path | None = None,
+           accept: str = "application/json") -> tuple[str, bytes]:
+    """The status and body (JSON, or XML where wants_xml) for one request to the hosts HIVE names."""
     parts = urlsplit(target)
     path = unquote(parts.path)
     try:
@@ -188,7 +234,8 @@ def answer(method: str, target: str, body: bytes, state: Path | None = None) -> 
             except (ValueError, KeyError, TypeError) as error:
                 raise RestError("400 Bad Request", f"{type(error).__name__}: {error}") from error
             LOG.info("rest answer: %s %s: 200", method, target)
-            return "200 OK", json.dumps(result).encode()
+            return "200 OK", (media_xml(result) if wants_xml(target, accept)
+                              else json.dumps(result).encode())
         raise RestError("404 Not Found", "no handler for this path")
     except RestError as error:
         LOG.warning("rest refused: %s %s (%s): %s; body %r", method, target, error.status, error,

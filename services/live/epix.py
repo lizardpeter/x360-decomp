@@ -336,9 +336,8 @@ APP_NAME = re.compile(r"<visiblephrase>\s*([^<]*?)\s*</visiblephrase>")
 APP_IMAGE = re.compile(r"<shallowimg>([^<]*?([0-9a-f-]{36}\.(?:jpe?g|png))[^<]*)</shallowimg>", re.I)
 
 
-def app_tiles(folders: list[Path]) -> list[tuple[str, str, str]]:
-    """(name, picture URL, command) of each app the pages in the folders open, one per title, by
-    name. Only tiles that open the app itself, have a name and show a picture that is staged."""
+def app_catalogue(folders: list[Path]) -> dict[str, tuple[str, str, str]]:
+    """Title id: (name, picture URL, command) of each app the pages in the folders open. Only tiles that open the app itself, have a name and show a picture that is staged."""
     found: dict[str, tuple[str, str, str]] = {}
     for folder in folders:
         for page in sorted(folder.glob("*.xml")):
@@ -349,7 +348,19 @@ def app_tiles(folders: list[Path]) -> list[tuple[str, str, str]]:
                 if not any((f / "assets" / image[2].lower()).is_file() for f in folders):
                     continue
                 found.setdefault(command[2].lower(), (name[1], image[1], command[1]))
-    return sorted(found.values(), key=lambda tile: tile[0].lower())
+    return found
+
+
+def apps_by_title() -> dict[str, tuple[str, str, str]]:
+    """app_catalogue for the current layout; empty for the service's own home."""
+    layout = current_layout()
+    if CONTENT is None or layout == SERVICE_LAYOUT:
+        return {}
+    return app_catalogue([CONTENT / PAGES, CONTENT / "epix" / layout])
+
+
+def app_tiles(folders: list[Path]) -> list[tuple[str, str, str]]:
+    return sorted(app_catalogue(folders).values(), key=lambda tile: tile[0].lower())
 
 
 def apps_page(folders: list[Path]) -> bytes | None:
