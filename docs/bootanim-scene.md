@@ -517,3 +517,22 @@ EEVEE renders of the 30 fps file (Blender 5.3.1), against the capture and the 22
 The remaining differences are thin lines at ribbon edges (antialiasing). In software OpenGL a
 frame took 200-270 s against 500-630 s for the 22-layer file. The one-layer trick needs EEVEE;
 Cycles has no per-object order.
+
+### Open: wrong final renders on the owner's PC
+
+Status 2026-12-21, paused. The owner reports that `bootanim-eevee-one-layer` looks right in the
+viewport but renders out "messed up" on their machine. Not reproduced and the cause is not known.
+
+- Not known yet: the GPU and driver, the exact Blender version, the frame, and whether the
+  picture was the finished frame or one of the layers and helper scenes shown during a render.
+- Every EEVEE measurement above comes from software OpenGL (no GPU) with the `bpy` 5.3.1 module.
+  No EEVEE file has been checked on a real GPU, and GPU render times are unmeasured.
+- The saved settings were checked and are as built: all five scenes on EEVEE at 64 samples,
+  compositing on, compositor device CPU, 1280 x 720 (masks 320 x 180).
+- An earlier report, against the first Cycles files, had a known cause (saved with Blender's
+  default engine and 4096 samples) and was fixed; this one is separate.
+
+To resume: get a screenshot of a finished frame plus the GPU and Blender version, then render the
+same frame from `bootanim-merged-30.blend` (Cycles) on that machine. If Cycles is right there, the
+fault is in the EEVEE path (origin-distance order, Dithered solids); if it is wrong too, look at
+the compositor and the helper scenes.

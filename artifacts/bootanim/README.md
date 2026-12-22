@@ -28,7 +28,8 @@ Microsoft's artwork from the Xbox 360 boot animation; they are committed here at
 owner's choice.
 
 The `eevee` files render with EEVEE and need Blender 5.3 or newer (they were saved with 5.3.1).
-They render on the GPU in seconds per frame and measure as close to the capture as Cycles; see
+They measure as close to the capture as Cycles in software OpenGL, but are not verified on a real
+GPU: a wrong final render was reported there and is still open. See
 "EEVEE" in `docs/bootanim-scene.md`.
 The `eevee-one-layer` files put the solid objects and all ribbon pieces on one render layer
 (plus the background) and let EEVEE's object order reproduce the draw order; they match the
