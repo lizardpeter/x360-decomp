@@ -108,6 +108,27 @@ class AccountQueryTest(unittest.TestCase):
         self.assertEqual(self.ask(b"/xbos/XeSubscriptionEnumerate.ashx", bytes(48)), bytes(6))
 
 
+    def test_the_privacy_page_finds_every_privilege_it_looks_up(self):
+        answer = self.ask(b"/xuacs/GetParentalControlGroupTemplates.ashx", self.XUID)
+        at, groups = 0, []
+        for _ in range(3):
+            groups.append(struct.unpack_from("<I", answer, at)[0])
+            at += 4
+            found = []
+            for _ in range(2):
+                count = answer[at]
+                found.append(dict(struct.unpack_from("<IB", answer, at + 1 + 5 * i) for i in range(count)))
+                at += 1 + 5 * count
+            self.assertEqual(set(found[0]), {
+                0xFF, 0xFE, 0xFC, 0xFB, 0xEB, 0xEA, 0xD9, 0xF4, 0xF3, 0xE6, 0xE5, 0xF9, 0xF8, 0xF7,
+                0xF6, 0xF5, 0xED, 0xD3, 0xDC, 0xD4})
+            self.assertEqual(set(found[1]), {1, 2, 4, 8})
+        self.assertEqual((groups, at), ([0, 1, 2], len(answer)))
+        self.assertEqual(self.ask(b"/xuacs/GetUserParentalControlGroup.ashx",
+                                  self.XUID + b"\x01" + self.XUID),
+                         b"\x01" + self.XUID + struct.pack("<IB", 2, 0))
+
+
 class TgsTest(unittest.TestCase):
     def test_service_ticket_carries_the_service_address(self):
         import datetime as dt

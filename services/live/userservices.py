@@ -53,6 +53,16 @@ encoding: values little-endian, in schema order, a count field before the array 
     response  u16 count, the subscriptions, u32. Account Management asks; no member of this
               service pays for one.
 
+  POST /xuacs/GetParentalControlGroupTemplates.ashx (ordinal 0x1708, "xon/5")
+    request   u64 XUID
+    response  three times: u32 group (0 child, 1 teen, 2 adult), u8 count and that many
+              {u32 privilege, u8 value}, u8 count and that many {u32 setting, u8 value}.
+              Settings > Privacy compares the member with these (Dash.PrivacyUI.xex 9CA181D8).
+
+  POST /xuacs/GetUserParentalControlGroup.ashx (ordinal 0x1709, "xon/5")
+    request   u64 XUID, u8 count, that many u64 XUIDs
+    response  u8 count, then per member: u64 XUID, u32 group, u8
+
 The service keeps each member's settings per title (services/live/state, not in git): a sync
 stores what the console sent and returns every setting the service holds for that member and
 title, with a version one past the highest it has given.
@@ -80,7 +90,17 @@ USER_TENURE = b"/xuacs/GetUserTenure.ashx"
 SUBSCRIPTION_INFO = b"/xuacs/GetSubscriptionInfo.ashx"
 FAMILY_GOLD_USERS = b"/xuacs/FamilySubscriptionGoldUserCount.ashx"
 ENUM_SUBSCRIPTIONS = b"/xbos/XeSubscriptionEnumerate.ashx"
-SERVICES = {ANONYMOUS_ID: "5", USER_TENURE: "5", SUBSCRIPTION_INFO: "5", FAMILY_GOLD_USERS: "5",
+GROUP_TEMPLATES = b"/xuacs/GetParentalControlGroupTemplates.ashx"
+USER_GROUPS = b"/xuacs/GetUserParentalControlGroup.ashx"
+GROUP_CHILD, GROUP_TEEN, GROUP_ADULT = 0, 1, 2
+# The privileges Dash.PrivacyUI.xex 9CA181D8 looks up; one it does not find makes the page
+# "currently unavailable". A pair is (everyone, friends only).
+PRIVILEGE_PAIRS = ((0xFC, 0xFB), (0xEB, 0xEA), (0xF4, 0xF3), (0xE6, 0xE5), (0xF9, 0xF8), (0xF7, 0xF6))
+PRIVILEGES = (0xFF, 0xFE, 0xD9, 0xF5, 0xED, 0xD3, 0xDC, 0xD4)
+# (setting 1, 2, 4, 8): 1 and 2 are one choice and 4 and 8 another. Both zero is allowed, both set
+# is friends only, and 4 alone is blocked.
+GROUP_SETTINGS = {GROUP_CHILD: (1, 1, 1, 0), GROUP_TEEN: (1, 1, 1, 1), GROUP_ADULT: (0, 0, 0, 0)}
+SERVICES = {GROUP_TEMPLATES: "5", USER_GROUPS: "5", ANONYMOUS_ID: "5", USER_TENURE: "5", SUBSCRIPTION_INFO: "5", FAMILY_GOLD_USERS: "5",
             ENUM_SUBSCRIPTIONS: "4", AGE_GROUP: "5", ENUM_FAMILY: "5", ENUM_TITLES: "23", SYNC_SETTINGS: "22",
             QUERY_DOWNLOAD_QUEUES: "a"}
 AGE_GROUP_ADULT = 2
@@ -155,6 +175,30 @@ def family_gold_users(body: bytes) -> bytes:
 def enum_subscriptions(body: bytes) -> bytes:
     LOG.info("subscriptions of %016X: none", member(body, 48, "XeSubscriptionEnumerate"))
     return struct.pack("<HI", 0, 0)
+
+
+def group_templates(body: bytes) -> bytes:
+    """What Live's own templates held is not known. These are this service's: everything for an
+    adult, friends only for a teenager, nothing for a child."""
+    member(body, 8, "GetParentalControlGroupTemplates")
+    answer = b""
+    for group, settings in GROUP_SETTINGS.items():
+        rows = [(privilege, int(group != GROUP_CHILD)) for privilege in PRIVILEGES]
+        for everyone, friends in PRIVILEGE_PAIRS:
+            rows += [(everyone, int(group == GROUP_ADULT)), (friends, int(group == GROUP_TEEN))]
+        answer += struct.pack("<IB", group, len(rows)) + b"".join(struct.pack("<IB", *r) for r in rows)
+        answer += bytes([len(settings)]) + b"".join(
+            struct.pack("<IB", 1 << bit, value) for bit, value in enumerate(settings))
+    return answer
+
+
+def user_groups(body: bytes) -> bytes:
+    """Every member of this service is an adult, as age_group says."""
+    if len(body) < 9 or len(body) != 9 + 8 * body[8]:
+        raise UserServiceError(f"GetUserParentalControlGroup request of {len(body)} bytes")
+    return bytes([body[8]]) + b"".join(
+        struct.pack("<QIB", xuid, GROUP_ADULT, 0)
+        for xuid in struct.unpack_from(f"<{body[8]}Q", body, 9))
 
 
 def query_download_queues(body: bytes) -> bytes:

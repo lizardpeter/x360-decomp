@@ -329,6 +329,10 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
                 _, answer = userservices.age_group(body[:length])
             elif path == userservices.ENUM_TITLES:
                 answer = userservices.enum_titles(body[:length])
+            elif path == userservices.GROUP_TEMPLATES:
+                answer = userservices.group_templates(body[:length])
+            elif path == userservices.USER_GROUPS:
+                answer = userservices.user_groups(body[:length])
             elif path == userservices.ENUM_FAMILY:
                 answer = userservices.enum_family(body[:length])
             elif path == userservices.QUERY_DOWNLOAD_QUEUES:
