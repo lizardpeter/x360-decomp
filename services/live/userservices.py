@@ -53,6 +53,12 @@ encoding: values little-endian, in schema order, a count field before the array 
     response  u16 count, the subscriptions, u32. Account Management asks; no member of this
               service pays for one.
 
+  POST /xuacs/XeGetAccountInfo.ashx (ordinal 0x0611, "xon/5")
+    request   u64 XUID, u64, u32 title id
+    response  u16-counted wide strings unless said: the first and the last name, u64 birth date,
+              the email address, six address lines, three telephone numbers, u16 country, four u8.
+              Settings > Privacy asks before it opens.
+
   POST /xuacs/GetParentalControlGroupTemplates.ashx (ordinal 0x1708, "xon/5")
     request   u64 XUID
     response  three times: u32 group (0 child, 1 teen, 2 adult), u8 count and that many
@@ -96,6 +102,8 @@ USER_GROUPS = b"/xuacs/GetUserParentalControlGroup.ashx"
 # numbers 0-0xFF as bits (word n >> 5, bit n & 31; Dash.PrivacyUI.xex 9CA1E9D0). The page reads the
 # second set for 0xFE alone, when the first lacks it (9CA153A8).
 PARENTAL_CONTROLS = b"/xuacs/GetParentalControls.ashx"
+ACCOUNT_INFO = b"/xuacs/XeGetAccountInfo.ashx"
+COUNTRY_US = 0x67
 GROUP_CHILD, GROUP_TEEN, GROUP_ADULT = 0, 1, 2
 # The privileges Dash.PrivacyUI.xex 9CA181D8 looks up; one it does not find makes the page
 # "currently unavailable". A pair is (everyone, friends only).
@@ -104,7 +112,7 @@ PRIVILEGES = (0xFF, 0xFE, 0xD9, 0xF5, 0xED, 0xD3, 0xDC, 0xD4)
 # (setting 1, 2, 4, 8): 1 and 2 are one choice and 4 and 8 another. Both zero is allowed, both set
 # is friends only, and 4 alone is blocked.
 GROUP_SETTINGS = {GROUP_CHILD: (1, 1, 1, 0), GROUP_TEEN: (1, 1, 1, 1), GROUP_ADULT: (0, 0, 0, 0)}
-SERVICES = {GROUP_TEMPLATES: "5", USER_GROUPS: "5", PARENTAL_CONTROLS: "5", ANONYMOUS_ID: "5",
+SERVICES = {GROUP_TEMPLATES: "5", ACCOUNT_INFO: "5", USER_GROUPS: "5", PARENTAL_CONTROLS: "5", ANONYMOUS_ID: "5",
             USER_TENURE: "5", SUBSCRIPTION_INFO: "5", FAMILY_GOLD_USERS: "5",
             ENUM_SUBSCRIPTIONS: "4", AGE_GROUP: "5", ENUM_FAMILY: "5", ENUM_TITLES: "23", SYNC_SETTINGS: "22",
             QUERY_DOWNLOAD_QUEUES: "a"}
@@ -161,6 +169,15 @@ def user_tenure(body: bytes, now: float | None = None) -> bytes:
     LOG.info("tenure of %016X: first year", xuid)
     until = int(((time.time() if now is None else now) + 86400) * 10_000_000) + FILETIME_1970
     return struct.pack("<IIQ", 0, 1, until)
+
+
+def account_info(body: bytes) -> bytes:
+    """What the member told Live of themselves. This service never asks for a name, birth date,
+    address or telephone number, so each is empty; the country is the account record's."""
+    LOG.info("account information of %016X: none kept", member(body, 20, "XeGetAccountInfo"))
+    nothing = struct.pack("<H", 0)
+    return (nothing * 2 + struct.pack("<Q", 0) + nothing + nothing * 6 + nothing * 3
+            + struct.pack("<H4B", COUNTRY_US, 0, 0, 0, 0))
 
 
 def subscription_info(body: bytes) -> bytes:

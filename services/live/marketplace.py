@@ -39,13 +39,14 @@ GOLD_GROUP = {"subscriptionGroupId": "1", "subscriptionGroupTitle": "Xbox LIVE G
               "subscriptionGroupDescription": "Xbox LIVE Gold Membership",
               "subscriptionGroupReducedDescription": "Xbox LIVE Gold Membership",
               "isGroupUserOwned": "true", "tierId": "6"}
+# The page takes an empty text for a missing one and refuses the whole answer (8C150006).
 GOLD_SUBSCRIPTION = {"productId": "8000001a-0000-4000-8000-0000fffe07d1", "productTypeId": "51",
                      "titleId": "-129071", "isCancelable": "false", "duration": "12",
                      "durationTypeId": "1", "subscriptionTitle": "Xbox LIVE Gold",
                      "subscriptionReducedTitle": "Xbox LIVE Gold",
                      "subscriptionDescription": "Xbox LIVE Gold Membership",
                      "subscriptionReducedDescription": "Xbox LIVE Gold Membership",
-                     "billingFrequencyText": "", "billingFrequencyId": "1"}
+                     "billingFrequencyText": "12 months", "billingFrequencyId": "1"}
 GOLD_OFFER = {"offerId": "8000001a-0000-4000-8000-0000fffe07d1",
               "legacyOfferId": "0xFFFE07D18000001A", "trial": "false"}
 GOLD_INSTANCE = {"priceText": "", "price": "0", "paymentType": "1", "offerType": "1", "taxType": "0",

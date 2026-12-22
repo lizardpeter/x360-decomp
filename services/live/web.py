@@ -29,6 +29,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 import epix
 import liveid
 import rest
+import xtoken
 
 LOG = logging.getLogger("live")
 
@@ -37,6 +38,7 @@ STATE = Path(__file__).resolve().parent / "state"
 # The names the console's TLS client asks for.
 SERVER_NAMES = ("nexus.passport.com", "login.live.com", "login.passport.com", "*.passport.com",
                 "*.live.com", "*.passport-int.com", "*.live-int.com", "*.xboxlive.com",
+                "*.auth.xboxlive.com",
                 "*.xbox.com", "*.xboxservices.com")
 
 
@@ -92,6 +94,13 @@ def _write_key(path: Path, key: rsa.RSAPrivateKey) -> None:
                                        serialization.NoEncryption()))
 
 
+def _names_current(cert: Path) -> bool:
+    """Whether the server's certificate covers every name; an earlier install's may not."""
+    names = x509.load_pem_x509_certificate(cert.read_bytes()).extensions.get_extension_for_class(
+        x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
+    return set(SERVER_NAMES) <= set(names)
+
+
 def ensure_certificates(state: Path | None = None) -> tuple[Path, Path, Path]:
     """The install's CA certificate and the server's certificate and key, made once."""
     state = state or STATE
@@ -108,7 +117,7 @@ def ensure_certificates(state: Path | None = None) -> tuple[Path, Path, Path]:
                         _name(name), key)
         _write_key(ca_key_path, key)
         ca_cert.write_bytes(issued)
-    if not cert.exists():
+    if not cert.exists() or not _names_current(cert):
         ca_key = serialization.load_pem_private_key(ca_key_path.read_bytes(), None)
         issuer = x509.load_pem_x509_certificate(ca_cert.read_bytes()).subject
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -165,9 +174,15 @@ def web_request(request: bytes) -> bytes:
     if len(line) == 3 and host and host[1].strip().lower().decode("latin-1") in rest.hosts():
         status, answer = rest.answer(line[0].decode("latin-1"), line[1].decode("latin-1"), body)
         return _response(status, answer, "application/json; charset=utf-8")
+    if len(line) == 3 and host and host[1].strip().lower().decode("latin-1") in xtoken.HOSTS:
+        status, answer = xtoken.answer(host[1].strip().lower().decode("latin-1"),
+                                       line[0].decode("latin-1"), line[1].decode("latin-1"), body)
+        return _response(status, answer, "application/json; charset=utf-8")
     method, path = (line[0], line[1].decode("latin-1")) if len(line) >= 2 else (b"", "")
     if method == b"GET" and (image := epix.asset(path)) is not None:
         return _response("200 OK", *image)
+    if method == b"GET" and (page := epix.lookup(path.split("?", 1)[0])) is not None:
+        return _response("200 OK", page, "text/xml")
     path = path.split("?", 1)[0].lower()
     if method == b"GET" and path == liveid.FEDERATION_METADATA_PATH.lower():
         LOG.info("web: federation metadata, RST endpoint https://%s%s", liveid.LOGIN_HOST,

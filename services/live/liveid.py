@@ -204,6 +204,30 @@ def member_token(text: str, member: str, password: str) -> bytes | None:
                  "</wst:RequestedProofToken>")
 
 
+def _access_path() -> Path:
+    return STATE / "liveid-access.json"
+
+
+def ticket_member(ticket: str) -> str | None:
+    """The XUID of the member a compact ticket or an access token was issued to."""
+    import accounts
+    with _LOCK:
+        tickets, access = ({}, {})
+        if _tickets_path().exists():
+            tickets = json.loads(_tickets_path().read_text())
+        if _access_path().exists():
+            access = json.loads(_access_path().read_text())
+    # A relying party may name the kind of ticket in front of it ("d=", "t=").
+    for form in (ticket, ticket[2:] if ticket[:2] in ("d=", "t=") else ticket):
+        if form in tickets:
+            return tickets[form]["xuid"]
+        if form in access:
+            member = access[form]["member"].lower()
+            return next((a["xuid"] for a in accounts.load().values()
+                         if a.get("passport", "").lower() == member), None)
+    return None
+
+
 def _refresh_path() -> Path:
     return STATE / "liveid-refresh.json"
 
@@ -236,6 +260,9 @@ def oauth_token(body: bytes) -> tuple[str, bytes]:
         refresh[new_refresh] = {"member": member, "scope": scope}
         STATE.mkdir(exist_ok=True)
         _refresh_path().write_text(json.dumps(refresh, indent=2))
+        held = json.loads(_access_path().read_text()) if _access_path().exists() else {}
+        held[access] = {"member": member, "scope": scope}
+        _access_path().write_text(json.dumps(held, indent=2))
     LOG.info("Live ID OAuth %s grant for %s, scope %s", grant, member, scope)
     return "200 OK", json.dumps({"token_type": "bearer", "expires_in": 86400, "scope": scope,
                                  "access_token": access,

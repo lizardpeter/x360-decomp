@@ -12,11 +12,10 @@ catalogue behind the store and search, so queries there find nothing. A request 
 is refused (404) and logged.
 
 The addresses are https, as the originals' own default for search is
-(https://eds.xboxlive.com/media); web.py answers them under the service's certificate. Open:
-My Pins, search and My Activity still send nothing, over http (walk run 51017200642) or https
-(51030437474, 51045179678, the last with the title named in the sign-in), and XAM asks XSTS for no
-token in those sessions. The Activity Feed's plain HttpGet did go out over http and does not over
-https.
+(https://eds.xboxlive.com/media); web.py answers them under the service's certificate. A module's
+request goes out once XAM has a token for the member (walk run 51095462541 opened My Pins), which
+it asks XSTS for only after the title's own sign-in event is set in guest memory. My Activity gets
+its tokens itself (xtoken.py).
 
 Not named on purpose: LiveServiceUrl.profile, .progress and .presence. XAM uses the XON services
 this project already answers (syncsettings, enumtitles, Alive) while those are absent.
@@ -150,7 +149,7 @@ ROUTES = [(re.compile(pattern), methods, handler) for pattern, methods, handler 
     (rf"/media/{LOCALE}/fields", ("GET",), fixed({"Fields": "all"})),
     (rf"/media/{LOCALE}/contentRating", ("GET",), fixed({"CrossMediaRatingToken": ""})),
     # No catalogue: a query finds nothing.
-    (rf"/media/{LOCALE}/(?:browse|details|related|crossMediaGroupSearch)", ("GET",),
+    (rf"/media/{LOCALE}/(?:browse|details|related|crossMediaGroupSearch|Recommendations)", ("GET",),
      fixed({"Items": [], "Totals": []})),
     (USER + r"/beacons/titles", ("GET",), fixed({"beaconList": []})),
     (r"/social/jumpin" + USER + r"/friends", ("GET",), fixed({"friendWithBeaconsList": []})),
@@ -162,7 +161,7 @@ ROUTES = [(re.compile(pattern), methods, handler) for pattern, methods, handler 
      fixed({"titles": [], "pagingInfo": {"continuationToken": ""}})),
     (r"/storage" + USER + r"/savedgames(?:/titles/[^/]+)?/files", ("GET",),
      fixed({"savedGames": [], "pagingInfo": {"continuationToken": ""}})),
-    (USER + r"/devices", ("GET",), fixed({"userDeviceAssociations": []})),
+    (USER + r"/devices/?", ("GET",), fixed({"userDeviceAssociations": []})),
 )]
 
 

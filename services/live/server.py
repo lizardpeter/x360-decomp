@@ -248,10 +248,11 @@ CONSOLE_ADDRESS = bytes([10, 36, 0, 100])
 # The dashboard's home and other hub channels come from an Epix manifest it downloads once the
 # member is on Live (the dash's homepage manager, 9232BDF0, reads EpixXManUriRoot and
 # EpixXManManifestUriPath; 9232C2B0 joins them with the manifest's name and puts the console's
-# locale in place of "$locale"). Until one arrives it shows its built-in dashhome-offline.xml,
-# whose home tile asks to connect to Xbox Live. The service names its own manifest root, on the
-# plain HTTP service below, which serves the service's own home (epix.py).
-EPIX_ROOT = "http://manifest.xboxlive.com/epix/"
+# locale in place of "$locale"). The root is https because Dash.Search reads its settings from there
+# too and takes an unsigned file only from a secure address. Until a manifest arrives it shows its built-in dashhome-offline.xml,
+# whose home tile asks to connect to Xbox Live. The service names its own manifest root,
+# which web.py serves (epix.py).
+EPIX_ROOT = "https://manifest.xboxlive.com/epix/"
 EPIX_MANIFEST_PATH = "$locale/"
 LIVE_HIVE: dict[str, str] = {"SOMRevision": "", "EpixXManUriRoot": EPIX_ROOT,
                              "EpixXManManifestUriPath": EPIX_MANIFEST_PATH, **rest.HIVE}
@@ -333,6 +334,8 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
                 answer = userservices.group_templates(body[:length])
             elif path == userservices.PARENTAL_CONTROLS:
                 answer = userservices.parental_controls(body[:length])
+            elif path == userservices.ACCOUNT_INFO:
+                answer = userservices.account_info(body[:length])
             elif path == userservices.USER_GROUPS:
                 answer = userservices.user_groups(body[:length])
             elif path == userservices.ENUM_FAMILY:

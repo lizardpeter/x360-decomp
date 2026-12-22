@@ -307,6 +307,21 @@ def use_layout(name: str) -> None:
     (STATE / "epix-layout").write_text(name + "\n")
 
 
+# What Dash.Search looks for (main.lua, _EnabledProperties). It opens its page only when at least
+# one is TRUE; the archived 2015 copy names none, because Bing had left by then. The matching
+# ...Term properties suggest something to say, and are left out: there is no catalogue to name from.
+SEARCH_SETTINGS = "searchsettings.xml"
+SEARCH_CATEGORIES = ("Music", "Movies", "Tv", "Games", "Apps", "WebVideo", "LiveTV", "Sports")
+
+
+def search_settings() -> bytes:
+    """The settings of the search page. Its reader counts the white space between elements, so
+    there is none."""
+    properties = "".join(f"<property><name>{name}Enabled</name><value>TRUE</value></property>"
+                         for name in SEARCH_CATEGORIES)
+    return (f"<manifest><channel><metadata>{properties}</metadata></channel></manifest>").encode()
+
+
 def lookup(path: str) -> bytes | None:
     """The file for a request under PATH_PREFIX: <locale>/<name>. One layout serves every
     locale; the dashboard's own resource strings are localized on the console."""
@@ -315,6 +330,8 @@ def lookup(path: str) -> bytes | None:
     parts = path[len(PATH_PREFIX):].split("/")
     if len(parts) != 2 or not parts[0] or not re.fullmatch(r"[A-Za-z0-9_.\-]+\.xml", parts[1]):
         return None
+    if parts[1] == SEARCH_SETTINGS:
+        return search_settings()
     layout = current_layout()
     if layout == SERVICE_LAYOUT:
         return home_manifest() if parts[1] == HOME_MANIFEST else None
