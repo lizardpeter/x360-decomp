@@ -117,6 +117,7 @@ jobs:
           Select-String -Path "$package\metro-live.log" -Pattern "METRO_BOOT (pass|fail)|METRO_INTRO (pass|fail|original)|METRO_GUIDE_LAUNCH|exception:|Vulkan device" | ForEach-Object { $_.Line }
           if (!$alive) { throw "the console did not keep running" }
           if (!$closed) { throw "the console did not close" }
+          if ($log -match "leaked objects") { throw "graphics objects outlived the device" }
           if ($log -match "crash report") { throw "the console crashed" }
           if ($log -notmatch "METRO_GUIDE_LAUNCH complete") { throw "the console did not reach the dashboard" }
       - uses: actions/upload-artifact@v4
