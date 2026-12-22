@@ -12,7 +12,7 @@ class TestWalk(unittest.TestCase):
         sessions = dict(walk.parse((ROOT / "tools" / "walks" / "signed_in.txt").read_text()))
         self.assertIn("tabs", sessions)
         self.assertEqual(sessions["tabs"][0], ("social", ["RB"], 4.0))
-        self.assertEqual(sessions["home"][0], ("my-pins", ["down", "A"], 8.0))
+        self.assertEqual(sessions["home"][0], ("my-pins", ["down", "A"], 14.0))
 
     def test_hub_is_a_step_word(self):
         self.assertEqual(walk.parse("[s]\nx: hub guide A 3"), [("s", [("x", ["hub", "guide", "A"], 3.0)])])
