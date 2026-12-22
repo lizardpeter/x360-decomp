@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""Walk the signed-in dashboard as a user would and record what each screen does.
+
+usage: walk_dashboard.py NATIVE_DIR INPUTS OUT [--walk FILE] [--only SESSION ...]
+
+Every session of tools/walks/signed_in.txt is one start of the packaged launcher
+(tools/metro_live.py launch) with the keys the Windows package binds. The first creates the member;
+the later ones sign the same profile in again. After each step the walker keeps a screenshot, its
+text, and what the step added to the logs: Live requests the service refused or could not read,
+guest exceptions, guest files not found, and whether the host is still running. A session ends at
+its first crash; the next one starts fresh. Nothing here decides that a screen is right: the
+screenshots are for looking at. Exit status 1 means a host died or a session never signed in.
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+KEYS = {"up": "w", "down": "s", "left": "a", "right": "d", "A": "space", "B": "BackSpace",
+        "X": "x", "Y": "y", "LB": "q", "RB": "e", "LT": "1", "RT": "3", "back": "Tab",
+        "start": "F10", "guide": "F9"}
+REFUSED = re.compile(r"\b501\b|\b404\b|no handler|refused|unanswered|WARNING|ERROR|Traceback")
+FAULT = re.compile(r"exception:|BUGCHECK|bugcheck|STOP:? 0x|METRO_BOOT exit_reason|SIGSEGV|"
+                   r"unresolved|unregistered function|no function registered|METRO_BOOT fail", re.I)
+MISSING = re.compile(r"NtCreateFile failed path='([^']+)'")
+
+
+def parse(text: str) -> list[tuple[str, list[tuple[str, list[str], float]]]]:
+    """[session] headings, then "name: key key ... [seconds]" steps."""
+    sessions = []
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            sessions.append((line[1:-1], []))
+            continue
+        name, colon, rest = line.partition(":")
+        words = rest.split()
+        wait = 4.0
+        if words and re.fullmatch(r"\d+(\.\d+)?", words[-1]):
+            wait = float(words.pop())
+        if not colon or not sessions or not re.fullmatch(r"[a-z0-9-]+", name):
+            raise ValueError(f"line {number}: expected 'name: keys [seconds]' in a session")
+        for word in words:
+            if word not in KEYS:
+                raise ValueError(f"line {number}: unknown key {word}")
+        if name in [step[0] for step in sessions[-1][1]]:
+            raise ValueError(f"line {number}: {name} is used twice")
+        sessions[-1][1].append((name, words, wait))
+    return sessions
+
+
+def input_arguments() -> list[str]:
+    from package_metro_windows import LAUNCH
+    line = next(x for x in LAUNCH.splitlines() if x.startswith('set "METRO_INPUT_ARGS='))
+    return line.split("=", 1)[1].rstrip('"').split()
+
+
+class Session:
+    def __init__(self, name: str, native: Path, inputs: Path, out: Path):
+        self.name, self.out = name, out
+        out.mkdir(parents=True)
+        self.log, self.live = ROOT / "metro-live.log", ROOT / "live-console" / "live-service.log"
+        self.log.unlink(missing_ok=True)
+        self.marks = {self.log: 0, self.live: 0}
+        env = dict(os.environ, SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="x11")
+        self.launcher = subprocess.Popen(
+            [sys.executable, str(ROOT / "tools" / "metro_live.py"), "launch", "--gamertag",
+             "Walker", str(native / "dash_17559"), f"--title.game_root={inputs}",
+             "--title.entry=dash.xex", "--ui.fullscreen=false", "--ui.window_width=1280",
+             "--ui.window_height=720", "--ui.video_mode_width=1280", "--ui.video_mode_height=720",
+             "--gpu.driver=vulkan", "--gpu.vulkan.sparse_shared_memory=false",
+             "--gpu.resolution_scale_x=1", "--gpu.resolution_scale_y=1",
+             "--gpu.xenos.async_shader_compilation=false", *input_arguments(),
+             "--log.level=info", "--log.flush_level=info"],
+            env=env, stdout=(out / "launcher.log").open("w"), stderr=subprocess.STDOUT)
+        self.host = None
+        self.window = None
+
+    def alive(self) -> bool:
+        return self.host is not None and Path(f"/proc/{self.host}/exe").exists() and \
+            Path(f"/proc/{self.host}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+
+    def wait_for(self, test, seconds: float) -> bool:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if test():
+                return True
+            if self.launcher.poll() is not None:
+                return False
+            time.sleep(0.5)
+        return False
+
+    def logged(self, pattern: str) -> bool:
+        return self.log.exists() and \
+            re.search(pattern, self.log.read_text(errors="replace"), re.M) is not None
+
+    def start(self) -> bool:
+        def find():
+            found = subprocess.run(["pgrep", "-P", str(self.launcher.pid), "-f", "dash_17559"],
+                                   capture_output=True, text=True).stdout.split()
+            self.host = int(found[0]) if found else None
+            return self.host is not None
+        if not self.wait_for(find, 90):
+            return False
+        if not self.wait_for(lambda: self.logged(r"^METRO_LIVE join live_signin=0x0$"), 240):
+            return False
+        time.sleep(15)
+        found = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(self.host)],
+                               capture_output=True, text=True).stdout.split()
+        if not found:
+            return False
+        self.window = found[0]
+        subprocess.run(["xdotool", "windowfocus", "--sync", self.window], check=False)
+        return True
+
+    def press(self, key: str) -> None:
+        # Held across a software-rendered frame, short of the repeat (capture_metro_boot.sh).
+        subprocess.run(["xdotool", "keydown", KEYS[key]], check=False)
+        time.sleep(0.28)
+        subprocess.run(["xdotool", "keyup", KEYS[key]], check=False)
+        time.sleep(0.6)
+
+    def added(self, path: Path) -> str:
+        if not path.exists():
+            return ""
+        with path.open("rb") as f:
+            f.seek(self.marks[path])
+            data = f.read()
+            self.marks[path] = f.tell()
+        return data.decode("utf-8", "replace")
+
+    def look(self, name: str, keys: list[str]) -> dict:
+        shot = self.out / f"{name}.png"
+        subprocess.run(["import", "-window", str(self.window), str(shot)], check=False,
+                       capture_output=True)
+        text = ""
+        if shot.exists():
+            big = subprocess.run(["convert", str(shot), "-colorspace", "Gray", "-resize", "200%",
+                                  "png:-"], capture_output=True).stdout
+            text = subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "11"],
+                                  input=big, capture_output=True).stdout.decode("utf-8", "replace")
+        boot, live = self.added(self.log), self.added(self.live)
+        return {"step": name, "keys": keys, "alive": self.alive(),
+                "text": " | ".join(x.strip() for x in text.splitlines() if x.strip()),
+                "live": [x[:400] for x in live.splitlines() if REFUSED.search(x)][:20],
+                "requests": sorted({m for m in re.findall(r"(?:POST|GET) (/\S+)", live)
+                                    if not m.startswith("/shaXam")})[:20],
+                "faults": [x[:400] for x in boot.splitlines() if FAULT.search(x)][:20],
+                "modules": sorted(set(re.findall(r"[\w.]+\.(?:xex|lex)", boot)))[:20],
+                "missing": sorted(set(MISSING.findall(boot)))[:20]}
+
+    def close(self) -> None:
+        if self.alive():
+            os.kill(self.host, signal.SIGKILL)
+        try:
+            self.launcher.wait(40)
+        except subprocess.TimeoutExpired:
+            self.launcher.kill()
+        for source, name in ((self.log, "boot.log"), (self.live, "live.log")):
+            if source.exists():
+                shutil.copy2(source, self.out / name)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("native", type=Path)
+    parser.add_argument("inputs", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--walk", type=Path, default=ROOT / "tools" / "walks" / "signed_in.txt")
+    parser.add_argument("--only", nargs="*", default=[])
+    args = parser.parse_args()
+    sessions = parse(args.walk.read_text())
+    if args.only:
+        sessions = [s for s in sessions if s[0] in args.only]
+    shutil.rmtree(args.out, ignore_errors=True)
+    shutil.rmtree(ROOT / "live-console", ignore_errors=True)
+    failed, report = False, []
+    for name, steps in sessions:
+        session = Session(name, args.native.resolve(), args.inputs.resolve(), args.out / name)
+        rows = []
+        try:
+            started = session.start()
+            if started:
+                rows.append(session.look("00-start", []))
+                if re.search(r"data\s*sharing", rows[-1]["text"], re.I):
+                    session.press("down")
+                    time.sleep(1)
+                    session.press("A")
+                    time.sleep(4)
+                    rows.append(session.look("00-home", ["down", "A"]))
+                for number, (step, keys, wait) in enumerate(steps, 1):
+                    if not session.alive():
+                        break
+                    for key in keys:
+                        session.press(key)
+                    time.sleep(wait)
+                    rows.append(session.look(f"{number:02d}-{step}", keys))
+            died = started and not session.alive()
+        finally:
+            session.close()
+        failed |= not started or died
+        report.append({"session": name, "signed_in": started, "host_died": died, "steps": rows})
+        (args.out / "report.json").write_text(json.dumps(report, indent=1) + "\n")
+        print(f"[{name}] signed_in={started} host_died={died} steps={len(rows)}", flush=True)
+        for row in rows:
+            print(f"  {row['step']}: {row['text'][:160]}")
+            for kind in ("live", "faults", "missing"):
+                for line in row[kind]:
+                    print(f"    {kind}: {line[:220]}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

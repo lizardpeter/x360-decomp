@@ -5,10 +5,17 @@ on:
       profile_modules:
         type: boolean
         default: false
+      walk_only:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       profile_modules:
         description: "Include and gate the five original native profile UI modules"
+        type: boolean
+        default: false
+      walk_only:
+        description: "Only walk the signed-in dashboard (tools/walk_dashboard.py), no other captures"
         type: boolean
         default: false
   push:
@@ -281,7 +288,7 @@ jobs:
           folder="$PWD/build/fixed-imports/dash_17559"
           python tools/verify_metro_profile_storage.py --host "$folder/native/dash_17559" --inputs "$folder/inputs" --fixture build/sdk-source/tests/fixtures/filesystem/stfs_con.bin --output build/receipts/metro-synthetic-profile-storage.json
       - name: Attempt original graphical boot and capture actual presented title frame
-        if: always() && steps.preflight.outcome == 'success'
+        if: always() && steps.preflight.outcome == 'success' && inputs.walk_only != true
         env:
           X360_METRO_PROFILE_PROBE: ${{ inputs.profile_modules && '1' || '0' }}
           X360_METRO_PROFILE_FIXTURE: ${{ github.workspace }}/build/sdk-source/tests/fixtures/filesystem/stfs_con.bin
@@ -311,7 +318,7 @@ jobs:
           fi
           exit "$status"
       - name: Measure original dashboard audio on a private host sink
-        if: always() && steps.preflight.outcome == 'success'
+        if: always() && steps.preflight.outcome == 'success' && inputs.walk_only != true
         run: |
           sudo apt-get install -y pulseaudio pulseaudio-utils
           folder="$PWD/build/fixed-imports/dash_17559"
@@ -330,7 +337,7 @@ jobs:
           fi
           exit "$status"
       - name: Select System on the original dashboard and capture the result
-        if: always() && steps.preflight.outcome == 'success'
+        if: always() && steps.preflight.outcome == 'success' && inputs.walk_only != true
         env:
           METRO_CAPTURE_VARIANT: system
         run: |
@@ -361,7 +368,7 @@ jobs:
             build/fixed-imports/dash_17559/native/metro-capture-system/receipt.txt
           if-no-files-found: ignore
       - name: Compare dashboard draw state with a 1080p guest mode
-        if: always() && steps.preflight.outcome == 'success'
+        if: always() && steps.preflight.outcome == 'success' && inputs.walk_only != true
         env:
           METRO_CAPTURE_VARIANT: 1080p
         run: |
@@ -393,7 +400,7 @@ jobs:
             build/fixed-imports/dash_17559/native/metro-capture-1080p/receipt.txt
           if-no-files-found: ignore
       - name: Compare original 720p glyph rendering using native triangle-list conversion
-        if: always() && steps.preflight.outcome == 'success'
+        if: always() && steps.preflight.outcome == 'success' && inputs.walk_only != true
         env:
           X360_METRO_PROFILE_PROBE: ${{ inputs.profile_modules && '1' || '0' }}
           X360_METRO_PROFILE_FIXTURE: ${{ github.workspace }}/build/sdk-source/tests/fixtures/filesystem/stfs_con.bin
@@ -410,12 +417,12 @@ jobs:
           fi
           exit "$status"
       - name: Compare actual settled Home pixels across the two paths
-        if: always() && steps.preflight.outcome == 'success'
+        if: always() && steps.preflight.outcome == 'success' && inputs.walk_only != true
         run: |
           folder="$PWD/build/fixed-imports/dash_17559/native"
           python tools/compare_metro_text_paths.py "$folder/metro-capture" "$folder/metro-capture-quad" --output build/receipts/metro-text-path-comparison.json
       - name: Exercise original XAM executable-start handshake and Guide
-        if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true
+        if: always() && steps.preflight.outcome == 'success' && inputs.walk_only != true && inputs.profile_modules == true
         env:
           METRO_CAPTURE_VARIANT: guide
           # A complete console, as in the profile step: without its system partitions XAM's
@@ -450,7 +457,7 @@ jobs:
             build/receipts/metro-guide-launch-symbolized.txt
           if-no-files-found: ignore
       - name: Create a profile through the original dashboard with empty storage
-        if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true
+        if: always() && steps.preflight.outcome == 'success' && inputs.walk_only != true && inputs.profile_modules == true
         env:
           METRO_CAPTURE_VARIANT: create-profile
           # Empty profile storage on an otherwise complete console. Without its system partitions
@@ -505,7 +512,7 @@ jobs:
             build/fixed-imports/dash_17559/native/metro-capture-create-profile/receipt.txt
           if-no-files-found: ignore
       - name: Sign a Live account in on the original dashboard
-        if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true
+        if: always() && steps.preflight.outcome == 'success' && inputs.walk_only != true && inputs.profile_modules == true
         env:
           METRO_CAPTURE_VARIANT: live-signin
           X360_METRO_SYSTEM_EXT: ${{ github.workspace }}/build/system-ext-partition
@@ -548,7 +555,7 @@ jobs:
             build/fixed-imports/dash_17559/native/metro-capture-live-signin/receipt.txt
           if-no-files-found: ignore
       - name: Check the Metro header tabs fit their labels
-        if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true
+        if: always() && steps.preflight.outcome == 'success' && inputs.walk_only != true && inputs.profile_modules == true
         env:
           METRO_CAPTURE_VARIANT: text-fit
           X360_METRO_PROFILE_PROBE: '1'
@@ -601,7 +608,7 @@ jobs:
             build/fixed-imports/dash_17559/native/metro-capture-quad/receipt.txt
           if-no-files-found: ignore
       - name: Retain separate original XUI UTF-16 routine receipt
-        if: always() && steps.preflight.outcome == 'success'
+        if: always() && steps.preflight.outcome == 'success' && inputs.walk_only != true
         env:
           X360_METRO_TEXT_PREFLIGHT: '1'
         run: |
@@ -614,7 +621,7 @@ jobs:
           grep 'METRO_HEADER_SELFTEST' build/receipts/metro-original-header-string.log || true
           exit "$status"
       - name: Attempt same-runtime original boot animation to Metro transition
-        if: always() && steps.preflight.outcome == 'success'
+        if: always() && steps.preflight.outcome == 'success' && inputs.walk_only != true
         run: |
           folder="$PWD/build/fixed-imports/dash_17559"
           set +e
@@ -630,7 +637,7 @@ jobs:
           cp build/integrated-intro/perf-*.txt build/receipts/ 2>/dev/null || true
           exit "$status"
       - name: Boot from the animation to a member signed in to Live with the packaged launcher
-        if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true
+        if: always() && steps.preflight.outcome == 'success' && inputs.walk_only != true && inputs.profile_modules == true
         run: |
           folder="$PWD/build/fixed-imports/dash_17559"
           status=0
@@ -648,6 +655,27 @@ jobs:
           path: |
             build/full-boot/*.png
             build/full-boot/receipt.txt
+          if-no-files-found: ignore
+      - name: Walk the signed-in dashboard's tabs, tiles and Guide
+        if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true && inputs.walk_only == true
+        run: |
+          python3 -c 'import cryptography' 2>/dev/null || python3 -m pip install --quiet cryptography
+          command -v tesseract >/dev/null || sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+          folder="$PWD/build/fixed-imports/dash_17559"
+          status=0
+          timeout --kill-after=10s 3000s xvfb-run -a -s '-screen 0 1440x900x24' python3 tools/walk_dashboard.py "$folder/native" "$folder/inputs" "$PWD/build/walk" || status=$?
+          for log in build/walk/*/boot.log; do
+            python tools/symbolize_metro_crash.py "$log" "$folder/native" "$SDK" > "$(dirname "$log")/symbolized.txt" 2>&1 || true
+            grep -vE '^METRO_(BOOT|INTRO) (post_handoff_)?frames [0-9]+$|METRO_AUDIO_FLOW' "$log" | gzip -9 > "$log.gz" || true
+            rm -f "$log"
+          done
+          exit "$status"
+      - name: Upload the walk
+        if: always() && inputs.walk_only == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: metro-dashboard-walk
+          path: build/walk/
           if-no-files-found: ignore
       - name: Upload isolated intro and post-handoff frame candidates
         if: always()

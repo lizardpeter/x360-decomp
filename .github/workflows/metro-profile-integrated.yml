@@ -1,6 +1,11 @@
 name: Metro integrated original profile module runtime
 on:
   workflow_dispatch:
+    inputs:
+      walk_only:
+        description: "Only walk the signed-in dashboard, no other captures"
+        type: boolean
+        default: false
   push:
     paths:
       - 'tools/sdk_pin.py'
@@ -43,3 +48,4 @@ jobs:
     uses: ./.github/workflows/aot-fixed-imports.yml
     with:
       profile_modules: true
+      walk_only: ${{ inputs.walk_only || false }}

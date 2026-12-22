@@ -1,0 +1,105 @@
+# Sessions for tools/walk_dashboard.py: "name: keys [seconds to wait before looking]".
+# The 2013 home starts on Open Tray with bing to its left.
+[tabs]
+social: RB
+games: RB
+tv-movies: RB
+music: RB
+apps: RB
+settings: RB
+bing: LB LB LB LB LB LB LB
+
+[home]
+my-pins: down A 8
+back-1: B
+recent: down A 8
+back-2: B
+hero: right up A 10
+back-3: B
+explore: down A 10
+back-4: B
+
+[social]
+social: RB
+friends: A 10
+back-1: B
+activity: down A 10
+back-2: B
+avatar-store: down A 10
+back-3: B
+sign-in-or-out: down A 8
+back-4: B
+
+[games]
+games: RB RB
+first: A 10
+back-1: B
+second: down A 10
+back-2: B
+third: down A 10
+back-3: B
+right: right A 10
+back-4: B
+
+[apps]
+apps: RB RB RB RB RB
+first: A 10
+back-1: B
+second: down A 10
+back-2: B
+third: down A 10
+back-3: B
+
+[settings]
+settings: RB RB RB RB RB RB
+first: A 10
+back-1: B
+second: right A 10
+back-2: B
+third: right A 10
+back-3: B
+fourth: right A 10
+back-4: B
+lower: down A 10
+back-5: B
+lower-left: left A 10
+back-6: B
+
+[guide-social]
+guide: guide 5
+friends: down A 8
+back-1: B
+party: down A 8
+back-2: B
+messages: down A 8
+back-3: B
+beacons: down A 8
+back-4: B
+chat: down A 8
+back-5: B
+
+[guide-blades]
+guide: guide 5
+media: right
+media-first: A 8
+back-1: B
+settings: right
+settings-first: A 8
+back-2: B
+settings-second: down A 8
+back-3: B
+settings-third: down A 8
+back-4: B
+games: left left left
+games-first: A 8
+back-5: B
+games-second: down A 8
+back-6: B
+games-third: down A 8
+back-7: B
+closed: guide 5
+
+[bing]
+bing: LB
+search: A 10
+back-1: B
