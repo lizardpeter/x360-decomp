@@ -51,6 +51,11 @@ back-3: B
 right: right A 10
 back-4: B
 
+[tv]
+tv: @tv
+xbox-video: right A 20
+back-1: hub
+
 [apps]
 apps: @apps
 first: A 10

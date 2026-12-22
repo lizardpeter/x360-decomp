@@ -7,6 +7,6 @@ move REVISION here; do not patch SDK source from this repository.
 """
 REPOSITORY = "lizardpeter/rexglue-sdk"
 BRANCH = "x360-metro"
-REVISION = "2e6bc7c1e6f0ff9d9037b5f4899be878e12a5bca"
+REVISION = "bbf7e25903b55bd8f3a38fb10c2cf3d3925567b6"
 UPSTREAM = "rexglue/rexglue-sdk"
 UPSTREAM_BASE = "a3e1d82678ca20d68d4837a8e9ee4652ff073745"
