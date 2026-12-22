@@ -13,6 +13,7 @@ on:
       - 'tools/metro_guide_evidence.py'
       - 'tests/test_metro_guide_evidence.py'
       - 'tools/capture_metro_boot.sh'
+      - 'tools/metro_keyboard_focus.py'
       - 'tools/stage_metro_profile_modules.py'
       - 'tools/native/metro_profile_mapping.hpp'
       - 'tools/native/metro_aot_preflight.cpp'

@@ -141,3 +141,18 @@ the highlighted avatar with A, as a player would, before checking the signed-in 
 Run 49941039646 completed the original flow: after the avatar choice the Save Profile summary
 shows "You now have your very own offline profile.", the new gamertag with the random default
 gamer picture, and the gamertag signed in at the top right of Home. The capture leaves it with Done.
+
+### Two capture faults in run 49965177629 (December 2026)
+
+Both failing steps were the capture's, not the guest's:
+
+- **Guide handshake.** The run still had no system partitions, so XAM's "Update Failed" message box
+  ("A system update is required to sign in to Xbox Live") covered Home. All four direction probes
+  reached the guest and changed nothing, and the Guide press closed the box: the fault already
+  fixed for profile creation. The step now gets the same system extended and auxiliary partitions.
+- **Profile name.** Moving down from 8 to x passes through "_", which is disabled for a profile
+  name. A disabled key takes the focus but is highlighted grey (152,156,157), not green (0,126,0);
+  the capture only knew green, read "no focus" and pressed down until it gave up
+  (`keyboard_focus_not_found`). `tools/metro_keyboard_focus.py` judges every key by its median
+  colour and knows both highlights; on that run's last frame it reads row 3, column 7. Whether a
+  run failed depended on the random name, so earlier passes do not contradict this.

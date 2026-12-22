@@ -412,6 +412,10 @@ jobs:
         if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true
         env:
           METRO_CAPTURE_VARIANT: guide
+          # A complete console, as in the profile step: without its system partitions XAM's
+          # "Update Failed" box covers Home and takes every press.
+          X360_METRO_SYSTEM_EXT: ${{ github.workspace }}/build/system-ext-partition
+          X360_METRO_SYSTEM_AUX: ${{ github.workspace }}/build/system-aux-partition
           X360_METRO_GUIDE_LAUNCH: '1'
           X360_METRO_PROFILE_PROBE: '1'
           X360_METRO_PROFILE_FIXTURE: ${{ github.workspace }}/build/sdk-source/tests/fixtures/filesystem/stfs_con.bin

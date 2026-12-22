@@ -367,28 +367,12 @@ if [[ "$variant" == create-profile ]]; then
   for _ in $(seq 1 7); do gamertag+="${pool:RANDOM%${#pool}:1}"; done
   printf 'profile_gamertag=%s\n' "$gamertag" >> "$out/receipt.txt"
   pulse_key x 4000 || profile_failed keyboard_clear_input_failed
-  # Read the focused key from the screen: the keyboard spans 800x240
-  # pixels at (238,332); the character grid inside it is 10x4 keys of 51x40
-  # pixels from (384,332), with Left/Symbols/Caps to its left,
-  # Right/Accents/Done to its right and Backspace/Space below. The focused
-  # key is green. A held D pad can repeat, so every move is checked.
+  # Read the focused key from the screen (tools/metro_keyboard_focus.py). A held D pad can
+  # repeat, so every move is checked.
   focused_key() {
     import -window "$win" "$out/profile-keyboard-focus.png" 2>/dev/null || return 1
-    convert "$out/profile-keyboard-focus.png" -crop 800x240+238+332 +repage -scale '200x60!' txt:- 2>/dev/null |
-      python3 -c '
-import re,sys
-xs=[];ys=[]
-for line in sys.stdin:
-    m=re.match(r"(\d+),(\d+): \(([\d.]+),([\d.]+),([\d.]+)",line)
-    if not m: continue
-    x,y=int(m[1]),int(m[2]); red,green,blue=(float(v) for v in m.groups()[2:])
-    if green-max(red,blue)>60: xs.append(x*4+238); ys.append(y*4+332)
-if not xs: print("none"); sys.exit()
-cx=sum(xs)/len(xs); cy=sum(ys)/len(ys)
-if cx<384: print("left")
-elif cx>892: print("right")
-elif cy>492: print("below")
-else: print(f"{int((cy-332)//40.5)} {int((cx-384)//50.8)}")'
+    convert "$out/profile-keyboard-focus.png" -crop 800x240+238+332 +repage -depth 8 rgb:- 2>/dev/null |
+      python3 "$script_dir/metro_keyboard_focus.py"
   }
   # The focus highlight animates from key to key over several frames, and a read taken during
   # the move sees it still on the old key (run 49913007211 oscillated down-down-up-up and typed
@@ -415,7 +399,7 @@ else: print(f"{int((cy-332)//40.5)} {int((cx-384)//50.8)}")'
       for _ in $(seq 1 40); do
         pos="$(settled_key)" || profile_failed keyboard_focus_capture_failed
         case "$pos" in
-          # No green key: focus is above the keys, on the text field.
+          # No highlighted key: focus is above the keys, on the text field.
           none) ((++unfocused<=3)) || profile_failed keyboard_focus_not_found
                 pulse_key s 0002 || profile_failed keyboard_move_failed; continue;;
           left) pulse_key d 0008 || profile_failed keyboard_move_failed; continue;;
