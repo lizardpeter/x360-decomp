@@ -406,6 +406,7 @@ ships all of it (tools/package_metro_windows.py):
 
 - `Prepare Live.cmd` makes a private Python environment, runs `tools/metro_live.py prepare`
   (the pinned originals, staged with the tools the captures use) and starts the service once.
+- `Launch Full Boot.cmd` is `Launch Live.cmd` with the original boot animation first (`--intro`).
 - `Launch Live.cmd` runs `metro_live.py launch`: a fresh copy of both system partitions, the hard
   drive's gamer pictures, the member's account (issued on the first launch and kept), the service
   on 127.0.0.1 and the dashboard with the live-signin capture's options, less its traces.

@@ -96,6 +96,8 @@ if /i "%~1"=="1080p" (
 if /i "%~1"=="intro" set X360_METRO_INTRO=1
 if /i "%~1"=="guide" goto guide
 if /i "%~1"=="live" goto live
+if /i "%~1"=="fullboot" set "METRO_LIVE_OPTIONS=--intro"
+if /i "%~1"=="fullboot" goto live
 if /i "%~1"=="profile-preflight" goto profilepreflight
 if /i "%~1"=="storage-preflight" goto storagepreflight
 if /i "%~1"=="preflight" goto preflight
@@ -113,7 +115,7 @@ pause
 exit /b %code%
 :live
 if not exist "live-python\Scripts\python.exe" goto missinglive
-"%CD%\live-python\Scripts\python.exe" tools\metro_live.py launch "%CD%\dash_17559.exe" --title.game_root="%CD%\inputs" --title.entry=dash.xex --gpu.driver=vulkan --ui.fullscreen=false --ui.window_width=1280 --ui.window_height=720 %METRO_RENDER_ARGS% %METRO_VIDEO_ARGS% %METRO_SCALE_ARGS% %METRO_INPUT_ARGS% --log.level=info --log.flush_level=info
+"%CD%\live-python\Scripts\python.exe" tools\metro_live.py launch %METRO_LIVE_OPTIONS% "%CD%\dash_17559.exe" --title.game_root="%CD%\inputs" --title.entry=dash.xex --gpu.driver=vulkan --ui.fullscreen=false --ui.window_width=1280 --ui.window_height=720 %METRO_RENDER_ARGS% %METRO_VIDEO_ARGS% %METRO_SCALE_ARGS% %METRO_INPUT_ARGS% --log.level=info --log.flush_level=info
 set "code=%ERRORLEVEL%"
 pause
 exit /b %code%
@@ -303,6 +305,10 @@ never contacts Microsoft's servers). After Prepare Inputs.cmd:
 2. Run Launch Live.cmd. The first launch asks for a gamertag, creates the
    profile and signs it in; later launches sign the same profile in. Sign-in
    follows about 20 seconds after Home appears.
+   Launch Full Boot.cmd is the same with the original boot animation and its
+   sound first. The animation ignores updates over 100 ms apart, so on a
+   machine that draws it slower than 10 frames a second it does not end; use
+   Launch Live.cmd there.
 3. Home Layout.cmd lists the home layouts and switches between them (2013,
    2012, 2011, classic, current, service), also while the dashboard runs.
 
@@ -346,6 +352,7 @@ def package(folder,output,commit,sdk_source,profile_modules=False):
             "Launch Guide Diagnostic.cmd":'@echo off\ncall "%~dp0launch.cmd" guide\n',
             "Prepare Live.cmd":PREPARE_LIVE,
             "Launch Live.cmd":'@echo off\ncall "%~dp0launch.cmd" live\n',
+            "Launch Full Boot.cmd":'@echo off\ncall "%~dp0launch.cmd" fullboot\n',
             "Home Layout.cmd":HOME_LAYOUT,
             "Verify Profile Modules.cmd":'@echo off\ncall "%~dp0launch.cmd" profile-preflight\n'})
     for name,text in launchers.items():

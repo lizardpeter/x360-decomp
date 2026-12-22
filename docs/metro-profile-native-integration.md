@@ -173,3 +173,21 @@ settings, the Guide, creating a profile, the member's Live sign-in with all six 
 boot animation into the dashboard. Run 50959957533 shows the animation to its settled logo and Home
 fully faded in after it. All of this is Linux with software rendering; the boot step uses the
 frame-paced clock.
+
+### A press between two frames (run 50959957568)
+
+Profile creation is not as settled as that run suggested: the next one, with the same code, ended
+in `no_package_written`. The name was typed, Start was logged as delivered, and the keyboard stayed
+open. The screen's thread made 192 of that log's 200 pad readings, but the Start press was read
+only by another thread and released 34 ms later, before the screen's next read; in the passing run
+Start was held 333 ms. The original reads the pad once per frame, so at the software renderer's
+110-170 ms a frame a short press can be missed. At 60 frames a second it would have to be shorter
+than 17 ms. The capture now holds each press 200 ms past its first reading.
+
+### One boot from the animation to the signed-in Home
+
+`metro_live.py launch --intro` (`Launch Full Boot.cmd` in the Windows package) plays the original
+boot animation, then starts XAM, the dashboard and the member's Live sign-in in the same process.
+`tools/capture_full_boot.sh` runs that launcher in the integrated workflow and requires the
+order animation complete, XAM attached, dashboard entered, Live sign-in result 0. It uses the
+stepped clock, so it says nothing about speed.

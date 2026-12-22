@@ -129,7 +129,8 @@ class TestWindowsPackage(unittest.TestCase):
 
     def test_live_launcher_ships_its_service(self):
         self.assertIn('if /i "%~1"=="live" goto live',LAUNCH)
-        self.assertIn('tools\\metro_live.py launch "%CD%\\dash_17559.exe"',LAUNCH)
+        self.assertIn('tools\\metro_live.py launch %METRO_LIVE_OPTIONS% "%CD%\\dash_17559.exe"',LAUNCH)
+        self.assertIn('if /i "%~1"=="fullboot" set "METRO_LIVE_OPTIONS=--intro"',LAUNCH)
         for name in ("tools/metro_live.py","services/live/server.py","services/live/keys/xmacs_private.pem"):
             self.assertIn(name,LIVE_SUPPORT)
         self.assertFalse([n for n in LIVE_SUPPORT if "state" in n or "\\" in n])

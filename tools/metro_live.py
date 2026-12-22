@@ -5,6 +5,7 @@
     metro_live.py check              start and stop the Live service without the dashboard
     metro_live.py layout [NAME]      list the home layouts or choose one (also while running)
     metro_live.py launch EXE ARGS    start the service, then the dashboard with ARGS
+                                     (--intro before EXE: the boot animation first)
 
 This is what tools/capture_metro_boot.sh does for the live-signin capture: the console gets the
 system extended and auxiliary partitions of one updated to 17559 (fresh copies each launch, since
@@ -181,7 +182,7 @@ def console_arguments(user_root: Path) -> list[str]:
             f"--title.system_aux_root={CONSOLE / 'system-aux'}"]
 
 
-def environment(record: Path) -> dict[str, str]:
+def environment(record: Path, intro: bool = False) -> dict[str, str]:
     env = dict(os.environ)
     env.update({"X360_METRO_BOOT": "1", "X360_METRO_LOCAL_PROFILES": "1",
                 "X360_METRO_GUIDE_LAUNCH": "1", "X360_METRO_GUIDE_UI": "1",
@@ -190,14 +191,22 @@ def environment(record: Path) -> dict[str, str]:
                 # takes the service's home without Microsoft's signature.
                 "X360_METRO_UNSIGNED_EPIX": "1"})
     env.pop("X360_METRO_INTRO", None)
+    if intro:
+        env["X360_METRO_INTRO"] = "1"
     return env
 
 
-def launch(exe: Path, arguments: list[str]) -> int:
+def launch(exe: Path, arguments: list[str], intro: bool = False,
+           gamertag: str | None = None) -> int:
     require_prepared()
     CONSOLE.mkdir(exist_ok=True)
     record = CONSOLE / "account.bin"
-    account(record)
+    if gamertag is None:
+        account(record)
+    else:
+        import accounts
+        if not record.exists():
+            record.write_bytes(accounts.account_info(accounts.create(gamertag)))
     user_root = CONSOLE / "user"
     user_root.mkdir(exist_ok=True)
     extra = console_arguments(user_root)
@@ -207,7 +216,7 @@ def launch(exe: Path, arguments: list[str]) -> int:
               "appears; F9 opens the Guide.", flush=True)
         with (ROOT / "metro-live.log").open("w") as log:
             code = subprocess.run([str(exe), *arguments, *extra], cwd=exe.parent,
-                                  env=environment(record), stdout=log,
+                                  env=environment(record, intro), stdout=log,
                                   stderr=subprocess.STDOUT).returncode
     finally:
         stop(service)
@@ -222,6 +231,8 @@ def main() -> int:
     commands.add_parser("check")
     commands.add_parser("layout").add_argument("name", nargs="?")
     run = commands.add_parser("launch")
+    run.add_argument("--intro", action="store_true", help="play the original boot animation first")
+    run.add_argument("--gamertag", help="create the first profile without asking")
     run.add_argument("exe", type=Path)
     run.add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -233,7 +244,7 @@ def main() -> int:
         return check()
     if args.command == "layout":
         return layout(args.name)
-    return launch(args.exe.resolve(), args.arguments)
+    return launch(args.exe.resolve(), args.arguments, args.intro, args.gamertag)
 
 
 if __name__ == "__main__":

@@ -21,6 +21,8 @@ on:
       - 'tools/instrument_metro_intro.py'
       - 'tools/native/metro_bootanim_mapping.hpp'
       - 'tools/capture_metro_intro.sh'
+      - 'tools/capture_full_boot.sh'
+      - 'tools/metro_live.py'
       - 'tests/test_metro_intro.py'
       - 'tools/instrument_metro_ui.py'
       - 'tools/metro_720p_text_probe.py'

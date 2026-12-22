@@ -90,6 +90,16 @@ class MetroLiveTest(unittest.TestCase):
         self.assertEqual((self.folder / "live-console" / "account.bin").read_bytes(), record)
         self.assertTrue((Path(options["title.system_ext_root"]) / "system.manifest").exists())
 
+    def test_full_boot_plays_the_animation_first(self):
+        self.stage()
+        host = self.folder / "host.py"
+        host.write_text(FAKE_HOST)
+        run = self.run_tool("launch", "--intro", "--gamertag", "Test Player", sys.executable, str(host))
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        seen = json.loads((self.folder / "metro-live.log").read_text().splitlines()[-1])
+        self.assertEqual(seen["env"]["X360_METRO_INTRO"], "1")
+        self.assertEqual(seen["record"], 0x17C)
+
     def test_layout_choice(self):
         self.stage()
         self.assertIn("* 2013", self.run_tool("layout").stdout)

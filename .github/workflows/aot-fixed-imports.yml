@@ -30,6 +30,8 @@ on:
       - 'tools/stage_metro_intro.py'
       - 'tools/native/metro_bootanim_mapping.hpp'
       - 'tools/capture_metro_intro.sh'
+      - 'tools/capture_full_boot.sh'
+      - 'tools/metro_live.py'
       - 'tools/instrument_metro_intro.py'
       - 'tests/test_metro_intro.py'
       - 'tests/test_metro_audio_probes.py'
@@ -64,7 +66,7 @@ permissions:
 jobs:
   patched-dashboard:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
@@ -627,6 +629,26 @@ jobs:
           fi
           cp build/integrated-intro/perf-*.txt build/receipts/ 2>/dev/null || true
           exit "$status"
+      - name: Boot from the animation to a member signed in to Live with the packaged launcher
+        if: always() && steps.preflight.outcome == 'success' && inputs.profile_modules == true
+        run: |
+          folder="$PWD/build/fixed-imports/dash_17559"
+          status=0
+          timeout --kill-after=10s 1260s xvfb-run -a -s '-screen 0 1440x900x24' bash tools/capture_full_boot.sh "$folder/native" "$folder/inputs" "$PWD/build/full-boot" || status=$?
+          if [ -f build/full-boot/boot.log ]; then
+            grep -vE '^METRO_(BOOT|INTRO) (post_handoff_)?frames [0-9]+$|METRO_AUDIO_FLOW' build/full-boot/boot.log | gzip -9 > build/receipts/full-boot.log.gz || true
+            cp build/full-boot/service.log build/receipts/full-boot-live.log || true
+          fi
+          exit "$status"
+      - name: Upload the full boot's frames
+        if: always() && inputs.profile_modules == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: metro-full-boot
+          path: |
+            build/full-boot/*.png
+            build/full-boot/receipt.txt
+          if-no-files-found: ignore
       - name: Upload isolated intro and post-handoff frame candidates
         if: always()
         uses: actions/upload-artifact@v4

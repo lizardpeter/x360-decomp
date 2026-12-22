@@ -255,6 +255,12 @@ pulse_key() {
     fi
     sleep 0.1
   done
+  # Any guest thread's poll logs the press, but a screen reads the pad once per frame: with the
+  # software renderer's 110-170 ms frames a press released at once can fall between two of its
+  # reads (run 50959957568: Start held 34 ms, seen only by another thread). 200 ms more spans a
+  # frame and, with the polling above, stays under the 400 ms after which a held key repeats.
+  # (Frame counts are logged every fifth frame, too coarse to time this.)
+  if ((pressed)); then sleep 0.2; fi
   xdotool keyup "$key"
   held_key=""
   if ((pressed)); then
