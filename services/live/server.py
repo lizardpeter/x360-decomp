@@ -34,6 +34,7 @@ import gateway  # noqa: E402
 import liveinfo  # noqa: E402
 import marketplace  # noqa: E402
 import presence  # noqa: E402
+import rest  # noqa: E402
 import userservices  # noqa: E402
 import xsts  # noqa: E402
 import web  # noqa: E402
@@ -248,7 +249,7 @@ CONSOLE_ADDRESS = bytes([10, 36, 0, 100])
 EPIX_ROOT = "http://manifest.xboxlive.com/epix/"
 EPIX_MANIFEST_PATH = "$locale/"
 LIVE_HIVE: dict[str, str] = {"SOMRevision": "", "EpixXManUriRoot": EPIX_ROOT,
-                             "EpixXManManifestUriPath": EPIX_MANIFEST_PATH}
+                             "EpixXManManifestUriPath": EPIX_MANIFEST_PATH, **rest.HIVE}
 
 
 def online_manifest_revision(path: str) -> int:
@@ -371,6 +372,7 @@ GATEWAY = gateway.Gateway(KDC, CONSOLE_ADDRESS, service=service_request)
 # (the hosted router carries TCP to this port). Only files the service was given are served.
 UPDATE_ROOT = "http://download.xbox.com/content"
 UPDATE_FILES: dict[str, bytes] = {}
+MAX_BODY = 1 << 20
 
 
 # The system online extensions the system online manifest names (luaext.xex, Dash.Social.lex,
@@ -392,14 +394,23 @@ def system_online_file(path: str) -> bytes | None:
     return data
 
 
+def header(head: str, name: str) -> str:
+    match = re.search(rf"^{name}:[ \t]*([^\r\n]*)", head, re.I | re.M)
+    return match[1].strip() if match else ""
+
+
 def update_request(request: bytes) -> bytes:
-    """The answer to one HTTP request for an update file, logged in full."""
-    head = request.split(b"\r\n\r\n", 1)[0].decode("latin-1")
+    """The answer to one plain HTTP request, for an update file or a web service, logged in full."""
+    head, _, sent = request.partition(b"\r\n\r\n")
+    head = head.decode("latin-1")
     LOG.info("update request: %r", head)
     content_type = "application/octet-stream"
     parts = head.split("\r\n", 1)[0].split()
     path = parts[1] if len(parts) >= 2 else ""
-    if len(parts) < 3 or parts[0] not in ("GET", "HEAD"):
+    if len(parts) == 3 and header(head, "Host").split(":")[0].lower() in rest.hosts():
+        status, body = rest.answer(parts[0], path, sent, STATE)
+        content_type = "application/json; charset=utf-8"
+    elif len(parts) < 3 or parts[0] not in ("GET", "HEAD"):
         status, body = "400 Bad Request", b""
     elif path in UPDATE_FILES:
         status, body = "200 OK", UPDATE_FILES[path]
@@ -426,9 +437,17 @@ async def handle_update(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
             if not chunk:
                 break
             request += chunk
+        head, _, sent = request.partition(b"\r\n\r\n")
+        length = header(head.decode("latin-1"), "Content-Length")
+        if length.isdigit() and int(length) <= MAX_BODY:
+            missing = int(length) - len(sent)
+            if missing > 0:
+                request += await reader.readexactly(missing)
         if request:
             writer.write(update_request(request))
             await writer.drain()
+    except asyncio.IncompleteReadError:
+        LOG.warning("update request cut short: %r", request[:400])
     finally:
         writer.close()
 

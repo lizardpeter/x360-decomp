@@ -409,9 +409,16 @@ machine account (XEMACS), Kerberos AS (XEAS) and TGS (XETGS), then the gateway.
   Guide.Friends.xex and Dash.FamilyCenter.xex, were not on the service) and the tiles that open
   another Epix page (exl-welcomeFreebird.xml, DashGamesMP-London.xml, DashAppsMP.xml: 404).
   download.xbox.com still serves all 33 modules the system online manifest names and
-  epix.xbox.com 122 pages, 106 of them with Microsoft's signature; both are now pinned
+  epix.xbox.com 130 pages, 112 of them with Microsoft's signature; both are now pinned
   (system_online_modules, epix_pages). Nineteen modules are recompiled, cached and served
   (tools/online_modules.py); every genuine layout falls back to the pages.
+
+- The same walk left My Pins and the Activity Feed waiting for ever without one request, and Bing's
+  search box answered 80004005. Their addresses come from Live Hive values the service did not
+  name (ListServiceUriRoot, LiveServiceUrl.activity, SearchDataAnonymousURL ...).
+  services/live/rest.py names them and answers with the members the originals' own message layouts
+  give: pins are kept per member; the feed, beacons, cloud saves and consoles are empty; there is
+  no catalogue, so searches find nothing.
 
 ## On Windows: Launch Live.cmd
 

@@ -23,6 +23,11 @@ ASSET = re.compile(rb"https?://[\w.-]+(/shaxam/[0-9]{4}/[0-9a-f]{2}/[0-9a-f]{2}/
                    re.I)
 
 
+# Named by the modules themselves: Dash.Search's settings and the sign-up pages.
+ALSO = ["searchsettings.xml", "signup_landing.xml", "GoldRequired.xml", "GoldUpsell.xml",
+        "SilverCongrats.xml"]
+
+
 def names(data: bytes) -> tuple[set[str], set[str]]:
     """The pages and the assets (host-relative paths) an Epix XML names."""
     return ({m.decode() for m in PAGE.findall(data)}, {m.decode() for m in ASSET.findall(data)})
@@ -51,9 +56,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("output", type=Path)
     parser.add_argument("layouts", nargs="+", type=Path, help="layout tars or XML files")
+    parser.add_argument("--also", nargs="*", default=ALSO, help="pages named outside the layouts")
     parser.add_argument("--max-asset", type=int, default=1_500_000)
     args = parser.parse_args()
-    queue: set[str] = set()
+    queue: set[str] = set(args.also)
     for path in args.layouts:
         if path.suffix == ".tar":
             with tarfile.open(path) as archive:

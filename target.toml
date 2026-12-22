@@ -106,12 +106,12 @@ sha256 = "64b3a1ae14f4136b9e3aef82a8e82b2ee35ae52030280de10bb08adef5b0be71"
 
 [[source]]
 # The Epix pages the home layouts open (store, welcome, sales ...) that epix.xbox.com still served
-# in December 2026, 106 of 122 XSigner-signed, with the assets they show up to 1.5 MB each
+# in December 2026, 112 of 130 XSigner-signed, with the assets they show up to 1.5 MB each
 # (tools/fetch_epix_pages.py).
 id = "epix_pages"
-key = "x360/Xbox360-Metro-V2-17559/live/epix/pages.tar"
-bytes = 83486720
-sha256 = "8e69306946b6d1eb40031ea4da00ea277f4a7c3907beb0cac913e2347251001f"
+key = "x360/Xbox360-Metro-V2-17559/live/epix/pages-r2.tar"
+bytes = 83773440
+sha256 = "d6cee74db2958777160b6bea846a430a1b25850b8b578fb34eb66785f460711c"
 
 [[source]]
 # Microsoft's gamer pictures a retail console's hard drive carries, the dashboard's
