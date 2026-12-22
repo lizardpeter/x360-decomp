@@ -398,6 +398,12 @@ machine account (XEMACS), Kerberos AS (XEAS) and TGS (XETGS), then the gateway.
   The manifest also names afplayer.xex as a system extension, which 17559's system online manifest
   does not list. Why its Open Tray tile draws without the disc icon is not yet known.
 
+- Every launch after the first failed (walk run 50990048743): `load_account_info` answered 8007048F
+  (device not connected) and the host exited. The provisioning took the profile's device from +8 of
+  XamProfileEnumerate's record, which is the account's flags; a new offline account's flags (1)
+  equal the hard drive's device id, a Live account's (20000001) do not. The device is at +0x184
+  (816D7950). No capture had started the same console twice; tools/walk_dashboard.py now does.
+
 ## On Windows: Launch Live.cmd
 
 Until December 2026 only the Linux captures ran the dashboard signed in; the Windows package had

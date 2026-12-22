@@ -398,6 +398,9 @@ inline constexpr rex::u32 kProfileCreate=0x816DC468, kGetCreationStatus=0x816D78
     kSetUserPresetWindowsLiveCreds=0x816DD1F0, kGuideReady=0x81AAC264, kWriteGamerTile=0x81670E08;
 // XamProfileGetCreationStatus answers E_PENDING until the creation task ends, then frees it.
 inline constexpr rex::u32 kInfoSize=0x17C, kPending=0x8000000A;
+// XamProfileEnumerate's record: the offline XUID, the account information at 8 and the device at
+// 0x184 (816D7950 stores it there).
+inline constexpr rex::u32 kItemDevice=8+kInfoSize, kItemSize=kItemDevice+4;
 
 inline std::string hex(const rex::u8* p,size_t n){
     static const char d[]="0123456789ABCDEF";std::string s;
@@ -417,7 +420,7 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
                                rex::kernel::GuestHeap::kSystem);
     if(!block)return fail("guest_allocation");
     const rex::u32 b=*block, info=b, device=b+0x180, handle=b+0x1A0, xuid_out=b+0x1A8,
-        enum_handle=b+0x1B0, item=b+0x1C0, settings=b+0x200, loaded=b+0xC00;
+        enum_handle=b+0x1B0, item=b+0x1000, settings=b+0x200, loaded=b+0xC00;
     rex::u8* host=reinterpret_cast<rex::u8*>(memory.GetWritableSpan(b,0x2000)->data());
     std::fill(host,host+0x2000,rex::u8{0});
     auto call=[&](rex::u32 fn,std::initializer_list<rex::u64> list){
@@ -452,11 +455,12 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
     if(call(kCreateEnumerator,{0,enum_handle})!=0)return fail("profile_enumerator");
     rex::u32 device_id=0;
     for(int i=0;i<16;++i){
-        std::fill(host+0x1C0,host+0x1C0+0x28,rex::u8{0});
+        std::fill(host+0x1000,host+0x1000+kItemSize,rex::u8{0});
         const auto r=call(kEnumerate,{be32(host+0x1B0),0,item,0});
         if(r!=0)break;
-        MetroLine{}<<"METRO_LIVE profile_item="<<hex(host+0x1C0,0x28)<<std::endl;
-        if(be64(host+0x1C0)==xuid)device_id=be32(host+0x1C8);
+        MetroLine{}<<"METRO_LIVE profile_item="<<hex(host+0x1000,0x28)
+                 <<" device=0x"<<std::hex<<be32(host+0x1000+kItemDevice)<<std::dec<<std::endl;
+        if(be64(host+0x1000)==xuid)device_id=be32(host+0x1000+kItemDevice);
     }
     rex::kernel::CloseOwned(runtime.GetObjectTable(),be32(host+0x1B0));
     MetroLine{}<<"METRO_LIVE profile_device=0x"<<std::hex<<device_id<<std::dec<<std::endl;

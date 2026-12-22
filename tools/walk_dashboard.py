@@ -30,6 +30,8 @@ KEYS = {"up": "w", "down": "s", "left": "a", "right": "d", "A": "space", "B": "B
 REFUSED = re.compile(r"\b501\b|\b404\b|no handler|refused|unanswered|WARNING|ERROR|Traceback")
 FAULT = re.compile(r"exception:|BUGCHECK|bugcheck|STOP:? 0x|METRO_BOOT exit_reason|SIGSEGV|"
                    r"unresolved|unregistered function|no function registered|METRO_BOOT fail", re.I)
+# OCR rarely keeps the title whole; any two of the notice's phrases are enough.
+DATA_SHARING = re.compile(r"third party games.*(Learn|privacy|publishers)|data\s*sharing", re.I)
 MISSING = re.compile(r"NtCreateFile failed path='([^']+)'")
 
 
@@ -195,7 +197,7 @@ def main() -> int:
             started = session.start()
             if started:
                 rows.append(session.look("00-start", []))
-                if re.search(r"data\s*sharing", rows[-1]["text"], re.I):
+                if DATA_SHARING.search(rows[-1]["text"]):
                     session.press("down")
                     time.sleep(1)
                     session.press("A")
