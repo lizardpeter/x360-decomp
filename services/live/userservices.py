@@ -61,7 +61,7 @@ encoding: values little-endian, in schema order, a count field before the array 
 
   POST /xuacs/GetParentalControlGroupTemplates.ashx (ordinal 0x1708, "xon/5")
     request   u64 XUID
-    response  three times: u32 group (0 child, 1 teen, 2 adult), u8 count and that many
+    response  three times: u32 group (0 adult, 1 teen, 2 child), u8 count and that many
               {u32 privilege, u8 value}, u8 count and that many {u32 setting, u8 value}.
               Settings > Privacy compares the member with these (Dash.PrivacyUI.xex 9CA181D8).
 
@@ -104,7 +104,8 @@ USER_GROUPS = b"/xuacs/GetUserParentalControlGroup.ashx"
 PARENTAL_CONTROLS = b"/xuacs/GetParentalControls.ashx"
 ACCOUNT_INFO = b"/xuacs/XeGetAccountInfo.ashx"
 COUNTRY_US = 0x67
-GROUP_CHILD, GROUP_TEEN, GROUP_ADULT = 0, 1, 2
+# The page shows 0 with the adult icon, 1 the teen and 2 the child (9CA176D0).
+GROUP_ADULT, GROUP_TEEN, GROUP_CHILD = 0, 1, 2
 # The privileges Dash.PrivacyUI.xex 9CA181D8 looks up; one it does not find makes the page
 # "currently unavailable". A pair is (everyone, friends only).
 PRIVILEGE_PAIRS = ((0xFC, 0xFB), (0xEB, 0xEA), (0xF4, 0xF3), (0xE6, 0xE5), (0xF9, 0xF8), (0xF7, 0xF6))

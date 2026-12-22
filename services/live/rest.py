@@ -149,7 +149,7 @@ ROUTES = [(re.compile(pattern), methods, handler) for pattern, methods, handler 
     (rf"/media/{LOCALE}/fields", ("GET",), fixed({"Fields": "all"})),
     (rf"/media/{LOCALE}/contentRating", ("GET",), fixed({"CrossMediaRatingToken": ""})),
     # No catalogue: a query finds nothing.
-    (rf"/media/{LOCALE}/(?:browse|details|related|crossMediaGroupSearch|Recommendations)", ("GET",),
+    (rf"(?i:/media/{LOCALE}/(?:browse|details|related|crossMediaGroupSearch|Recommendations))", ("GET",),
      fixed({"Items": [], "Totals": []})),
     (USER + r"/beacons/titles", ("GET",), fixed({"beaconList": []})),
     (r"/social/jumpin" + USER + r"/friends", ("GET",), fixed({"friendWithBeaconsList": []})),

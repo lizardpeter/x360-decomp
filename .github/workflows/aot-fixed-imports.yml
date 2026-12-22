@@ -37,6 +37,7 @@ on:
       - 'tools/instrument_metro_heap.py'
       - 'tools/instrument_metro_ui.py'
       - 'tools/instrument_metro_webservice.py'
+      - 'tools/instrument_metro_failures.py'
       - 'tools/instrument_metro_audio.py'
       - 'tools/stage_metro_intro.py'
       - 'tools/native/metro_bootanim_mapping.hpp'
@@ -229,6 +230,7 @@ jobs:
         run: |
           folder="$PWD/build/fixed-imports/dash_17559"
           python tools/verify_metro_profile_generated.py "$folder" --receipt build/receipts/profile-generated.json
+          python tools/instrument_metro_failures.py "$folder" --receipt build/receipts/metro-failure-probes.json
       - name: Recover and instrument original Guide initialization and request path
         if: inputs.profile_modules == true
         run: |
@@ -666,6 +668,7 @@ jobs:
         env:
           WALK_SESSIONS: ${{ inputs.walk_sessions }}
           X360_METRO_WEB_TRACE: "1"
+          X360_METRO_FAILURE_TRACE: "1"
         run: |
           python3 -c 'import cryptography' 2>/dev/null || python3 -m pip install --quiet cryptography
           sudo apt-get update

@@ -11,14 +11,14 @@ class TestWalk(unittest.TestCase):
     def test_the_walk_parses(self):
         sessions = dict(walk.parse((ROOT / "tools" / "walks" / "signed_in.txt").read_text()))
         self.assertIn("tabs", sessions)
-        self.assertEqual(sessions["tabs"][0], ("social", ["RB"], 4.0))
+        self.assertEqual(sessions["tabs"][0], ("social", ["@social"], 4.0))
         self.assertEqual(sessions["home"][0], ("my-pins", ["down", "A"], 14.0))
 
     def test_hub_is_a_step_word(self):
         self.assertEqual(walk.parse("[s]\nx: hub guide A 3"), [("s", [("x", ["hub", "guide", "A"], 3.0)])])
 
     def test_errors_name_the_line(self):
-        for text in ("x: A", "[s]\nx: jump", "[s]\nx: A\nx: B", "[s]\nBad Name: A"):
+        for text in ("[s]\nx: @nowhere", "x: A", "[s]\nx: jump", "[s]\nx: A\nx: B", "[s]\nBad Name: A"):
             with self.assertRaisesRegex(ValueError, "line"):
                 walk.parse(text)
 

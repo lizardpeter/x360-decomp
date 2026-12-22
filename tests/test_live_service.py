@@ -123,10 +123,10 @@ class AccountQueryTest(unittest.TestCase):
                 0xFF, 0xFE, 0xFC, 0xFB, 0xEB, 0xEA, 0xD9, 0xF4, 0xF3, 0xE6, 0xE5, 0xF9, 0xF8, 0xF7,
                 0xF6, 0xF5, 0xED, 0xD3, 0xDC, 0xD4})
             self.assertEqual(set(found[1]), {1, 2, 4, 8})
-        self.assertEqual((groups, at), ([0, 1, 2], len(answer)))
+        self.assertEqual((groups, at), ([2, 1, 0], len(answer)))
         self.assertEqual(self.ask(b"/xuacs/GetUserParentalControlGroup.ashx",
                                   self.XUID + b"\x01" + self.XUID),
-                         b"\x01" + self.XUID + struct.pack("<IB", 2, 0))
+                         b"\x01" + self.XUID + struct.pack("<IB", 0, 0))
         # Walk run 51083078626: the page asks for the member's own choices too.
         bits = struct.unpack("<16I", self.ask(b"/xuacs/GetParentalControls.ashx", self.XUID * 2))
         held = {n for n in range(256) if bits[n >> 5] >> (n & 31) & 1}

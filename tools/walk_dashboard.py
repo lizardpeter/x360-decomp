@@ -29,6 +29,11 @@ KEYS = {"up": "w", "down": "s", "left": "a", "right": "d", "A": "space", "B": "B
         "start": "F10", "guide": "F9"}
 # "hub" leaves whatever is open, by B or the Guide button, until the hub's tabs show again.
 HUB = "hub"
+# "@settings" goes to that hub page, reading which tab is lit after every press: a bumper press
+# is lost now and then (run 51127576624 took the apps page for the settings).
+TABS = ("bing", "home", "social", "games", "tv", "music", "apps", "settings")
+TAB_ROW = "1280x60+0+110"
+LIT = 190  # the lit name peaks at 218, the others below 160
 REFUSED = re.compile(r"\b501\b|\b404\b|no handler|refused|unanswered|WARNING|ERROR|Traceback")
 FAULT = re.compile(r"exception:|BUGCHECK|bugcheck|STOP:? 0x|METRO_BOOT exit_reason|SIGSEGV|"
                    r"unresolved|unregistered function|no function registered|METRO_BOOT fail", re.I)
@@ -55,7 +60,7 @@ def parse(text: str) -> list[tuple[str, list[tuple[str, list[str], float]]]]:
         if not colon or not sessions or not re.fullmatch(r"[a-z0-9-]+", name):
             raise ValueError(f"line {number}: expected 'name: keys [seconds]' in a session")
         for word in words:
-            if word not in KEYS and word != HUB:
+            if word not in KEYS and word != HUB and word[1:] not in (TABS if word[0] == "@" else ()):
                 raise ValueError(f"line {number}: unknown key {word}")
         if name in [step[0] for step in sessions[-1][1]]:
             raise ValueError(f"line {number}: {name} is used twice")
@@ -67,6 +72,17 @@ def input_arguments() -> list[str]:
     from package_metro_windows import LAUNCH
     line = next(x for x in LAUNCH.splitlines() if x.startswith('set "METRO_INPUT_ARGS='))
     return line.split("=", 1)[1].rstrip('"').split()
+
+
+def lit_tab(shot: Path) -> str | None:
+    """The hub page a 1280x720 screenshot shows: the one tab whose name is drawn bright."""
+    row = subprocess.run(["convert", str(shot), "-crop", TAB_ROW, "+repage", "-colorspace", "Gray",
+                          "-threshold", f"{LIT * 100 / 255:.1f}%", "-negate", "-resize", "200%",
+                          "png:-"], capture_output=True).stdout
+    words = subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "7"], input=row,
+                           capture_output=True).stdout.decode("utf-8", "replace").lower().split()
+    found = [tab for tab in TABS if tab in words]
+    return found[0] if len(found) == 1 else None
 
 
 class Session:
@@ -174,6 +190,19 @@ class Session:
                 self.press("B")
             time.sleep(3)
 
+    def go_to(self, tab: str) -> None:
+        shot = self.out / "tab.tmp.png"
+        for _ in range(2 * len(TABS)):
+            self.text(shot)
+            at = lit_tab(shot)
+            shot.unlink(missing_ok=True)
+            if at == tab:
+                return
+            if at:
+                self.press("RB" if TABS.index(at) < TABS.index(tab) else "LB")
+            time.sleep(1.5)
+        print(f"{self.name}: did not reach the {tab} page", flush=True)
+
     def added(self, path: Path) -> str:
         if not path.exists():
             return ""
@@ -241,6 +270,9 @@ def main() -> int:
                     if not session.alive():
                         break
                     for key in keys:
+                        if key[0] == "@":
+                            session.go_to(key[1:])
+                            continue
                         {HUB: session.hub, "guide": session.open_guide}.get(
                             key, lambda: session.press(key))()
                     time.sleep(wait)

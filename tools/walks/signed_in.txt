@@ -1,7 +1,7 @@
 # Sessions for tools/walk_dashboard.py: "name: keys [seconds to wait before looking]".
 # The 2013 home starts on Open Tray with bing to its left.
 [tabs]
-social: RB
+social: @social
 games: RB
 tv-movies: RB
 music: RB
@@ -20,17 +20,17 @@ explore: down A 10
 back-4: B
 
 [bing]
-bing: LB
+bing: @bing
 search: A 10
 
 [friends-page]
-friends: RB A 8
+friends: @social A 8
 beacons: down A 12
 add-friend: hub A 6
 add-friend-open: down down A 12
 
 [social]
-social: RB
+social: @social
 friends: A 10
 back-1: B
 activity: down A 10
@@ -41,7 +41,7 @@ sign-in-or-out: down A 8
 back-4: B
 
 [games]
-games: RB RB
+games: @games
 first: A 10
 back-1: B
 second: down A 10
@@ -52,7 +52,7 @@ right: right A 10
 back-4: B
 
 [apps]
-apps: RB RB RB RB RB
+apps: @apps
 first: A 10
 back-1: B
 second: down A 10
@@ -61,7 +61,7 @@ third: down A 10
 back-3: B
 
 [settings]
-settings: RB RB RB RB RB RB
+settings: @settings
 first: A 10
 back-1: B
 second: right A 10
@@ -70,7 +70,7 @@ third: right A 10
 back-3: B
 account: left left down A 14
 back-4: B
-privacy: hub RB RB RB RB RB RB down right A 14
+privacy: hub @settings down right A 14
 back-5: B
 family: right A 12
 back-6: B
