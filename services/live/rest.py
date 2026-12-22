@@ -11,6 +11,11 @@ cloud saves, no registered consoles. Pins are real and kept in state/lists-<xuid
 catalogue behind the store and search, so queries there find nothing. A request for anything else
 is refused (404) and logged.
 
+The addresses are https, as the originals' own default for search is
+(https://eds.xboxlive.com/media): with http ones XAM's web service layer made no request at all for
+the calls that carry the member's token, pins and search among them (walk run 51017200642), while a
+plain HttpGet, the Activity Feed's, went out. web.py answers them under the service's certificate.
+
 Not named on purpose: LiveServiceUrl.profile, .progress and .presence. XAM uses the XON services
 this project already answers (syncsettings, enumtitles, Alive) while those are absent.
 """
@@ -27,17 +32,17 @@ LOG = logging.getLogger("live.rest")
 STATE = Path(__file__).resolve().parent / "state"
 
 HIVE = {
-    "ListServiceUriRoot": "http://eplists.xboxlive.com",
-    "EDSUriRoot": "http://eds.xboxlive.com",
-    "EDSAnonymousUriRoot": "http://eds.xboxlive.com",
+    "ListServiceUriRoot": "https://eplists.xboxlive.com",
+    "EDSUriRoot": "https://eds.xboxlive.com",
+    "EDSAnonymousUriRoot": "https://eds.xboxlive.com",
     # Dash.Search's built-in default for this value ends in /media too.
-    "SearchDataURL": "http://eds.xboxlive.com/media",
-    "SearchDataAnonymousURL": "http://eds.xboxlive.com/media",
-    "LiveServiceUrl.beacons": "http://beacons.xboxlive.com",
-    "LiveServiceUrl.socialaggregation": "http://social.xboxlive.com",
-    "LiveServiceUrl.activity": "http://activity.xboxlive.com",
-    "LiveServiceUrl.savedgames": "http://savedgames.xboxlive.com",
-    "LiveServiceUrl.roamingprofile": "http://roamingprofile.xboxlive.com",
+    "SearchDataURL": "https://eds.xboxlive.com/media",
+    "SearchDataAnonymousURL": "https://eds.xboxlive.com/media",
+    "LiveServiceUrl.beacons": "https://beacons.xboxlive.com",
+    "LiveServiceUrl.socialaggregation": "https://social.xboxlive.com",
+    "LiveServiceUrl.activity": "https://activity.xboxlive.com",
+    "LiveServiceUrl.savedgames": "https://savedgames.xboxlive.com",
+    "LiveServiceUrl.roamingprofile": "https://roamingprofile.xboxlive.com",
 }
 MAX_LIST = 200          # items a list holds; the originals read at most 25 per answer
 PAGE = 25
@@ -55,7 +60,7 @@ def now() -> str:
 
 
 class Lists:
-    """One member's lists (list type and name, e.g. PINS/XBLPins)."""
+    """One member's lists (list type and name; My Pins is QUEUE/XBLQueue)."""
 
     def __init__(self, state: Path, xuid: str):
         self.path = state / f"lists-{int(xuid):016X}.json"
@@ -114,10 +119,11 @@ def lists(method: str, match: re.Match, query: dict, body: dict, state: Path) ->
                 raise RestError("404 Not Found", f"no item {index}")
             items[index] = {**items[index], "modified": now(), "item": clean(change["Item"])}
     elif rest == "/DeleteList" or (method == "DELETE" and not rest):
-        indexes = {int(x["Index"]) for x in body.get("IndexedItems", [])}
-        ids = {x.get("ItemId") for x in body.get("Items", [])}
-        items[:] = [] if not indexes and not ids else [
-            x for i, x in enumerate(items) if i not in indexes and x["item"]["ItemId"] not in ids]
+        # RemovePins names the pins as ?indexes=0,2; DeleteList empties the list.
+        indexes = {int(x) for x in re.split("[,;]", query.get("indexes", [""])[0]) if x}
+        if not indexes and rest != "/DeleteList":
+            raise RestError("400 Bad Request", "DELETE without indexes")
+        items[:] = [] if rest else [x for i, x in enumerate(items) if i not in indexes]
     elif found := re.fullmatch(r"/index\((\d+)\)", rest):
         index = int(found[1])
         if not 0 <= index < len(items):

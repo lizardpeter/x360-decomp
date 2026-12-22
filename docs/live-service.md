@@ -434,6 +434,12 @@ machine account (XEMACS), Kerberos AS (XEAS) and TGS (XETGS), then the gateway.
   - Select Music failed D0000034: minimediaplayer.xex, a flash module, was neither beside the
     dashboard nor recompiled.
 
+- Walk run 51017200642: the Activity Feed, Family, Chat and every Guide page open. My Pins and
+  search still made no request: their calls carry the member's token, and XAM's web service layer
+  sends none to an http address. The web services are now named and answered over https.
+  /xuacs/EnumFamilyMembers.ashx (no members) and /xbos/SubscriptionOfferEnumerate.asmx/Enumerate
+  (nothing on sale) are answered too.
+
 ## On Windows: Launch Live.cmd
 
 Until December 2026 only the Linux captures ran the dashboard signed in; the Windows package had

@@ -24,6 +24,11 @@ encoding: values little-endian, in schema order, a count field before the array 
               (u8 count and bytes), u16 count of the u16 array after it and that array. The
               service holds no download queues: a member gets none.
 
+  POST /xuacs/EnumFamilyMembers.ashx (ordinal 0x1700, "xon/5")
+    request   u64 XUID
+    response  u16 count (at most 10), then per member: u64 XUID, u16 role, the 16-byte gamertag.
+              Settings > Family asks; the project's accounts are in no family.
+
 The service keeps each member's settings per title (services/live/state, not in git): a sync
 stores what the console sent and returns every setting the service holds for that member and
 title, with a version one past the highest it has given.
@@ -43,7 +48,9 @@ AGE_GROUP = b"/xuacs/XeUserGetAgeGroup.ashx"
 ENUM_TITLES = b"/xstats/enumtitles.ashx"
 SYNC_SETTINGS = b"/xstats/syncsettings.ashx"
 QUERY_DOWNLOAD_QUEUES = b"/Lists/QueryDownloadQueues.ashx"
-SERVICES = {AGE_GROUP: "5", ENUM_TITLES: "23", SYNC_SETTINGS: "22", QUERY_DOWNLOAD_QUEUES: "a"}
+ENUM_FAMILY = b"/xuacs/EnumFamilyMembers.ashx"
+SERVICES = {AGE_GROUP: "5", ENUM_FAMILY: "5", ENUM_TITLES: "23", SYNC_SETTINGS: "22",
+            QUERY_DOWNLOAD_QUEUES: "a"}
 AGE_GROUP_ADULT = 2
 
 STATE = Path(__file__).resolve().parent / "state"
@@ -67,6 +74,13 @@ def enum_titles(body: bytes) -> bytes:
     requester, target, start, flags, wanted = struct.unpack("<QQHHH", body)
     LOG.info("titles of %016X for %016X (from %d, %d wanted): none played", target, requester,
              start, wanted)
+    return struct.pack("<H", 0)
+
+
+def enum_family(body: bytes) -> bytes:
+    if len(body) != 8:
+        raise UserServiceError(f"EnumFamilyMembers request of {len(body)} bytes")
+    LOG.info("family of %016X: none", struct.unpack("<Q", body)[0])
     return struct.pack("<H", 0)
 
 

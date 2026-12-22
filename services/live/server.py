@@ -324,6 +324,8 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
                 _, answer = userservices.age_group(body[:length])
             elif path == userservices.ENUM_TITLES:
                 answer = userservices.enum_titles(body[:length])
+            elif path == userservices.ENUM_FAMILY:
+                answer = userservices.enum_family(body[:length])
             elif path == userservices.QUERY_DOWNLOAD_QUEUES:
                 answer = userservices.query_download_queues(body[:length])
             else:
@@ -351,6 +353,14 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
             return presence.http_response("400 Bad Request", b"")
         LOG.info("presence Alive from %s (%016X), seq %d", alive.gamertag, alive.xuid, alive.seq)
         return presence.http_response("200 OK", presence.alive_response(alive))
+    if request_line[:2] == [b"POST", marketplace.OFFERS_PATH]:
+        try:
+            answer = marketplace.subscription_offers(body[:length])
+        except marketplace.MarketplaceError as error:
+            LOG.warning("subscription offers refused: %s", error)
+            return marketplace.http_response("400 Bad Request", b"")
+        LOG.info("subscription offers: none on sale")
+        return marketplace.http_response("200 OK", answer)
     if request_line[:2] == [b"POST", marketplace.PATH]:
         try:
             answer = marketplace.purchase_history(body[:length])
@@ -409,10 +419,7 @@ def update_request(request: bytes) -> bytes:
     content_type = "application/octet-stream"
     parts = head.split("\r\n", 1)[0].split()
     path = parts[1] if len(parts) >= 2 else ""
-    if len(parts) == 3 and header(head, "Host").split(":")[0].lower() in rest.hosts():
-        status, body = rest.answer(parts[0], path, sent, STATE)
-        content_type = "application/json; charset=utf-8"
-    elif len(parts) < 3 or parts[0] not in ("GET", "HEAD"):
+    if len(parts) < 3 or parts[0] not in ("GET", "HEAD"):
         status, body = "400 Bad Request", b""
     elif path in UPDATE_FILES:
         status, body = "200 OK", UPDATE_FILES[path]

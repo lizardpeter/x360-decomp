@@ -17,6 +17,7 @@ import asyncio
 import base64
 import datetime
 import logging
+import re
 import ssl
 from pathlib import Path
 
@@ -27,6 +28,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 import epix
 import liveid
+import rest
 
 LOG = logging.getLogger("live")
 
@@ -159,6 +161,10 @@ def web_request(request: bytes) -> bytes:
     if body:
         LOG.info("web request body (%d bytes): %r", len(body), body[:4096])
     line = head.split(b"\r\n", 1)[0].split()
+    host = re.search(rb"^host:[ \t]*([^\r\n:]*)", head, re.I | re.M)
+    if len(line) == 3 and host and host[1].strip().lower().decode("latin-1") in rest.hosts():
+        status, answer = rest.answer(line[0].decode("latin-1"), line[1].decode("latin-1"), body)
+        return _response(status, answer, "application/json; charset=utf-8")
     method, path = (line[0], line[1].decode("latin-1")) if len(line) >= 2 else (b"", "")
     if method == b"GET" and (image := epix.asset(path)) is not None:
         return _response("200 OK", *image)

@@ -8,8 +8,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "services" / "live"))
 import rest  # noqa: E402
 import server  # noqa: E402
+import web  # noqa: E402
 
-PINS = "/users/xuid(2811234567890123)/lists/PINS/XBLPins"
+PINS = "/users/xuid(2811234567890123)/lists/QUEUE/XBLQueue"
 
 
 class TestRest(unittest.TestCase):
@@ -36,7 +37,7 @@ class TestRest(unittest.TestCase):
             self.assertEqual(status, "200 OK")
         self.assertEqual(answer["ListCount"], 3)
         self.ask("PUT", PINS + "/index(2)?insertIndex=0", {"Text": ""})
-        self.ask("DELETE", PINS + "/index(1)")
+        self.ask("DELETE", PINS + "?indexes=1")
         held = self.ask("GET", PINS)[1]
         self.assertEqual([x["Item"]["ItemId"] for x in held["ListItems"]], ["c", "b"])
         self.assertEqual([x["Index"] for x in held["ListItems"]], [0, 1])
@@ -63,11 +64,17 @@ class TestRest(unittest.TestCase):
 
     def test_the_http_service_routes_by_host(self):
         request = (f"GET {PINS} HTTP/1.1\r\nHost:eplists.xboxlive.com\r\n\r\n").encode()
-        head, _, body = server.update_request(request).partition(b"\r\n\r\n")
+        head, _, body = web.web_request(request).partition(b"\r\n\r\n")
         self.assertIn(b"200 OK", head)
         self.assertIn(b"application/json", head)
         self.assertIn("ListMetadata", json.loads(body))
         self.assertTrue(set(rest.HIVE) <= set(server.LIVE_HIVE))
+        self.assertTrue(all(root.startswith("https://") for root in rest.HIVE.values()))
+
+    def test_the_list_is_emptied_only_by_name(self):
+        self.ask("POST", PINS, {"Items": [{"ItemId": "a"}]})
+        self.assertEqual(self.ask("DELETE", PINS)[0], "400 Bad Request")
+        self.assertEqual(self.ask("DELETE", PINS + "/DeleteList")[1]["ListCount"], 0)
 
 
 if __name__ == "__main__":

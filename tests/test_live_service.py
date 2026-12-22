@@ -421,6 +421,15 @@ class PresenceTest(unittest.TestCase):
         with self.assertRaises(presence.PresenceError):
             presence.parse_alive(self.ALIVE[:-1])
 
+    def test_no_family_and_no_offers(self):
+        self.assertEqual(userservices.enum_family(bytes.fromhex("abcfec7214970900")), bytes(2))
+        with self.assertRaises(userservices.UserServiceError):
+            userservices.enum_family(bytes(7))
+        offers = marketplace.subscription_offers(b"MachinePuid=1&PostCSV=true&UserPuid=2")
+        self.assertIn(b"<live:totalItems>0</live:totalItems>", offers)
+        with self.assertRaises(marketplace.MarketplaceError):
+            marketplace.subscription_offers(b"MachinePuid=1")
+
     def test_the_member_has_no_messages(self):
         # Walk run 51004476008, opening the Guide's Community page.
         request = bytes.fromhex("1f04000014000000040000000000000000000000000000000000000000000000"

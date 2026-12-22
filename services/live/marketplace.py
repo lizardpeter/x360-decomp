@@ -24,6 +24,10 @@ import urllib.parse
 
 PATH = b"/xbos/history.asmx/Query"
 PURCHASE_HISTORY = "PurchaseHistory"
+# Account management asks which subscriptions are on sale (MachinePuid, UserPuid, QueryModifiers and
+# Names/Values such as TitleId and PaymentType; no methodName). This service sells none.
+OFFERS_PATH = b"/xbos/SubscriptionOfferEnumerate.asmx/Enumerate"
+SUBSCRIPTION_OFFERS = "SubscriptionOfferEnumerate"
 
 
 class MarketplaceError(ValueError):
@@ -49,16 +53,30 @@ def parse_query(body: bytes) -> tuple[str, dict[str, list[str]]]:
     return method[0], parameters
 
 
-def purchase_history(body: bytes, now: datetime.datetime | None = None) -> bytes:
-    method, _ = parse_query(body)
-    if method != PURCHASE_HISTORY:
-        raise MarketplaceError(f"history method {method!r} not implemented")
+def empty_feed(method: str, now: datetime.datetime | None = None) -> bytes:
     now = now or datetime.datetime.now(datetime.timezone.utc)
     when = now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z"
     return ('<?xml version="1.0" encoding="utf-8"?>'
             '<feed xmlns:live="http://www.live.com/marketplace" xmlns="http://www.w3.org/2005/Atom">'
             '<live:totalItems>0</live:totalItems><live:numItems>0</live:numItems>'
-            f'<title>{PURCHASE_HISTORY} Results</title><updated>{when}</updated></feed>').encode("utf-8")
+            f'<title>{method} Results</title><updated>{when}</updated></feed>').encode("utf-8")
+
+
+def subscription_offers(body: bytes, now: datetime.datetime | None = None) -> bytes:
+    try:
+        fields = dict(urllib.parse.parse_qsl(body.decode("ascii"), strict_parsing=True))
+    except (UnicodeDecodeError, ValueError) as error:
+        raise MarketplaceError(f"not an offer query: {error}") from None
+    if "UserPuid" not in fields:
+        raise MarketplaceError("offer query without a UserPuid")
+    return empty_feed(SUBSCRIPTION_OFFERS, now)
+
+
+def purchase_history(body: bytes, now: datetime.datetime | None = None) -> bytes:
+    method, _ = parse_query(body)
+    if method != PURCHASE_HISTORY:
+        raise MarketplaceError(f"history method {method!r} not implemented")
+    return empty_feed(PURCHASE_HISTORY, now)
 
 
 def http_response(status: str, body: bytes) -> bytes:
