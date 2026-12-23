@@ -17,6 +17,9 @@ class TestWalk(unittest.TestCase):
     def test_hub_is_a_step_word(self):
         self.assertEqual(walk.parse("[s]\nx: hub guide A 3"), [("s", [("x", ["hub", "guide", "A"], 3.0)])])
 
+    def test_waiting_for_words(self):
+        self.assertEqual(walk.parse("[s]\nx: A ~sign_out A"), [("s", [("x", ["A", "~sign_out", "A"], 4.0)])])
+
     def test_errors_name_the_line(self):
         for text in ("[s]\nx: @nowhere", "x: A", "[s]\nx: jump", "[s]\nx: A\nx: B", "[s]\nBad Name: A"):
             with self.assertRaisesRegex(ValueError, "line"):

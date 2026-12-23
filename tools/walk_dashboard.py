@@ -33,6 +33,9 @@ RESTARTED = "restarted"
 # software renderer's frame outlasts the usual hold and the page misses keys (run 51218335706).
 SLOW = "slow"
 HUB = "hub"
+# "~sign_out" waits until the screen shows those words ("_" is a space), two minutes at most: how
+# long a page takes depends on the runner.
+SHOWS = "~"
 # "@settings" goes to that hub page, reading which tab is lit after every press: a bumper press
 # is lost now and then (run 51127576624 took the apps page for the settings).
 TABS = ("bing", "home", "social", "games", "tv", "music", "apps", "settings")
@@ -67,7 +70,8 @@ def parse(text: str) -> list[tuple[str, list[tuple[str, list[str], float]]]]:
             raise ValueError(f"line {number}: expected 'name: keys [seconds]' in a session")
         for word in words:
             if word not in KEYS and word not in (HUB, RESTARTED, SLOW) and \
-                    word[1:] not in (TABS if word[0] == "@" else ()):
+                    word[1:] not in (TABS if word[0] == "@" else ()) and \
+                    not re.fullmatch(SHOWS + r"[a-z0-9_]+", word):
                 raise ValueError(f"line {number}: unknown key {word}")
         if name in [step[0] for step in sessions[-1][1]]:
             raise ValueError(f"line {number}: {name} is used twice")
@@ -145,7 +149,7 @@ class Session:
     def restarted(self) -> None:
         """Wait for the launcher to start the dashboard again (metro_live.RESTART_DASHBOARD)."""
         signed_in = self.logged(JOINED)
-        if not self.wait_for(lambda: not self.alive(), 60):
+        if not self.wait_for(lambda: not self.alive(), 240):
             print(f"{self.name}: the dashboard did not start again", flush=True)
         elif not self.start(signed_in + 1):
             print(f"{self.name}: the second dashboard did not sign in", flush=True)
@@ -221,6 +225,16 @@ class Session:
             else:
                 self.press("B")
             time.sleep(3)
+
+    def shows(self, words: str) -> None:
+        shot = self.out / "shows.tmp.png"
+        def seen():
+            text = " ".join(self.text(shot).lower().split())
+            shot.unlink(missing_ok=True)
+            return words in text
+        if not self.wait_for(seen, 120):
+            print(f"{self.name}: the screen never showed {words!r}", flush=True)
+        time.sleep(1)
 
     def go_to(self, tab: str) -> None:
         shot = self.out / "tab.tmp.png"
@@ -317,6 +331,9 @@ def main() -> int:
                     for key in keys:
                         if key[0] == "@":
                             session.go_to(key[1:])
+                            continue
+                        if key[0] == SHOWS:
+                            session.shows(key[1:].replace("_", " "))
                             continue
                         {HUB: session.hub, "guide": session.open_guide,
                          RESTARTED: session.restarted, SLOW: session.slow}.get(

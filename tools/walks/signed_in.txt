@@ -44,9 +44,9 @@ back-2: B
 # Out and in again: the second sign-in uses the refresh token of the first.
 [sign-out]
 social: @social 10
-sign-in-or-out: slow down down down A 25
-sign-out: A 12
-sign-out-done: A 25
+sign-in-or-out: slow down down down A ~choose_your_profile
+sign-out: A ~sign_out
+sign-out-done: A 30
 sign-in-again: A 45
 back: B 20
 
@@ -63,19 +63,19 @@ awards-back: B 6
 [avatar-save]
 social: @social
 avatar-store: slow down down A restarted 5
-editor: 35
-store-closed: B 6
-features: A 8
-hair: A 12
-hair-other: right right down 6
-hair-taken: A 8
-back-1: B 6
-back-2: B 6
-back-3: B 6
+editor: 45
+store-closed: B ~change_my
+features: A ~hairstyles
+hair: A 15
+hair-other: right right down 8
+hair-taken: A ~hair_color
+back-1: B 10
+back-2: B ~body_size
+back-3: B ~save_and
 save: right right right A 15
 saved: restarted 5
 home: 20
-social-again: @social
+social-again: @social 10
 
 [avatar]
 social: @social
