@@ -37,6 +37,7 @@ on:
       - 'tools/instrument_metro_heap.py'
       - 'tools/instrument_metro_ui.py'
       - 'tools/instrument_metro_webservice.py'
+      - 'tools/instrument_metro_lua.py'
       - 'tools/instrument_metro_failures.py'
       - 'tools/instrument_metro_audio.py'
       - 'tools/stage_metro_intro.py'
@@ -221,6 +222,7 @@ jobs:
           python tools/instrument_metro_ui.py "$folder" --receipt build/receipts/metro-ui-probes.json
           python tools/instrument_metro_webservice.py "$folder/generated_xam" --receipt build/receipts/metro-web-probes.json
           python tools/instrument_metro_webservice.py "$folder/generated" --receipt build/receipts/metro-web-dash-probes.json
+          python tools/instrument_metro_lua.py "$folder/generated" --receipt build/receipts/metro-lua-probes.json
           python tools/instrument_metro_audio.py "$folder/generated_xam" --receipt build/receipts/metro-audio-probes.json
           python tools/instrument_metro_intro.py "$folder/generated_bootanim" --receipt build/receipts/metro-intro-phase-probes.json
           python tools/aot_receipt.py "$folder/generated" --status 0 --output build/receipts/dashboard-generated.json

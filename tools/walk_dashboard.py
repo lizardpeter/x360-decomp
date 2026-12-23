@@ -101,7 +101,8 @@ class Session:
         self.marks = {self.log: 0, self.live: 0}
         runtime = out.resolve() / "xdg"
         runtime.mkdir(mode=0o700)
-        env = dict(os.environ, X360_METRO_AVATARS="1", SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="x11",
+        env = dict(os.environ, X360_METRO_AVATARS="1", X360_METRO_LUA_TRACE="1",
+                   SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="x11",
                    XDG_RUNTIME_DIR=str(runtime))
         self.launcher = subprocess.Popen(
             [sys.executable, str(ROOT / "tools" / "metro_live.py"), "launch", "--gamertag",
@@ -158,7 +159,10 @@ class Session:
         if not found:
             return False
         self.window = found[0]
-        subprocess.run(["xdotool", "windowfocus", "--sync", self.window], check=False)
+        try:
+            subprocess.run(["xdotool", "windowfocus", "--sync", self.window], check=False, timeout=30)
+        except subprocess.TimeoutExpired:
+            return False
         return True
 
     def press(self, key: str) -> None:
@@ -183,8 +187,14 @@ class Session:
                     return
 
     def text(self, shot: Path) -> str:
-        subprocess.run(["import", "-window", str(self.window), str(shot)], check=False,
-                       capture_output=True)
+        # import never returns for a window that is gone (run 51181980772, after a host crash).
+        if not self.alive():
+            return ""
+        try:
+            subprocess.run(["import", "-window", str(self.window), str(shot)], check=False,
+                           capture_output=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            return ""
         if not shot.exists():
             return ""
         big = subprocess.run(["convert", str(shot), "-colorspace", "Gray", "-resize", "200%",
