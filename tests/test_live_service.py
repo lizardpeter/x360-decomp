@@ -549,6 +549,15 @@ class PresenceTest(unittest.TestCase):
         self.assertEqual(userservices.enum_family(bytes.fromhex("abcfec7214970900")), bytes(2))
         with self.assertRaises(userservices.UserServiceError):
             userservices.enum_family(bytes(7))
+
+    def test_avatar_awards(self):
+        asked = struct.pack("<IQQHHH", 0x584D07D1, 1, 2, 0, 100, 0)
+        self.assertEqual(userservices.avatar_assets(asked), bytes(2))
+        self.assertEqual(userservices.sync_avatar_assets(asked), struct.pack("<QIH", 2, 0, 0))
+        with self.assertRaises(userservices.UserServiceError):
+            userservices.sync_avatar_assets(asked[:-2] + b"\1\0")
+        for path in (userservices.AVATAR_ASSETS, userservices.SYNC_AVATAR_ASSETS):
+            self.assertEqual(userservices.SERVICES[path], "23")
         owned = marketplace.subscription_offers(
             b"MachinePuid=1&PostCSV=true&QueryModifiers=22&UserPuid=2&Names=PaymentTypes&Values=2")
         root = ElementTree.fromstring(owned)

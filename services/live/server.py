@@ -352,6 +352,10 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
                 answer = userservices.family_gold_users(body[:length])
             elif path == userservices.ENUM_SUBSCRIPTIONS:
                 answer = userservices.enum_subscriptions(body[:length])
+            elif path == userservices.AVATAR_ASSETS:
+                answer = userservices.avatar_assets(body[:length])
+            elif path == userservices.SYNC_AVATAR_ASSETS:
+                answer = userservices.sync_avatar_assets(body[:length])
             elif path == userservices.READ_SETTINGS:
                 answer = userservices.read_settings(body[:length], STATE)
             else:

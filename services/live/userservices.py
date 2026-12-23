@@ -154,6 +154,34 @@ def enum_family(body: bytes) -> bytes:
     return struct.pack("<H", 0)
 
 
+# Avatar awards: clothes and props a game or the store gave the member. The service's members have
+# none. Ordinal 0x714, "xon/23": {u32 title, u64 xuid, u64 xuid, u16 first, u16 most, u16} -> {u16
+# count, awards}. Ordinal 0x713, "xon/23": {u32 title, u64 xuid, u64 version, u16, u16, u16 count,
+# awards the console has} -> {u64 version, u32, u16 count, awards}; XAM keeps the version (8192D180).
+AVATAR_ASSETS = b"/xstats/xavatarassetenum.ashx"
+SYNC_AVATAR_ASSETS = b"/xstats/syncavatarassets.ashx"
+AVATAR_ASSETS_REQUEST = struct.Struct("<IQQHHH")
+SERVICES.update({AVATAR_ASSETS: "23", SYNC_AVATAR_ASSETS: "23"})
+
+
+def avatar_assets(body: bytes) -> bytes:
+    if len(body) != AVATAR_ASSETS_REQUEST.size:
+        raise UserServiceError(f"xavatarassetenum request of {len(body)} bytes")
+    title, _, xuid, *_ = AVATAR_ASSETS_REQUEST.unpack(body)
+    LOG.info("avatar awards of %016X for title %08X: none", xuid, title)
+    return struct.pack("<H", 0)
+
+
+def sync_avatar_assets(body: bytes) -> bytes:
+    if len(body) < AVATAR_ASSETS_REQUEST.size:
+        raise UserServiceError(f"syncavatarassets request of {len(body)} bytes")
+    title, xuid, version, _, _, count = AVATAR_ASSETS_REQUEST.unpack_from(body)
+    if count:
+        raise UserServiceError(f"{count} avatar awards to store, which this service cannot do yet")
+    LOG.info("avatar awards of %016X for title %08X: none, version %d", xuid, title, version)
+    return struct.pack("<QIH", version, 0, 0)
+
+
 def member(body: bytes, size: int, what: str) -> int:
     if len(body) != size:
         raise UserServiceError(f"{what} request of {len(body)} bytes")
