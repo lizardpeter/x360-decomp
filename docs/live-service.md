@@ -568,6 +568,9 @@ What it took to get there and back:
   and its own entry at 0x6F000000 ends the title's threads (17559, 80066918 and 80170684). XAM's entries below
   it wait for its tasks and then free the title's memory. The SDK ran the list beside live threads, which kept
   starting tasks (SDK 23c66337).
+- **Leaving the editor crashed in XAM too.** XAM writes a task's completion event straight into recycled
+  memory. The SDK kept the state of an earlier event there, already signaled, so XAM did not wait for the task
+  (SDK 7421ad2e).
 - **Signing in again ended the console.** XAM sends its refresh token as it got it, so a `+` in it arrived as
   a space and the service refused its own token. XAM then opened the two-factor app, which had no name to
   show. Tokens are now URL-safe; the old ones are still accepted.
