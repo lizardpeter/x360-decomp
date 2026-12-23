@@ -72,9 +72,7 @@ hair-taken: A ~hair_color
 back-1: B 10
 back-2: B ~body_size
 back-3: B ~save_and
-save: right right right A 15
-saved: restarted 5
-home: 20
+save: right right right A restarted 20
 social-again: @social 10
 
 [avatar]
