@@ -40,11 +40,15 @@ friends: slow A 10
 back-1: B
 activity: down A 10
 back-2: B
-sign-in-or-out: down down A 8
-sign-out: A 5
-sign-out-done: A 12
-sign-in-again: A 20
-back-3: B
+
+# Out and in again: the second sign-in uses the refresh token of the first.
+[sign-out]
+social: @social 10
+sign-in-or-out: slow down down down A 25
+sign-out: A 12
+sign-out-done: A 25
+sign-in-again: A 45
+back: B 20
 
 # The Avatar Store is a title of its own: the launcher starts it in the dashboard's place.
 [avatar-store]
@@ -67,6 +71,7 @@ hair-other: right right down 6
 hair-taken: A 8
 back-1: B 6
 back-2: B 6
+back-3: B 6
 save: right right right A 15
 saved: restarted 5
 home: 20
