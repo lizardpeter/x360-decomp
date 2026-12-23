@@ -571,6 +571,13 @@ class PresenceTest(unittest.TestCase):
         for path in (userservices.AVATAR_ASSETS, userservices.SYNC_AVATAR_ASSETS):
             self.assertEqual(userservices.SERVICES[path], "23")
 
+    def test_achievements(self):
+        asked = bytes.fromhex("d1074d58290a3b66b9bd09000000000000000000000000000000")
+        self.assertEqual(userservices.sync_achievements(asked), bytes(12))
+        with self.assertRaises(userservices.UserServiceError):
+            userservices.sync_achievements(asked[:-2] + b"\1\0")
+        self.assertEqual(userservices.SERVICES[userservices.SYNC_ACHIEVEMENTS], "23")
+
     def test_avatar_validation(self):
         ask = lambda size, data: struct.pack("<QIH", 0x0009000000000001, 0, size) + data
         self.assertEqual(userservices.validate_avatar(ask(1000, b"\1" * 1000)), b"\1")
@@ -878,6 +885,17 @@ class LiveIdTest(unittest.TestCase):
                  + urllib.parse.quote(issued["refresh_token"]) + "&scope=s").encode())
             self.assertEqual(status, "200 OK")
             self.assertIn("access_token", json.loads(answer))
+            # XAM does not form encode the token it sends back.
+            for _ in range(20):
+                held = json.loads(answer)["refresh_token"]
+                self.assertNotRegex(held, r"[+/&%]")
+                status, answer = liveid.oauth_token(
+                    f"grant_type=refresh_token&refresh_token={held}&scope=s".encode())
+                self.assertEqual(status, "200 OK")
+            liveid._refresh_path().write_text(json.dumps({"a+b/c=": {"member": "m", "scope": "s"}}))
+            status, answer = liveid.oauth_token(
+                b"grant_type=refresh_token&refresh_token=a+b/c=&scope=s")
+            self.assertEqual(status, "200 OK")
             status, answer = liveid.oauth_token(b"grant_type=refresh_token&refresh_token=nope")
             self.assertEqual(json.loads(answer)["error"], "invalid_grant")
 

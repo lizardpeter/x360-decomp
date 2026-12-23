@@ -244,7 +244,9 @@ def oauth_token(body: bytes) -> tuple[str, bytes]:
         refresh = json.loads(path.read_text()) if path.exists() else {}
     member = None
     if grant == "refresh_token":
-        member = refresh.get(form.get("refresh_token", ""), {}).get("member")
+        # XAM sends the token as it got it, not form encoded, so a "+" arrives here as a space.
+        # Tokens issued now have none; profiles made before may hold one that does.
+        member = refresh.get(form.get("refresh_token", "").replace(" ", "+"), {}).get("member")
     elif grant == "password":
         account = next((a for a in accounts.load().values()
                         if a.get("passport", "").lower() == form.get("username", "").lower()),
@@ -255,7 +257,7 @@ def oauth_token(body: bytes) -> tuple[str, bytes]:
         LOG.warning("Live ID OAuth %s grant refused (scope %s)", grant, scope)
         return "400 Bad Request", json.dumps({"error": "invalid_grant"}).encode("ascii")
     access = base64.b64encode(b"x360-decomp access " + os.urandom(48)).decode("ascii")
-    new_refresh = base64.b64encode(b"x360-decomp refresh " + os.urandom(48)).decode("ascii")
+    new_refresh = base64.urlsafe_b64encode(b"x360-decomp refresh " + os.urandom(48)).decode("ascii")
     with _LOCK:
         refresh[new_refresh] = {"member": member, "scope": scope}
         STATE.mkdir(exist_ok=True)

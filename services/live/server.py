@@ -359,6 +359,8 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
                 answer = userservices.title_strings(body[:length])
             elif path == userservices.AVATAR_ASSETS:
                 answer = userservices.avatar_assets(body[:length])
+            elif path == userservices.SYNC_ACHIEVEMENTS:
+                answer = userservices.sync_achievements(body[:length])
             elif path == userservices.VALIDATE_AVATAR:
                 answer = userservices.validate_avatar(body[:length])
             elif path == userservices.SYNC_AVATAR_ASSETS:

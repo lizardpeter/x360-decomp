@@ -183,6 +183,23 @@ def sync_avatar_assets(body: bytes) -> bytes:
     return struct.pack("<QIH", version, 0, 0)
 
 
+# Ordinal 0x70A, "xon/23": the same request as syncavatarassets, with achievements -> {u64 version,
+# u16, u16 count, achievements}. A console asks once per title a member starts. None of the project's
+# titles has achievements.
+SYNC_ACHIEVEMENTS = b"/xstats/syncachievements.ashx"
+SERVICES[SYNC_ACHIEVEMENTS] = "23"
+
+
+def sync_achievements(body: bytes) -> bytes:
+    if len(body) < AVATAR_ASSETS_REQUEST.size:
+        raise UserServiceError(f"syncachievements request of {len(body)} bytes")
+    title, xuid, version, _, _, count = AVATAR_ASSETS_REQUEST.unpack_from(body)
+    if count:
+        raise UserServiceError(f"{count} achievements to store, which this service cannot do yet")
+    LOG.info("achievements of %016X in title %08X: none, version %d", xuid, title, version)
+    return struct.pack("<QHH", version, 0, 0)
+
+
 # Ordinal 0x716, "xon/22": {u64 xuid, u32 0, u16 size, the avatar's description} -> {u8}. The Avatar
 # Editor (920CBD88) asks before it saves; 0 makes it give up with E_FAIL (920CC5FC). Live looked for
 # clothes the member does not own. This service sells none, so it checks only that the description is

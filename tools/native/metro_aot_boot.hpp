@@ -569,11 +569,10 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
                 // (TokenRequest::GetTitleSignInStatus, 816C0140; walk run 51075953745).
                 const auto live=run(kUserLogon,{a,0x1A0424,0});
                 MetroLine{}<<"METRO_LIVE join live_signin=0x"<<std::hex<<live<<std::dec<<std::endl;
-                // Joining keeps the member name and password in the profile
-                // (XamProfileSaveWindowsLiveCredentials, export 0x23C: user, keep the password).
-                // Signing out and in again loads them (export 0x23D) and gives them to the
-                // two-factor app, which ends the console when there are none (90112ECC, walk run
-                // 51224058744).
+                // The original join (export 0x4FD, 816DFCC8) then marks the profile to remember the
+                // sign-in (XamProfileSaveWindowsLiveCredentials, export 0x23C: user, remember). It
+                // writes only a mark (816DEE00): the password itself is not kept, later sign-ins use
+                // the refresh token.
                 if(live==0){
                     const auto kept=run(kSaveWindowsLiveCreds,{0,1,0});
                     MetroLine{}<<"METRO_LIVE join keep_windows_live_id=0x"<<std::hex<<kept<<std::dec<<std::endl;

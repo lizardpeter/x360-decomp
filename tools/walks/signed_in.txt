@@ -50,13 +50,26 @@ back-3: B
 [avatar-store]
 social: @social
 avatar-store: slow down down A restarted 5
-editor-1: 15
-editor-2: A 10
-editor-3: right A 10
-editor-4: down A 10
+editor: 35
+store: right right A 10
+store-back: B 6
+awards: down left left A 10
+awards-back: B 6
+
+# Changing the avatar and keeping it: the editor saves it and starts the dashboard again.
+[avatar-save]
+social: @social
+avatar-store: slow down down A restarted 5
+editor: 35
+style: right A 12
+style-first: A 10
+style-pick: right A 8
 back-1: B 6
 back-2: B 6
-back-3: B 10
+save: right right A 12
+saved: A restarted 5
+home: 60
+social-again: @social
 
 [avatar]
 social: @social
