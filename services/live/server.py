@@ -33,6 +33,7 @@ import der  # noqa: E402
 import gateway  # noqa: E402
 import liveinfo  # noqa: E402
 import marketplace  # noqa: E402
+import messages  # noqa: E402
 import presence  # noqa: E402
 import rest  # noqa: E402
 import userservices  # noqa: E402
@@ -403,6 +404,12 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
             return presence.http_response("400 Bad Request", b"")
         LOG.info("presence Alive from %s (%016X), seq %d", alive.gamertag, alive.xuid, alive.seq)
         return presence.http_response("200 OK", presence.alive_response(alive))
+    if request_line[:2] == [b"POST", messages.PATH]:
+        try:
+            return messages.http_response("200 OK", messages.answer(body[:length], STATE))
+        except messages.MessageError as error:
+            LOG.warning("message request refused: %s", error)
+            return messages.http_response("400 Bad Request", b"")
     if request_line[:2] == [b"POST", marketplace.OFFERS_PATH]:
         try:
             answer = marketplace.subscription_offers(body[:length])
@@ -516,7 +523,7 @@ def handle_gateway(data: bytes) -> list[bytes]:
         return []
     spi = struct.unpack_from(">I", data, 0)[0]
     if spi != 0:
-        return GATEWAY.secure(data)
+        return GATEWAY.secure(data) + GATEWAY.news()
     try:
         return [bytes(4) + GATEWAY.answer(data[4:])]
     except (gateway.KeyExchangeError, der.DerError) as error:

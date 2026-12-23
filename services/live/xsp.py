@@ -50,6 +50,7 @@ SECMSG_DELETE = 0x0053
 SECMSG_PULSE = 0x0153
 SECMSG_XB_TO_SG_PULSE = 0x0253  # IpXmitSecMsgXbToSgPulse: the users' states, one way
 SECMSG_CHANGE_USERS = 0x0553      # IpXmitSecMsgChangeUsers
+SECMSG_USER_VALUES = 0x0953       # IpRecvSecMsg 81754D44: each user's numbered values (messages.notice)
 SECMSG_CHANGE_USERS_ACK = 0x0653  # IpRecvSecMsg: 12 bytes, the request's 8-byte id
 
 
@@ -163,10 +164,6 @@ def seal(packet: Packet, spi: int, hmac_key: bytes, key: bytes, iv_base: bytes) 
     clear = plain[whole:]
     tag = mac(hmac_key, clear, packet.seq, spi_word, cipher)
     return spi_word + cipher + clear + struct.pack("<H", packet.seq & 0xFFFF) + tag
-
-
-def secmsg(kind: int, payload: bytes = b"") -> bytes:
-    return struct.pack(">H", kind) + struct.pack("<H", 4 + len(payload)) + payload
 
 
 def secmsg(kind: int, payload: bytes) -> bytes:

@@ -42,6 +42,7 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 import der
 import kerberos
+import messages
 import xcrypto
 import xsp
 
@@ -164,6 +165,8 @@ class Association:
     send_seq: int = 0
     connections: dict = field(default_factory=dict)
     users: list = field(default_factory=list)  # principals the console added (0x0553)
+    xuids: list = field(default_factory=list)  # the online users, from the console's pulses
+    told: dict = field(default_factory=dict)   # the last values sent about each of them
 
     def seal(self, packet: xsp.Packet) -> bytes:
         self.send_seq += 1
@@ -382,9 +385,32 @@ class Gateway:
     PULSE_INTERVAL = 10.0
 
     def keepalives(self) -> list[bytes]:
-        """A sealed 0x0153 pulse for every open association."""
-        return [association.seal(xsp.Packet(xsp.KIND_SECMSG, 0, xsp.secmsg(xsp.SECMSG_PULSE, b"")))
-                for association in self.associations.values()]
+        """A sealed 0x0153 pulse for every open association, and its users' values."""
+        out = []
+        for association in self.associations.values():
+            out.append(association.seal(
+                xsp.Packet(xsp.KIND_SECMSG, 0, xsp.secmsg(xsp.SECMSG_PULSE, b""))))
+            out += self.user_values(association)
+        return out
+
+    def user_values(self, association: Association, always: bool = True) -> list[bytes]:
+        """A 0x0953 with the numbered values of the association's users: a u32, the number of the
+        console's pulse it answers (0, none) and each user's values. The console takes only values
+        with a higher count than its own, so a lost datagram is made up for by the next."""
+        values = {xuid: messages.notice(xuid) for xuid in association.xuids}
+        if not values or (not always and values == association.told):
+            return []
+        if values != association.told:
+            LOG.info("gateway: association %06X values %s", association.gateway_spi,
+                     {f"{x:016X}": v[8:].hex() for x, v in values.items()})
+        association.told = values
+        return [association.seal(xsp.Packet(xsp.KIND_SECMSG, 0, xsp.secmsg(
+            xsp.SECMSG_USER_VALUES, bytes(4) + b"".join(values.values()))))]
+
+    def news(self) -> list[bytes]:
+        """The values that changed since a console was last told."""
+        return [datagram for association in self.associations.values()
+                for datagram in self.user_values(association, always=False)]
 
     def secure(self, datagram: bytes) -> list[bytes]:
         """A datagram on an open association: a secure message or a TCP segment."""
@@ -412,6 +438,12 @@ class Gateway:
                 # The console reports its users' states to the gateway; it waits for no answer
                 # (the gateway's own messages, such as 0x0953, are unsolicited).
                 LOG.info("gateway: association %06X presence pulse %s", spi, payload.hex())
+                # A u32, a byte of flags (1 the user came, 4 a full report, 8 and 0x40 more), the XUID.
+                if len(payload) >= 13:
+                    xuid = struct.unpack_from("<Q", payload, 5)[0]
+                    if xuid >> 48 == 9 and xuid not in association.xuids:
+                        association.xuids.append(xuid)
+                        return self.user_values(association)
             elif kind != xsp.SECMSG_PULSE:
                 LOG.warning("gateway: secure message %04X has no handler yet", kind)
             return []
