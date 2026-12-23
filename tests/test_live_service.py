@@ -570,6 +570,16 @@ class PresenceTest(unittest.TestCase):
             userservices.sync_avatar_assets(asked[:-2] + b"\1\0")
         for path in (userservices.AVATAR_ASSETS, userservices.SYNC_AVATAR_ASSETS):
             self.assertEqual(userservices.SERVICES[path], "23")
+
+    def test_avatar_validation(self):
+        ask = lambda size, data: struct.pack("<QIH", 0x0009000000000001, 0, size) + data
+        self.assertEqual(userservices.validate_avatar(ask(1000, b"\1" * 1000)), b"\1")
+        self.assertEqual(userservices.validate_avatar(ask(1000, bytes(1000))), b"\0")
+        self.assertEqual(userservices.validate_avatar(ask(4, b"\1" * 4)), b"\0")
+        for broken in (b"", ask(1000, b"\1" * 999)):
+            with self.assertRaises(userservices.UserServiceError):
+                userservices.validate_avatar(broken)
+        self.assertEqual(userservices.SERVICES[userservices.VALIDATE_AVATAR], "22")
         owned = marketplace.subscription_offers(
             b"MachinePuid=1&PostCSV=true&QueryModifiers=22&UserPuid=2&Names=PaymentTypes&Values=2")
         root = ElementTree.fromstring(owned)

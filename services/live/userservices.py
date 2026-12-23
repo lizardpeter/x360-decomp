@@ -183,6 +183,25 @@ def sync_avatar_assets(body: bytes) -> bytes:
     return struct.pack("<QIH", version, 0, 0)
 
 
+# Ordinal 0x716, "xon/22": {u64 xuid, u32 0, u16 size, the avatar's description} -> {u8}. The Avatar
+# Editor (920CBD88) asks before it saves; 0 makes it give up with E_FAIL (920CC5FC). Live looked for
+# clothes the member does not own. This service sells none, so it checks only that the description is
+# a whole one.
+VALIDATE_AVATAR = b"/xstats/validateavatarmanifest.ashx"
+VALIDATE_AVATAR_REQUEST = struct.Struct("<QIH")
+SERVICES[VALIDATE_AVATAR] = "22"
+
+
+def validate_avatar(body: bytes) -> bytes:
+    head = VALIDATE_AVATAR_REQUEST.size
+    if len(body) < head or len(body) != head + VALIDATE_AVATAR_REQUEST.unpack_from(body)[2]:
+        raise UserServiceError(f"validateavatarmanifest request of {len(body)} bytes")
+    xuid, _, size = VALIDATE_AVATAR_REQUEST.unpack_from(body)
+    valid = size == AVATAR_SIZE and any(body[head:])
+    LOG.info("avatar of %016X, %d bytes: %s", xuid, size, "valid" if valid else "refused")
+    return bytes([valid])
+
+
 # Ordinal 0x800, "xon/2": {u16 language, u16 1, u16 count, u32 titles} -> {u16 count, then per title
 # u16 length and that many u16 characters}. XAM's title name cache (816A3D60) asks it for the titles
 # the friends run, takes half the length as characters and keeps 22 of them; a name of length 0
