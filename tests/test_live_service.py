@@ -590,6 +590,10 @@ class PresenceTest(unittest.TestCase):
     def test_achievements(self):
         asked = bytes.fromhex("d1074d58290a3b66b9bd09000000000000000000000000000000")
         self.assertEqual(userservices.sync_achievements(asked), bytes(12))
+        self.assertEqual(userservices.enum_achievements(bytes.fromhex(
+            "e607534d617422474c3509009bf082b000f00900000000000400")), bytes(2))
+        with self.assertRaises(userservices.UserServiceError):
+            userservices.enum_achievements(asked[:-1])
         with self.assertRaises(userservices.UserServiceError):
             userservices.sync_achievements(asked[:-2] + b"\1\0")
         self.assertEqual(userservices.SERVICES[userservices.SYNC_ACHIEVEMENTS], "23")

@@ -962,7 +962,9 @@ protected:
             }
             if (dash_seen) {
                 const auto dash_frames=frames-dash_baseline;
-                if (dash_frames>0 && (dash_reported==0 || dash_frames>=dash_reported+5)) {
+                // The dashboard walk holds each key for one frame, so it needs to see every one.
+                static const auto every=std::getenv("X360_METRO_LOG_FRAMES")?1u:5u;
+                if (dash_frames>0 && (dash_reported==0 || dash_frames>=dash_reported+every)) {
                     dash_reported=dash_frames;
                     if(entry.intro_handle)
                         MetroLine{}<<"METRO_INTRO post_handoff_frames "<<dash_frames<<std::endl;

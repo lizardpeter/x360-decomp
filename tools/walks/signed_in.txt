@@ -25,7 +25,7 @@ bing: @bing
 search: A 10
 
 [friends-page]
-friends: @social slow A 12
+friends: @social A 12
 friend-1: right 5
 friend-2: right 5
 friend-open: A 14
@@ -36,7 +36,7 @@ add-friend-open: down A 12
 
 [social]
 social: @social
-friends: slow A 10
+friends: A 10
 back-1: B
 activity: down A 10
 back-2: B
@@ -44,7 +44,7 @@ back-2: B
 # Out and in again: the second sign-in uses the refresh token of the first.
 [sign-out]
 social: @social 10
-sign-in-or-out: slow down down down A ~choose_your_profile
+sign-in-or-out: down down down A ~choose_your_profile
 sign-out: A ~sign_out
 sign-out-done: A 30
 sign-in-again: A 45
@@ -53,7 +53,7 @@ back: B 20
 # The Avatar Store is a title of its own: the launcher starts it in the dashboard's place.
 [avatar-store]
 social: @social
-avatar-store: slow down down A restarted 5
+avatar-store: down down A restarted 5
 editor: 35
 store-closed: B 6
 awards: down A 10
@@ -62,7 +62,7 @@ awards-back: B 6
 # Changing the hair and keeping it: the editor saves the avatar and starts the dashboard again.
 [avatar-save]
 social: @social
-avatar-store: slow down down A restarted 5
+avatar-store: down down A restarted 5
 editor: 45
 store-closed: B ~change_my
 features: A ~hairstyles
@@ -79,7 +79,7 @@ social-again: @social 10
 
 [avatar]
 social: @social
-me: slow right A 14
+me: right A 14
 right-1: right 3
 right-2: right 3
 right-3: right 3

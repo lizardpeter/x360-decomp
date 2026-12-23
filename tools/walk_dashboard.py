@@ -29,9 +29,6 @@ KEYS = {"up": "w", "down": "s", "left": "a", "right": "d", "A": "space", "B": "B
         "start": "F10", "guide": "F9"}
 # "hub" leaves whatever is open, by B or the Guide button, until the hub's tabs show again.
 RESTARTED = "restarted"
-# "slow" holds the keys of the rest of the session longer: with several avatars on the screen the
-# software renderer's frame outlasts the usual hold and the page misses keys (run 51218335706).
-SLOW = "slow"
 HUB = "hub"
 # "~sign_out" waits until the screen shows those words ("_" is a space), two minutes at most: how
 # long a page takes depends on the runner.
@@ -69,7 +66,7 @@ def parse(text: str) -> list[tuple[str, list[tuple[str, list[str], float]]]]:
         if not colon or not sessions or not re.fullmatch(r"[a-z0-9-]+", name):
             raise ValueError(f"line {number}: expected 'name: keys [seconds]' in a session")
         for word in words:
-            if word not in KEYS and word not in (HUB, RESTARTED, SLOW) and \
+            if word not in KEYS and word not in (HUB, RESTARTED) and \
                     word[1:] not in (TABS if word[0] == "@" else ()) and \
                     not re.fullmatch(SHOWS + r"[a-z0-9_]+", word):
                 raise ValueError(f"line {number}: unknown key {word}")
@@ -109,6 +106,7 @@ class Session:
         runtime = out.resolve() / "xdg"
         runtime.mkdir(mode=0o700)
         env = dict(os.environ, X360_METRO_AVATARS="1", X360_METRO_LUA_TRACE="1",
+                   X360_METRO_LOG_FRAMES="1",
                    SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="x11",
                    XDG_RUNTIME_DIR=str(runtime))
         self.launcher = subprocess.Popen(
@@ -123,10 +121,22 @@ class Session:
             env=env, stdout=(out / "launcher.log").open("w"), stderr=subprocess.STDOUT)
         self.host = None
         self.window = None
-        self.hold = 0.28
 
-    def slow(self) -> None:
-        self.hold = 0.5
+    def frames(self) -> int:
+        """How many frames the running program has shown."""
+        if not self.log.exists():
+            return 0
+        with self.log.open("rb") as log:
+            log.seek(max(0, log.seek(0, 2) - (1 << 17)))
+            found = re.findall(rb"METRO_BOOT frames (\d+)", log.read())
+        return int(found[-1]) if found else 0
+
+    def next_frames(self, count: int) -> None:
+        start = self.frames()
+        end = time.monotonic() + 20
+        # A program started in this one's place counts from the beginning again.
+        while time.monotonic() < end and 0 <= self.frames() - start < count and self.alive():
+            time.sleep(0.02)
 
     def alive(self) -> bool:
         return self.host is not None and Path(f"/proc/{self.host}/exe").exists() and \
@@ -177,11 +187,16 @@ class Session:
         return True
 
     def press(self, key: str) -> None:
-        # Held across a software-rendered frame, short of the repeat (capture_metro_boot.sh).
+        """Hold a key until the program has started one more frame. It reads the controller once a
+        frame: a shorter press is lost when the software renderer is slow, and one held for two slow
+        frames counts twice."""
         subprocess.run(["xdotool", "keydown", KEYS[key]], check=False)
-        time.sleep(self.hold)
+        started = time.monotonic()
+        self.next_frames(1)
+        time.sleep(max(0.08, 0.2 - (time.monotonic() - started)))
         subprocess.run(["xdotool", "keyup", KEYS[key]], check=False)
-        time.sleep(max(0.6, 2 * self.hold))
+        self.next_frames(3)
+        time.sleep(0.4)
 
     def open_guide(self) -> None:
         """Press the Guide button and wait for the Guide itself: how long it takes to come up
@@ -336,7 +351,7 @@ def main() -> int:
                             session.shows(key[1:].replace("_", " "))
                             continue
                         {HUB: session.hub, "guide": session.open_guide,
-                         RESTARTED: session.restarted, SLOW: session.slow}.get(
+                         RESTARTED: session.restarted}.get(
                             key, lambda: session.press(key))()
                     time.sleep(wait)
                     rows.append(session.look(f"{number:02d}-{step}", keys))

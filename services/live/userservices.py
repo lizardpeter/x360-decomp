@@ -201,6 +201,21 @@ def sync_achievements(body: bytes) -> bytes:
     return struct.pack("<QHH", version, 0, 0)
 
 
+# Ordinal 0x70B, "xon/23": the achievements a friend's profile lists. {u32 title, u64 XUID asking,
+# u64 XUID asked about, u16, u16 first, u16 most} -> {u16 count, achievements}. The service's
+# members have a gamerscore but no achievements behind it.
+ENUM_ACHIEVEMENTS = b"/xstats/xachievementenum.ashx"
+SERVICES[ENUM_ACHIEVEMENTS] = "23"
+
+
+def enum_achievements(body: bytes) -> bytes:
+    if len(body) != AVATAR_ASSETS_REQUEST.size:
+        raise UserServiceError(f"xachievementenum request of {len(body)} bytes")
+    title, _, xuid, *_ = AVATAR_ASSETS_REQUEST.unpack(body)
+    LOG.info("achievements of %016X in title %08X: none", xuid, title)
+    return bytes(2)
+
+
 # Ordinal 0xE02, "xon/f": the console draws the pictures of its member's avatar and keeps them on
 # Live, for pages without a 3D avatar. {28 bytes with the XUID at 12, u16 length and the path, 156
 # bytes of times, title and hash, u32 whole size, u16 0, u32 size, the file} -> nothing.
