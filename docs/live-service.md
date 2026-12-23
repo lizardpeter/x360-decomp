@@ -417,7 +417,7 @@ machine account (XEMACS), Kerberos AS (XEAS) and TGS (XETGS), then the gateway.
   search box answered 80004005. Their addresses come from Live Hive values the service did not
   name (ListServiceUriRoot, LiveServiceUrl.activity, SearchDataAnonymousURL ...).
   services/live/rest.py names them and answers with the members the originals' own message layouts
-  give: pins are kept per member; the feed, beacons, cloud saves and consoles are empty; there is
+  give: pins are kept per member; the feed, cloud saves and consoles are empty; there is
   no catalogue, so searches find nothing.
 
 - Walk run 51004476008: Friends, Party, Messages, Beacons & Activity and Add Friend open. What it
@@ -596,3 +596,30 @@ text, and inviting a friend opens a party. `services/live/messages.py` has the p
   Property 0x04C5 is a u32 1. The Guide sends 0 for how long it stays: the service makes it 30 days.
 - **The service's own members** answer a text once, saying that they are placeholders. A new member finds a
   welcome message. Party invites (type 12) are kept, but nobody comes.
+
+## Beacons and My Activity (2026-12-23, walk run 51433319647)
+
+The Guide's Beacons & Activity (`Guide.Beacons.xex`) has three pages: My Beacons, My Activity and Friends'
+Activity. `services/live/beacons.py` answers them, through the routes in `rest.py`.
+
+- **Where the formats come from.** The module's `lua` resource holds its scripts as one packed file: `1B 4C 75 78`
+  ("Lux"), the header of Lua 5.1, section 5 (LZX with a window of 128 KB, in blocks of 32 KB) with section 2 (every
+  string once) and section 3 (the functions), then section 4, the code. `beaconsservice.lua` has each address and
+  the layout of its answer.
+- **My Activity lists what a member really started.** The console asks for a member's achievements at each start
+  of a title (0x70A), and the service notes it in `state/activity.json`. My Beacons reads the same answer, so a
+  title with a beacon keeps its place in it.
+- **Beacons** are kept in `state/beacons.json`, three for each member. Two of the service's own friends have one.
+- **Titles' names travel as UTF-8.** The schema of 0x800 has characters of 16 bits, but on the wire they are one
+  byte each, without an end mark, as in the paths of `readfile.ashx`. Sent as UTF-16, only a first letter showed.
+- **Sharing to social networks** has no service behind it. The beacon is set, and the page says that it can't be
+  shared. The button under that text reads "%s\nsigned in to Xbox Live" instead of "OK": the online modules
+  (20446700) ask XAM for common string 117, and in 17559's `huduiskin.xex` "OK" is 121. Both files are the originals,
+  so this stays as it is.
+- **Pictures of games** are asked for with `readfile.ashx` (`//global/t:4d5307e6/icon/0/8000`). The service has none.
+
+Setting a beacon with sharing on stopped the console. The page raises a Lua error there and catches it, but only
+`dash.xex` had its `setjmp` and `longjmp` named for the recompiler. In the nine other modules that have them, XAM and
+the Avatar Editor among them, `longjmp` put the registers back and returned to its caller. The recompiler now finds
+both by their code (SDK 69e7a472). The stop report also read its return addresses from a word nobody writes
+(SDK 2a384194).
