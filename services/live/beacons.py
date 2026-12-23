@@ -156,13 +156,16 @@ def beacon_list(owner: int, state: Path | None = None) -> dict:
     return {"beaconList": [beacon_entry(t, x, apps) for t, x in held_beacons(owner, state).items()]}
 
 
-def titles(skip: int, most: int) -> dict:
-    """The titles this service knows by name, which a beacon can be set for."""
+def titles(owner: int, skip: int, most: int, state: Path | None = None) -> dict:
+    """The titles this service knows by name, which a beacon can be set for. The page says "Sorted
+    by recently played", so the member's own come first; the rest follow by name."""
     apps = epix.apps_by_title()
     names = {int(t, 16): app[0] for t, app in apps.items()}
     names.update(friends.TITLE_NAMES)
     names.pop(friends.DASHBOARD)
-    found = sorted((t for t, name in names.items() if name), key=lambda t: names[t].lower())
+    when = played(owner, state)
+    found = sorted((t for t, name in names.items() if name),
+                   key=lambda t: (-when.get(t, 0), names[t].lower()))
     return {"titleList": [title_entry(t, apps) for t in found[skip:skip + min(most, MAX_TITLES)]]}
 
 

@@ -78,6 +78,9 @@ class TestBeacons(unittest.TestCase):
         found = [x["titleId"] for x in self.ask("GET", ask)[1]["titleList"]]
         self.assertIn(REACH, found)
         self.assertNotIn(friends.DASHBOARD, found)
+        beacons.started(ME, found[-1], self.state)
+        again = [x["titleId"] for x in self.ask("GET", ask)[1]["titleList"]]
+        self.assertEqual(again, found[-1:] + found[:-1])
 
     def test_what_friends_play(self):
         hot = self.ask("GET", f"/social/jumpin{USER}/titles")[1]["titleActivityCountList"]

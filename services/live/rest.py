@@ -190,7 +190,8 @@ def beacon_titles(method, match, query, body, state):
         return beacons.beacon_list(int(match["xuid"]), state)
     if query["view"] != ["allBeaconable"]:
         raise RestError("400 Bad Request", f"view {query['view']}")
-    return beacons.titles(number(query, "skipItems", 0), number(query, "maxItems", beacons.MAX_TITLES))
+    return beacons.titles(int(match["xuid"]), number(query, "skipItems", 0),
+                          number(query, "maxItems", beacons.MAX_TITLES), state)
 
 
 def beacon(method, match, query, body, state):

@@ -82,6 +82,7 @@ right-1: right 3
 right-2: right 3
 right-3: right 3
 
+# The console remembers that the first beacon was not shared, so the second ticks the box again.
 # After the Avatar Editor's session, so the member has played something.
 [activity]
 guide: hub guide 6
@@ -99,7 +100,7 @@ comment-closed: B ~share_to
 set: down A down A 15
 titles-again: A ~choose_an
 set-another: down A ~share_to 5
-set-and-share: down down A 15
+set-and-share: down A down A 15
 closed: 5
 social: hub @social 12
 
