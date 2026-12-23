@@ -421,7 +421,7 @@ inline std::atomic<bool> join_ended{false};
 inline constexpr rex::u32 kProfileCreate=0x816DC468, kGetCreationStatus=0x816D78A0,
     kCreateEnumerator=0x816DB860, kEnumerate=0x816D7860, kSaveAccountInfo=0x816DAFC8,
     kLoadAccountInfo=0x816DB020, kUserLogon=0x8199C630,
-    kSetUserPresetWindowsLiveCreds=0x816DD1F0, kGuideReady=0x81AAC264, kWriteGamerTile=0x81670E08,
+    kSetUserPresetWindowsLiveCreds=0x816DD1F0, kSaveWindowsLiveCreds=0x816DEF78, kGuideReady=0x81AAC264, kWriteGamerTile=0x81670E08,
     kAvatarGetMetadataLocalUser=0x81674950, kAvatarGetMetadataRandom=0x81675258, kShowAvatarMiniCreatorUI=0x816C45F8;
 // What XamAvatarGetMetadataLocalUser answers for a member who has not chosen an avatar (816DFE3C
 // asks the same question for the sign-in screen), and XamShow...UI's while other system UI is up.
@@ -569,6 +569,15 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
                 // (TokenRequest::GetTitleSignInStatus, 816C0140; walk run 51075953745).
                 const auto live=run(kUserLogon,{a,0x1A0424,0});
                 MetroLine{}<<"METRO_LIVE join live_signin=0x"<<std::hex<<live<<std::dec<<std::endl;
+                // Joining keeps the member name and password in the profile
+                // (XamProfileSaveWindowsLiveCredentials, export 0x23C: user, keep the password).
+                // Signing out and in again loads them (export 0x23D) and gives them to the
+                // two-factor app, which ends the console when there are none (90112ECC, walk run
+                // 51224058744).
+                if(live==0){
+                    const auto kept=run(kSaveWindowsLiveCreds,{0,1,0});
+                    MetroLine{}<<"METRO_LIVE join keep_windows_live_id=0x"<<std::hex<<kept<<std::dec<<std::endl;
+                }
                 // createprofile follows XamProfileCreate with the new profile's gamer picture
                 // (90104A68): XamWriteGamerTile (export 0x2F0) for the signed-in creating user
                 // (here user 0, once signed in), the dashboard's title FFFE07D1 and the picture
