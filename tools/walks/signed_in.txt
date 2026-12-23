@@ -39,6 +39,10 @@ back-2: B
 sign-in-or-out: down down A 8
 back-3: B
 avatar-store: up A restarted 5
+editor-1: A 12
+editor-2: A 8
+editor-3: right A 8
+editor-4: B 6
 
 [avatar]
 social: @social

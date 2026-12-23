@@ -9,7 +9,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from stage_system_ext_modules import library,modules
+from stage_metro_titles import title_library
+from stage_system_ext_modules import TITLES,library,modules
 
 ROOT=Path(__file__).resolve().parents[1]
 REQUIRED={"dash_17559.exe","dash_17559_xam.dll","dash_17559_hud.dll","dash_17559_bootanim.dll",
@@ -18,7 +19,7 @@ REQUIRED={"dash_17559.exe","dash_17559_xam.dll","dash_17559_hud.dll","dash_17559
           "rexgpu-xenos-vulkan.dll","rexapu-sdl3.dll","rexhid-sdl3.dll","rexui-sdl3.dll","sdl3.dll"}
 PROFILE_DLLS={f"dash_17559_{name}.dll" for name in ("signin","deviceselector","vk","gamerprofile","createprofile")}
 # The system extended partition's and the online system modules (stage_system_ext_modules.py).
-SYSTEM_DLLS={library(name).lower()+".dll" for name in modules()}
+SYSTEM_DLLS={library(name).lower()+".dll" for name in modules()}|{title_library(name)+".dll" for name in TITLES}
 # What Prepare Live.cmd and Launch Live.cmd need: the staging tools and the Live service.
 LIVE_SUPPORT=("tools/metro_live.py","tools/online_modules.py","tools/stage_system_ext_partition.py","tools/stage_system_aux_partition.py",
               "tools/stage_live_content.py","tools/stage_hdd_content.py","analysis/archives/system_update.json",

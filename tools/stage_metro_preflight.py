@@ -8,6 +8,7 @@ from stage_aot_host import write_exact
 from stage_metro_xam_aot import BINDINGS, rows, manifest
 from metro_bindings import original_inventory, header as retail_header
 from metro_kernel_variables import header as kernel_header
+from stage_metro_titles import header as titles_header
 from stage_metro_profile_modules import inventory as profile_inventory,preflight_header
 from metro_bindings import (VALUE_SLOTS, VARIABLE_ORDINAL, VARIABLE_SLOT,
                                       VARIABLE_THUNK_SLOT, VARIABLE_TARGET, verify_slots)
@@ -79,6 +80,7 @@ def stage(folder):
     write_exact(folder/"src/metro_preflight_bindings.hpp", bindings)
     write_exact(folder/"src/metro_retail_bindings.hpp", retail_header(original_inventory()))
     write_exact(folder/"src/metro_kernel_variables.hpp", kernel_header())
+    write_exact(folder/"src/metro_titles.hpp", titles_header())
     write_exact(folder/"src/metro_aot_preflight.cpp",
                 (ROOT/"tools/native/metro_aot_preflight.cpp").read_text())
     write_exact(folder/"src/metro_profile_proofs.hpp",preflight_header(profile_inventory()))

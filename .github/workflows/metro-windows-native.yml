@@ -78,7 +78,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lizardpeter/rexglue-sdk
-          ref: bbf7e25903b55bd8f3a38fb10c2cf3d3925567b6
+          ref: f73b28fb4253006b5401508d0b9043e049746c84
           path: build/sdk-source
           submodules: recursive
           fetch-depth: 0
@@ -121,18 +121,20 @@ jobs:
           python tools/stage_system_ext_partition.py --output build/system-ext-partition --receipt build/receipts/windows-system-ext-partition.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/stage_system_ext_modules.py --partition build/system-ext-partition --integrated build/fixed-imports/dash_17559 --lzx build/lzx_adapter.dll --receipt build/receipts/windows-system-ext-modules.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/stage_metro_titles.py stage build/fixed-imports/dash_17559
       - name: Set up persistent native compiler cache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           variant: sccache
-          key: metro-windows-amd64-vs2022-bbf7e25903b5
+          key: metro-windows-amd64-vs2022-f73b28fb4253
           max-size: 3G
       - name: Restore exact patched release SDK
         id: sdk_cache
         uses: actions/cache/restore@v4
         with:
           path: build/sdk-source/out/install/win-amd64
-          key: rexglue-metro-win64-vs2022-release-crtwarn-bbf7e25903b5
+          key: rexglue-metro-win64-vs2022-release-crtwarn-f73b28fb4253
       # MSVC marks read-only getenv calls in the portable runtime/probes as
       # deprecated. Keep the warnings visible, without promoting that category
       # to an error; all other compiler error policies remain unchanged.
@@ -172,6 +174,15 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           if ($status -ne 0) { exit $status }
+          foreach ($project in @(Get-ChildItem "$folder/titles/*/title_*_manifest.toml" -ErrorAction SilentlyContinue)) {
+            Push-Location $project.DirectoryName
+            & "$env:SDK/bin/rexglue.exe" --log-file codegen-detail.log codegen $project.Name *> codegen.log
+            $status = $LASTEXITCODE
+            Pop-Location
+            if ($status -ne 0) { Get-Content "$($project.DirectoryName)/codegen.log" -Tail 40; exit $status }
+            python tools/stage_metro_titles.py finish "$folder" --receipt build/receipts/windows-metro-titles.json
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           # The build's own code generation step comes first: it writes every generated source again,
           # so the probes below must follow it. They were lost that way in every package up to
           # f49fd0e4, whose XAM never told the host its interface was ready.

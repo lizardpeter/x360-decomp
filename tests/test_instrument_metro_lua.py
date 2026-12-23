@@ -11,6 +11,8 @@ import instrument_metro_lua as lua  # noqa: E402
 SOURCE = """#include "pch.h"
 \t// METRO_GUEST_PC 928E2C80
 \t// mflr r12
+\t// METRO_GUEST_PC 928E9AC8
+\t// mflr r12
 \t// METRO_GUEST_PC 928C9F60
 \t// li r3,0
 """
@@ -27,6 +29,10 @@ int main() {
   metro_lua_trace(memory, 0x100);
   put(0x208, 5);                                   // a table
   metro_lua_trace(memory, 0x100);
+  const char said[] = "Recalculating (new friends = 6).";
+  std::memcpy(memory + 0x400, said, sizeof said);
+  metro_lua_sentence(memory, 0x400, sizeof said - 1);
+  metro_lua_sentence(memory, 0x400, 13);           // too short to be one
 }
 """
 
@@ -34,7 +40,8 @@ int main() {
 class LuaTraceTest(unittest.TestCase):
     def test_the_function_is_probed_and_the_original_code_is_kept(self):
         text, hits = lua.insert(SOURCE)
-        self.assertEqual(hits, 1)
+        self.assertEqual(hits, 2)
+        self.assertIn("metro_lua_sentence(base, ctx.r4.u32, ctx.r5.u32);", text)
         self.assertTrue(text.startswith('#include "pch.h"\n'))
         self.assertIn("metro_lua_trace(base, ctx.r3.u32);", text)
         kept = iter(text.splitlines())
@@ -49,7 +56,8 @@ class LuaTraceTest(unittest.TestCase):
             subprocess.run(["c++", "-std=c++17", str(source), "-o", str(program)], check=True)
             out = subprocess.run([str(program)], env={"X360_METRO_LUA_TRACE": "1"}, check=True,
                                  capture_output=True, text=True).stderr
-        self.assertEqual(out, "METRO_LUA error no pag\nMETRO_LUA error <type 5>\n")
+        self.assertEqual(out, "METRO_LUA error no pag\nMETRO_LUA error <type 5>\n"
+                         "METRO_LUA text Recalculating (new friends = 6).\n")
 
 
 if __name__ == "__main__":

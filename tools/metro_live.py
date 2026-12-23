@@ -188,7 +188,8 @@ def environment(record: Path, intro: bool = False) -> dict[str, str]:
                 # Enhanced, opt-in (records/patches.tsv metro_unsigned_epix_home): the dashboard
                 # takes the service's home without Microsoft's signature.
                 "X360_METRO_UNSIGNED_EPIX": "1"})
-    env.pop("X360_METRO_INTRO", None)
+    for name in ("X360_METRO_INTRO", "X360_METRO_TITLE", "X360_METRO_LAUNCH_DATA"):
+        env.pop(name, None)
     if intro:
         env["X360_METRO_INTRO"] = "1"
     return env
@@ -197,19 +198,54 @@ def environment(record: Path, intro: bool = False) -> dict[str, str]:
 # The host's exit code when XAM asked for the dashboard to be started again
 # (metro_aot_boot.hpp, title_loader): a console does this in place, this program by a new start.
 RESTART_DASHBOARD = 77
+# Its exit code when the dashboard launched a title this program has the code of. The host leaves
+# the title and its launch data in <user root>/next-title. The value is where the title's image is,
+# under the system extended partition and under the inputs.
+START_TITLE = 78
+TITLES = {"AvatarEditor.xex": "20449700/AvatarEditor.xex"}
 
 
-def run_dashboard(start) -> int:
-    """start(first) until it ends for another reason. One that ends at once is not repeated."""
-    first = True
+def next_title(user_root: Path) -> tuple[str, str] | None:
+    """(title, launch data in hexadecimal digits) the last host left, once."""
+    path = user_root / "next-title"
+    if not path.exists():
+        return None
+    title, _, data = path.read_text().partition("\n")
+    path.unlink()
+    return (title, data.strip()) if title in TITLES else None
+
+
+def run_dashboard(start, wanted=lambda: None) -> int:
+    """start(first, title) until it ends for another reason. One that ends at once is not repeated.
+    A title that fails goes back to the dashboard, as on a console."""
+    first, title = True, None
     while True:
         begun = time.monotonic()
-        code = start(first)
-        if code != RESTART_DASHBOARD or time.monotonic() - begun < 15:
-            return code
-        print("The console went back to the dashboard: it is starting again. Xbox Video, Xbox Music "
-              "and games are programs of their own, which this one cannot run.", flush=True)
+        code = start(first, title)
         first = False
+        if title and code not in (0, RESTART_DASHBOARD, START_TITLE):
+            print(f"{title[0]} ended with code {code}: the dashboard is starting again.", flush=True)
+            title = None
+            continue
+        if code not in (RESTART_DASHBOARD, START_TITLE) or time.monotonic() - begun < 15:
+            return code
+        title = wanted() if code == START_TITLE else None
+        if title:
+            print(f"Starting {title[0]}.", flush=True)
+        else:
+            print("The console went back to the dashboard: it is starting again. Xbox Video, Xbox "
+                  "Music and games are programs of their own, which this one cannot run.", flush=True)
+
+
+def title_arguments(arguments: list[str], title: str) -> list[str]:
+    """The dashboard's arguments with the title as the program to start, staged beside it."""
+    root = next(Path(a.split("=", 1)[1]) for a in arguments if a.startswith("--title.game_root="))
+    target = root / "sep" / TITLES[title]
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(SYSTEM_EXT / TITLES[title], target)
+    entry = "sep\\" + TITLES[title].replace("/", "\\")
+    return [f"--title.entry={entry}" if a.startswith("--title.entry=") else a for a in arguments]
 
 
 def launch(exe: Path, arguments: list[str], intro: bool = False,
@@ -226,18 +262,22 @@ def launch(exe: Path, arguments: list[str], intro: bool = False,
     user_root = CONSOLE / "user"
     user_root.mkdir(exist_ok=True)
 
-    def start(first: bool) -> int:
+    def start(first: bool, title: tuple[str, str] | None) -> int:
         extra = console_arguments(user_root)
+        env = environment(record, intro and first)
+        program = arguments
+        if title:
+            program = title_arguments(arguments, title[0])
+            env.update({"X360_METRO_TITLE": title[0], "X360_METRO_LAUNCH_DATA": title[1]})
         with (ROOT / "metro-live.log").open("w" if first else "a") as log:
-            return subprocess.run([str(exe), *arguments, *extra], cwd=exe.parent,
-                                  env=environment(record, intro and first), stdout=log,
+            return subprocess.run([str(exe), *program, *extra], cwd=exe.parent, env=env, stdout=log,
                                   stderr=subprocess.STDOUT).returncode
 
     service = start_service()
     try:
         print("The dashboard is starting. It signs the profile in about 20 seconds after Home "
               "appears; F9 opens the Guide.", flush=True)
-        code = run_dashboard(start)
+        code = run_dashboard(start, lambda: next_title(user_root))
     finally:
         stop(service)
     print(f"Native host exit code: {code}. See metro-live.log and live-console\\live-service.log.")

@@ -9,8 +9,9 @@ recompiled cannot be loaded here, so every partition module the hosted boot reac
 recompiled with the dashboard: Xam.Community.xex (loaded by XAM at startup) and the modules the
 dashboard loads (its codecs, dashnui, closed captions, the NUI pregame and search), the
 Guide's two-factor sign-in app the Live logon loads, and the avatar mini creator a new profile
-opens. Modules that run as titles in the
-dashboard's place (AvatarEditor, BiometricSetup) are not part of this set.
+opens. AvatarEditor.xex, the Avatar Store and editor, runs as a title in the
+dashboard's place (TITLES): it is checked and staged here, tools/stage_metro_titles.py makes its
+library, and the host starts with it instead (metro_aot_boot.hpp, X360_METRO_TITLE). BiometricSetup is not part of this set.
 
 Each module is read from the staged partition (tools/stage_system_ext_partition.py, already
 checked against the system update catalog) and checked again here: source and decoded hashes,
@@ -78,6 +79,15 @@ SPECS = {
                                 "047c9e9c2ec552b8f787e452a328d9b693e4bc8a3656e3afcdc726ae7d09c856",
                                 0x90100000, 475136, 0x90104BB0, 143,
                                 {"xam.xex": 79, "xboxkrnl.exe": 7}),
+}
+
+# Titles of the partition, which run in the dashboard's place at its own address, as SPECS. They
+# are generated and linked apart from the dashboard's modules (tools/stage_metro_titles.py).
+TITLES = {
+    "AvatarEditor": ("4f322fe7b9956cf1faa74345b0c723b0ec92541d7b83655a3c823a3bdf4e2598",
+                     "82c18ac5e1ab14ede4a44e67836564cfc6c2ca8380dde8deaad4744b390c0417",
+                     0x92000000, 54738944, 0x920FEDB0, 7770,
+                     {"xam.xex": 174, "xboxkrnl.exe": 174}),
 }
 
 # Modules of the dashboard's flash the menus load, as SPECS: the Guide's Select Music player
@@ -152,7 +162,7 @@ ONLINE = {
 
 
 def spec(name: str) -> tuple:
-    return next(table[name] for table in (SPECS, FLASH, ONLINE) if name in table)
+    return next(table[name] for table in (SPECS, TITLES, FLASH, ONLINE) if name in table)
 
 
 def modules() -> list[str]:
@@ -231,7 +241,7 @@ def analysis_name(name: str) -> str:
 def codegen_partition_guard() -> tuple[str, str]:
     """The SDK codegen lines that route partition modules' XAM imports to the retail XAM: the
     exact image identity, and per image the exact thunk and ordinal of every import."""
-    images = [(name, spec(name)) for name in modules() if spec(name)[6].get("xam.xex")]
+    images = [(name, spec(name)) for name in modules() + list(TITLES) if spec(name)[6].get("xam.xex")]
     identities = [(f"binary.GetBaseAddress()==0x{s[2]:08X}u && binary.GetImageSize()=={s[3]}u && "
                    f"binary.GetEntryPoint()==0x{s[4]:08X}u") for _, s in images]
     condition = ("      // Exact system extended partition module identity and callable XAM slots.\n"
@@ -276,7 +286,7 @@ def module_bytes(partition: Path, name: str) -> bytes:
 def write_analysis(partition: Path, lzx: Path) -> None:
     """Commit-ready import tables of the partition modules (analysis/sep_*_17559/imports.tsv)."""
     exports = export_ordinals(partition, lzx)
-    for name in modules():
+    for name in modules() + list(TITLES):
         raw = module_bytes(partition, name)
         if sha(raw) != spec(name)[0]:
             raise ValueError(f"unexpected partition module {name}")
@@ -333,7 +343,7 @@ def integrated_manifest(text: str) -> str:
 def stage(partition: Path, folder: Path, lzx: Path) -> dict:
     exports = export_ordinals(partition, lzx)
     report = {"modules": {}}
-    for name in modules():
+    for name in modules() + list(TITLES):
         raw = module_bytes(partition, name)
         report["modules"][name] = verify(name, raw, lzx, exports)
         target = folder / "inputs" / input_path(name)

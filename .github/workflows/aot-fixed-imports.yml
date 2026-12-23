@@ -38,6 +38,7 @@ on:
       - 'tools/instrument_metro_ui.py'
       - 'tools/instrument_metro_webservice.py'
       - 'tools/instrument_metro_lua.py'
+      - 'tools/stage_metro_titles.py'
       - 'tools/instrument_metro_failures.py'
       - 'tools/instrument_metro_audio.py'
       - 'tools/stage_metro_intro.py'
@@ -128,7 +129,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lizardpeter/rexglue-sdk
-          ref: bbf7e25903b55bd8f3a38fb10c2cf3d3925567b6
+          ref: f73b28fb4253006b5401508d0b9043e049746c84
           path: build/sdk-source
           submodules: recursive
           fetch-depth: 0
@@ -156,7 +157,9 @@ jobs:
         run: python tools/stage_metro_profile_modules.py --integrated build/fixed-imports/dash_17559 --receipt build/receipts/profile-integration.json
       - name: Stage the system extended partition's executable modules
         if: inputs.profile_modules == true
-        run: python tools/stage_system_ext_modules.py --partition build/system-ext-partition --integrated build/fixed-imports/dash_17559 --lzx build/lzx_adapter.so --receipt build/receipts/system-ext-modules.json
+        run: |
+          python tools/stage_system_ext_modules.py --partition build/system-ext-partition --integrated build/fixed-imports/dash_17559 --lzx build/lzx_adapter.so --receipt build/receipts/system-ext-modules.json
+          python tools/stage_metro_titles.py stage build/fixed-imports/dash_17559
       - name: Set up pinned SDK's documented build toolchain
         uses: ./build/sdk-source/.github/actions/setup-toolchain
         with:
@@ -182,7 +185,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/sdk-source/out/install/linux-amd64
-          key: rexglue-linux-amd64-debug-release-bbf7e25903b5
+          key: rexglue-linux-amd64-debug-release-f73b28fb4253
       - name: Build corrected SDK
         if: steps.sdk_cache.outputs.cache-hit != 'true'
         working-directory: build/sdk-source
@@ -234,6 +237,14 @@ jobs:
           folder="$PWD/build/fixed-imports/dash_17559"
           python tools/verify_metro_profile_generated.py "$folder" --receipt build/receipts/profile-generated.json
           python tools/instrument_metro_failures.py "$folder" --receipt build/receipts/metro-failure-probes.json
+      - name: Generate the titles that run in the dashboard's place
+        if: inputs.profile_modules == true
+        run: |
+          folder="$PWD/build/fixed-imports/dash_17559"
+          for project in "$folder"/titles/*/title_*_manifest.toml; do
+            (cd "$(dirname "$project")" && "$SDK/bin/rexglue" --log-file codegen-detail.log codegen "$(basename "$project")" > codegen.log 2>&1) || { tail -40 "$(dirname "$project")/codegen.log"; exit 1; }
+          done
+          python tools/stage_metro_titles.py finish "$folder" --receipt build/receipts/metro-titles.json
       - name: Recover and instrument original Guide initialization and request path
         if: inputs.profile_modules == true
         run: |

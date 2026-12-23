@@ -23,6 +23,8 @@
 #include "metro_preflight_bindings.hpp"
 #include "metro_retail_bindings.hpp"
 #include "metro_kernel_variables.hpp"
+#include "metro_titles.hpp"
+#include <rex/platform/dynlib.h>
 #include "metro_bootanim_mapping.hpp"
 #include <rex/kernel/thread_registry.h>
 #include <chrono>
@@ -250,12 +252,32 @@ inline bool verify_retail_routes(rex::kernel::TitleRuntime& title,
     return passed == kRetailFunctionBindings.size();
 }
 
+// The same check for a title that runs in the dashboard's place. Its imports were matched to the
+// original XAM's exports when its code was generated; here every one has to be mapped.
+inline bool verify_title_routes(rex::kernel::TitleRuntime& title,
+                                const rex::kernel::XEXModule& image,
+                                const rex::kernel::XEXModule& xam, std::size_t expected) {
+    std::size_t passed=0, seen=0;
+    for (const auto& library : image.GetImportLibraries()) {
+        if (library.name!="xam") continue;
+        for (const auto& item : library.imports) {
+            ++seen;
+            const Binding binding{static_cast<std::uint16_t>(item.ordinal),item.thunk_address,
+                xam.GetExportAddress(static_cast<rex::u16>(item.ordinal)),item.value_address};
+            if (binding.thunk && binding.target &&
+                verify_live_binding(title,image,xam,binding,false)) ++passed;
+        }
+    }
+    MetroLine{}<<"METRO_TITLE_ROUTES passed="<<passed<<" seen="<<seen
+             <<" expected="<<expected<<std::endl;
+    return passed==seen && passed==expected;
+}
+
 // Observe all original kernel data imports. Only a verified target can be
 // relocated; no missing variable is supplied a fabricated value.
-template<std::size_t N>
 inline bool verify_kernel_variables(rex::kernel::TitleRuntime& title,
                                     const rex::kernel::XEXModule& image,
-                                    const std::array<KernelVariableBinding,N>& bindings,
+                                    std::span<const KernelVariableBinding> bindings,
                                     const char* module) {
     const auto kernel=title.GetModuleRegistry().FindKernelModule("xboxkrnl");
     if (!kernel) return false;
@@ -299,8 +321,8 @@ inline bool verify_kernel_variables(rex::kernel::TitleRuntime& title,
         if(valid)++passed;else if(unresolved)++unknown;else ++failures;
     }
     MetroLine{}<<"METRO_KERNEL_VARS module="<<module<<" mapped="<<passed
-             <<" unresolved="<<unknown<<" invalid="<<failures<<" expected="<<N<<std::endl;
-    return failures==0 && passed+unknown==N;
+             <<" unresolved="<<unknown<<" invalid="<<failures<<" expected="<<bindings.size()<<std::endl;
+    return failures==0 && passed+unknown==bindings.size();
 }
 
 // Explicit capability experiment. This is a hosted kernel variable, not an
@@ -345,6 +367,7 @@ struct EntryBinding {
     std::uint32_t xam_handle{};
     std::uint32_t intro_handle{};
     PPCFunc* intro_control{};
+    const MetroTitle* title{};  // null for the dashboard
 };
 inline EntryBinding entry;
 inline std::atomic<bool> attached{false};
@@ -393,6 +416,8 @@ inline void intro_control(PPCContext& ctx,rex::u8* base) {
 // project's Live service issued (services/live/accounts.py). XAM writes, obfuscates and signs the
 // profile itself. The offline XUID is kept in <user root>/live-profile so a later boot reuses it.
 namespace live_account {
+// Set when the sign-in below has ended, whatever it answered.
+inline std::atomic<bool> join_ended{false};
 inline constexpr rex::u32 kProfileCreate=0x816DC468, kGetCreationStatus=0x816D78A0,
     kCreateEnumerator=0x816DB860, kEnumerate=0x816D7860, kSaveAccountInfo=0x816DAFC8,
     kLoadAccountInfo=0x816DB020, kUserLogon=0x8199C630,
@@ -502,6 +527,7 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
         const rex::u64 online=be64(record.data()+0x28);
         auto worker=std::make_unique<rex::kernel::KernelThread>(runtime,0,0,
             [&runtime,xuid,online,member,password,new_profile]() -> int {
+                struct Ended { ~Ended(){join_ended.store(true,std::memory_order_release);} } ended;
                 auto* self=rex::kernel::KernelThread::GetCallingThread();
                 auto& guest=runtime.GetGuestMemory();
                 auto area=guest.Allocate(0x1000,16,rex::kernel::GuestProtect::kReadWrite,
@@ -596,6 +622,78 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
 }
 }  // namespace live_account
 
+// XAM's title loader (CXamTitleLoader, at 0x81A9F850). A launch counts itself at +0x2D8; 8169E120
+// then stores what to start at +0x350 and sets the event at +0x320 for the loader's own thread, which
+// this host does not run: it starts the title itself. A title that cannot start becomes a request for
+// the dashboard (816A0700). Those with code in this program (metro_titles.hpp) get a type 2 request,
+// which names the title (its ID at 8) as on a console. The host ends either way and
+// tools/metro_live.py starts it again, with the title in <user root>/next-title or the dashboard.
+namespace title_loader {
+inline constexpr rex::u32 kObject=0x81A9F850,kSequence=0x2D8,kRequested=0x320,kParameters=0x350;
+inline constexpr int kRestartDashboard=77,kStartTitle=78;
+inline constexpr rex::u32 kLaunchTitle=2,kLaunchDataMax=0x3FC,kSetLaunchData=0x8169F4A8;
+inline const char* next_title_file(){return "next-title";}
+inline rex::u32 word(rex::kernel::TitleRuntime& runtime,rex::u32 address) {
+    const auto value=runtime.GetGuestMemory().Load<rex::be_u32>(address);
+    return value?static_cast<rex::u32>(*value):0;
+}
+inline rex::u32 sequence(rex::kernel::TitleRuntime& runtime) {
+    const auto loader=word(runtime,kObject);
+    return loader?word(runtime,loader+kSequence):0;
+}
+inline bool requested(rex::kernel::TitleRuntime& runtime,rex::u32 started) {
+    const auto loader=word(runtime,kObject);
+    if (!loader || word(runtime,loader+kSequence)==started) return false;
+    rex::kernel::Pinned<rex::kernel::EventObject> event(
+        runtime.GetObjectTable().GetByAddress(loader+kRequested));
+    rex::u32 signaled=0;
+    if (event) event->Query(nullptr,&signaled);
+    if (!signaled) return false;
+    MetroLine{}<<"METRO_TITLE_LOADER request type="<<word(runtime,loader+kParameters)
+             <<" title="<<std::hex<<word(runtime,loader+kParameters+8)<<std::dec
+             <<" reason="<<word(runtime,loader+kParameters+0x34)<<std::endl;
+    return true;
+}
+// Leave the requested title and what the running one set with XamLoaderSetLaunchData (the loader's
+// object at +4: the size at 8, the data at 0xC) for the next start. Returns the exit code.
+inline int hand_over(rex::kernel::TitleRuntime& runtime) {
+    const auto loader=word(runtime,kObject);
+    const auto id=word(runtime,loader+kParameters+8);
+    if (word(runtime,loader+kParameters)!=kLaunchTitle) return kRestartDashboard;
+    for (const auto& title:kMetroTitles) {
+        if (title.id!=id) continue;
+        const auto data=word(runtime,loader+4), size=data?word(runtime,data+8):0;
+        const auto bytes=runtime.GetGuestMemory().GetReadOnlySpan(
+            data?word(runtime,data+0xC):0,size && size<=kLaunchDataMax?size:1);
+        std::ofstream out(REX_PATHS().user_root.Get()/next_title_file(),std::ios::trunc);
+        out<<title.file<<"\n";
+        if (bytes && size && size<=kLaunchDataMax)
+            out<<live_account::hex(reinterpret_cast<const rex::u8*>(bytes->data()),size);
+        out<<std::endl;
+        return out?kStartTitle:kRestartDashboard;
+    }
+    return kRestartDashboard;
+}
+// In the new title: give the original XAM the launch data back, on the title's own thread.
+inline bool restore_launch_data(rex::kernel::KernelThread* thread,const char* digits) {
+    std::vector<rex::u8> data;
+    for (const char* p=digits; p[0] && p[1]; p+=2)
+        data.push_back(static_cast<rex::u8>(std::stoul(std::string(p,2),nullptr,16)));
+    if (data.empty() || data.size()>kLaunchDataMax) return data.empty();
+    auto& memory=thread->GetRuntime().GetGuestMemory();
+    const auto block=memory.Allocate(0x400,16,rex::kernel::GuestProtect::kReadWrite,
+                                     rex::kernel::GuestHeap::kSystem);
+    if (!block) return false;
+    std::memcpy(memory.GetWritableSpan(*block,0x400)->data(),data.data(),data.size());
+    rex::u64 args[]={*block,data.size()};
+    const auto result=static_cast<rex::u32>(
+        entry.dispatcher->Execute(thread->GetThreadState(),kSetLaunchData,args,2));
+    (void)memory.Free(*block);
+    MetroLine{}<<"METRO_TITLE launch_data bytes="<<data.size()<<" result="<<result<<std::endl;
+    return result==0;
+}
+}  // namespace title_loader
+
 inline void startup(PPCContext& ctx, rex::u8* base) {
     auto* thread = rex::kernel::KernelThread::GetCallingThread();
     if (!thread || !thread->IsMainThread() || !entry.dashboard ||
@@ -680,44 +778,29 @@ inline void startup(PPCContext& ctx, rex::u8* base) {
     if (const char* account=std::getenv("X360_METRO_LIVE_ACCOUNT"); account && *account) {
         if (!live_account::provision(thread,account)) thread->Exit(1);
     }
+    if (entry.title) {
+        // On a console the member stays signed in while titles change. Here the title starts with
+        // a new XAM, so it waits for the same member's sign-in above.
+        if (const char* account=std::getenv("X360_METRO_LIVE_ACCOUNT"); account && *account)
+            for (int i=0; i<240 && !live_account::join_ended.load(std::memory_order_acquire); ++i)
+                rex::kernel::KernelThread::SleepFor(std::chrono::milliseconds(500));
+        if (const char* data=std::getenv("X360_METRO_LAUNCH_DATA"))
+            if (!title_loader::restore_launch_data(thread,data)) {
+                MetroLine{}<<"METRO_TITLE fail launch_data"<<std::endl;
+                thread->Exit(1);
+            }
+        MetroLine{}<<"METRO_TITLE pass entry "<<entry.title->file<<std::endl;
+    }
     attached.store(true, std::memory_order_release);
     MetroLine{} << "METRO_BOOT pass xam_attach\nMETRO_BOOT pass dashboard_entry" << std::endl;
     entry.dashboard(ctx, base);
 }
 
-// XAM's title loader (CXamTitleLoader, at 0x81A9F850). A launch counts itself at +0x2D8; 8169E120
-// then stores what to start at +0x350 and sets the event at +0x320 for the loader's own thread, which
-// this host does not run: it starts the dashboard itself. A title that cannot start becomes a request
-// for the dashboard (816A0700), and so is every request here, since no other title has code in this
-// program. kRestartDashboard asks tools/metro_live.py to start the dashboard again.
-namespace title_loader {
-inline constexpr rex::u32 kObject=0x81A9F850,kSequence=0x2D8,kRequested=0x320,kParameters=0x350;
-inline constexpr int kRestartDashboard=77;
-inline rex::u32 word(rex::kernel::TitleRuntime& runtime,rex::u32 address) {
-    const auto value=runtime.GetGuestMemory().Load<rex::be_u32>(address);
-    return value?static_cast<rex::u32>(*value):0;
-}
-inline rex::u32 sequence(rex::kernel::TitleRuntime& runtime) {
-    const auto loader=word(runtime,kObject);
-    return loader?word(runtime,loader+kSequence):0;
-}
-inline bool requested(rex::kernel::TitleRuntime& runtime,rex::u32 started) {
-    const auto loader=word(runtime,kObject);
-    if (!loader || word(runtime,loader+kSequence)==started) return false;
-    rex::kernel::Pinned<rex::kernel::EventObject> event(
-        runtime.GetObjectTable().GetByAddress(loader+kRequested));
-    rex::u32 signaled=0;
-    if (event) event->Query(nullptr,&signaled);
-    if (!signaled) return false;
-    MetroLine{}<<"METRO_TITLE_LOADER request type="<<word(runtime,loader+kParameters)
-             <<" reason="<<word(runtime,loader+kParameters+0x34)<<": starting the dashboard again"<<std::endl;
-    return true;
-}
-}  // namespace title_loader
 
 class App final : public rex::app::TitleApp {
 public:
-    App() : TitleApp("metro_boot", kPPCImageConfig) {}
+    App(const rex::ppc::PPCImage& image, const MetroTitle* running)
+        : TitleApp("metro_boot", image), running_(running) {}
 protected:
     rex::Result<void> OnTitleLaunch(rex::kernel::TitleRuntime& title) override {
         auto fail = [](const char* stage) -> rex::Result<void> {
@@ -728,14 +811,17 @@ protected:
         attached.store(false, std::memory_order_relaxed);
         intro_entered=false;intro_returned=false;intro_control_state=0;
         const char* option=std::getenv("X360_METRO_INTRO");
-        const bool with_intro=option && std::string_view(option)=="1";
+        const bool with_intro=!running_ && option && std::string_view(option)=="1";
+        const rex::u32 image_base=running_?running_->base:kDashBase,
+            image_size=running_?running_->size:kDashSize,
+            image_entry=running_?running_->entry_point:kDashEntry;
         intro_control_completion.reset();
         if (with_intro) {
             intro_control_completion=rex::platform::Event::CreateManualResetEvent(false);
             if (!intro_control_completion) return fail("intro_completion_event");
         }
         auto& paths = title.GetTitlePaths();
-        if (paths.game_root.Get().empty() || paths.entry.Get() != "dash.xex" ||
+        if (paths.game_root.Get().empty() || paths.entry.Get() != (running_ ? running_->entry : "dash.xex") ||
             paths.game_writable.Get()) return fail("input_settings");
         if (!mount_flash(title)) return fail("flash_mount");
         MetroLine{} << "METRO_BOOT pass flash_mount" << std::endl;
@@ -755,8 +841,8 @@ protected:
         if (!executable) return fail("dashboard_handle");
         auto dash = title.GetObjectTable().Get<rex::kernel::ModuleObject>(*executable);
         auto* dx = dash ? dash->GetXEX() : nullptr;
-        if (!dx || dx->GetBaseAddress() != kDashBase || dx->GetImageSize() != kDashSize ||
-            dx->GetEntryPoint() != kDashEntry) return fail("dashboard_identity");
+        if (!dx || dx->GetBaseAddress() != image_base || dx->GetImageSize() != image_size ||
+            dx->GetEntryPoint() != image_entry) return fail("dashboard_identity");
         if (find_retail_xam(registry)) return fail("unexpected_preloaded_xam");
         const auto loaded = registry.LoadUserModule(kXamPath, false);
         if (!loaded || !*loaded) return fail("xam_load");
@@ -771,22 +857,30 @@ protected:
         if (!xx || xx->GetBaseAddress() != kXamBase || xx->GetImageSize() != kXamSize ||
             xx->GetEntryPoint() != kXamEntry || !xam->user.is_dll_module ||
             !xam->hmodule_ptr || !title.FindFunction(kXamEntry)) return fail("xam_identity");
-        if (!verify_kernel_variables(title,*dx,kDashKernelVariables,"dash") ||
+        if (!verify_kernel_variables(title,*dx,running_?running_->kernel_variables:
+                std::span<const KernelVariableBinding>(kDashKernelVariables),running_?running_->file:"dash") ||
             !verify_kernel_variables(title,*xx,kXamKernelVariables,"xam")) return fail("kernel_variables");
         if (!prepare_hosted_heap_flag(title)) return fail("hosted_heap_flag");
         if (!guide_hardware_experiment(title)) return fail("guide_hardware_experiment");
-        if (!verify_retail_routes(title, *dx, *xx)) return fail("retail_export_mapping");
-        if (!verify_live_binding(title, *dx, *xx, kXamDataBinding, true))
-            return fail("data_mapping");
+        if (running_) {
+            if (!verify_title_routes(title, *dx, *xx, running_->xam_imports))
+                return fail("title_export_mapping");
+        } else {
+            if (!verify_retail_routes(title, *dx, *xx)) return fail("retail_export_mapping");
+            if (!verify_live_binding(title, *dx, *xx, kXamDataBinding, true))
+                return fail("data_mapping");
+            for (const auto& other:kMetroTitles) title.AllowTitleLaunch(other.id);
+        }
         if (!title.SelectRetailXam(*loaded) ||
             title.FindGuestModule("xam.xex") != *loaded ||
             title.FindGuestModule("flash:\\xam.xex") != *loaded ||
             registry.FindKernelModule("xam") != kernel) return fail("dynamic_xam_identity");
         MetroLine{} << "METRO_BOOT pass dynamic_xam_identity" << std::endl;
-        const auto original = title.FindFunction(kDashEntry);
+        const auto original = title.FindFunction(image_entry);
         auto* dispatcher = dx->GetFunctionDispatcher();
         if (!original || !dispatcher || *original == &startup) return fail("entry_binding");
         entry = {*original, dispatcher, xam->hmodule_ptr};
+        entry.title = running_;
         if (with_intro) {
             if (!metro_intro::load(title,&entry.intro_handle))return fail("intro_mapping");
             auto control=title.FindFunction(metro_intro::kControl);
@@ -801,7 +895,7 @@ protected:
             if (dash->user.stack_size<256u*1024u)dash->user.stack_size=256u*1024u;
             MetroLine{}<<"METRO_INTRO pass prepared diagnostic_flags=0"<<std::endl;
         }
-        if (!dispatcher->SetFunction(kDashEntry, &startup)) return fail("entry_install");
+        if (!dispatcher->SetFunction(image_entry, &startup)) return fail("entry_install");
         MetroLine{} << "METRO_BOOT pass mapped" << std::endl;
         return rex::Ok();
     }
@@ -850,7 +944,7 @@ protected:
             if (dash_seen && !restarting &&
                 title_loader::requested(GetTitleRuntime(),launch_sequence)) {
                 restarting=true;
-                rex::app::RequestShutdown(title_loader::kRestartDashboard);
+                rex::app::RequestShutdown(title_loader::hand_over(GetTitleRuntime()));
             }
             if (dash_seen && frames<dash_baseline) {
                 // A driver reset creates a new counter generation. Do not
@@ -882,10 +976,32 @@ protected:
         MetroLine{} << "METRO_BOOT guest_exit" << std::endl;
         rex::app::RequestShutdown(1);
     }
+private:
+    const MetroTitle* running_;
 };
 
 inline int run(const rex::CLIArgList& args) {
-    App app;
+    // X360_METRO_TITLE starts a title in the dashboard's place. Its code is in a library of its own;
+    // the modules it loads, XAM first, are the ones this program registers for the dashboard.
+    rex::ppc::PPCImage image=kPPCImageConfig;
+    const MetroTitle* running=nullptr;
+    static rex::platform::DynamicLibrary library;
+    if (const char* wanted=std::getenv("X360_METRO_TITLE"); wanted && *wanted) {
+        for (const auto& title:kMetroTitles)
+            if (std::string_view(wanted)==title.file) running=&title;
+        using GetImage=const rex::ppc::PPCImage* (*)();
+        GetImage get=nullptr;
+        if (running && library.LoadNamed(running->library,rex::platform::SymbolResolution::kImmediate))
+            get=reinterpret_cast<GetImage>(library.GetRawSymbol("ReXGetModuleImage"));
+        const auto* found=get?get():nullptr;
+        if (!found || found->image_base!=running->base || found->image_size!=running->size) {
+            MetroLine{}<<"METRO_TITLE fail library "<<wanted<<std::endl;
+            return 1;
+        }
+        image=*found;
+        image.register_modules=kPPCImageConfig.register_modules;
+    }
+    App app(image,running);
     if (app.Init(args) && app.LaunchTitle()) app.Run();
     return app.Shutdown();
 }

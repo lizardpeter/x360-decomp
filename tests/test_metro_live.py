@@ -108,16 +108,42 @@ class MetroLiveTest(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "tools"))
         import metro_live
         header = (ROOT / "tools/native/metro_aot_boot.hpp").read_text()
-        self.assertIn(f"kRestartDashboard={metro_live.RESTART_DASHBOARD};", header)
-        def run(codes, seconds):
+        self.assertIn(f"kRestartDashboard={metro_live.RESTART_DASHBOARD},"
+                      f"kStartTitle={metro_live.START_TITLE};", header)
+        def run(codes, seconds, wanted=lambda: None):
             asked, times = [], iter(t for n in range(9) for t in (n * 100, n * 100 + seconds))
             with mock.patch.object(metro_live.time, "monotonic", lambda: next(times)), \
                     contextlib.redirect_stdout(io.StringIO()):
-                code = metro_live.run_dashboard(lambda first: (asked.append(first), codes.pop(0))[1])
+                code = metro_live.run_dashboard(lambda first, title: (
+                    asked.append((first, title[0]) if title else first), codes.pop(0))[1], wanted)
             return code, asked
         self.assertEqual(run([77, 77, 0], 60), (0, [True, False, False]))
         self.assertEqual(run([1], 60), (1, [True]))
         self.assertEqual(run([77, 0], 3), (77, [True]))
+        editor = ("AvatarEditor.xex", "00")
+        self.assertEqual(run([78, 77, 0], 60, lambda: editor), (0, [True, (False, editor[0]), False]))
+        # A title that crashes, even at once, goes back to the dashboard.
+        self.assertEqual(run([78, -11, 0], 60, lambda: editor), (0, [True, (False, editor[0]), False]))
+
+    def test_a_title_starts_in_the_dashboards_place(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import metro_live
+        user, inputs, partition = (self.folder / n for n in ("u", "in", "ext"))
+        for folder in (user, inputs, partition / "20449700"):
+            folder.mkdir(parents=True)
+        (partition / "20449700" / "AvatarEditor.xex").write_bytes(b"XEX2")
+        (user / "next-title").write_text("AvatarEditor.xex\n0011\n")
+        self.assertEqual(metro_live.next_title(user), ("AvatarEditor.xex", "0011"))
+        self.assertIsNone(metro_live.next_title(user))
+        (user / "next-title").write_text("Other.xex\n\n")
+        self.assertIsNone(metro_live.next_title(user))
+        with mock.patch.object(metro_live, "SYSTEM_EXT", partition):
+            changed = metro_live.title_arguments(
+                [f"--title.game_root={inputs}", "--title.entry=dash.xex", "--x=1"], "AvatarEditor.xex")
+        self.assertEqual(changed[1:], ["--title.entry=sep\\20449700\\AvatarEditor.xex", "--x=1"])
+        self.assertEqual((inputs / "sep/20449700/AvatarEditor.xex").read_bytes(), b"XEX2")
+        self.assertIn('"' + changed[1].split("=")[1].replace("\\", "\\\\") + '"',
+                      __import__("stage_metro_titles").header())
 
     def test_layout_choice(self):
         self.stage()

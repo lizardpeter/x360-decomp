@@ -7,7 +7,8 @@ error: a page then shows an empty list and nothing says why (the Friends page, w
 928E2C80, which every error passes with its message on top of the stack). The original instructions
 are untouched, and nothing is written unless X360_METRO_LUA_TRACE is set. The scripts' print cannot
 be followed the same way: the retail linker made it one empty function with many others (928C9F60),
-whose callers pass something else than a script (walk run 51204131984 crashed reading it).
+whose callers pass something else than a script (walk run 51204131984 crashed reading it). The
+sentences they pass to it are made first, by luaS_newlstr (928E9AC8), and those are written too.
 """
 import argparse
 import json
@@ -15,7 +16,7 @@ from pathlib import Path
 
 from instrument_metro_heap import MARKER
 
-ERROR = 0x928E2C80
+ERROR, NEW_STRING = 0x928E2C80, 0x928E9AC8
 STAMP = "// METRO_LUA_TRACE_INSERTED"
 # lua_State: the stack's top at 8. A value is 16 bytes with its type at 8 (4 a string); a string's
 # length is at 0xC and its text at 0x10.
@@ -25,7 +26,7 @@ HELPER = STAMP + """
 #include <cstdio>
 #include <cstdlib>
 #include <string>
-static void metro_lua_trace(const std::uint8_t* base, std::uint32_t state) {
+[[maybe_unused]] static void metro_lua_trace(const std::uint8_t* base, std::uint32_t state) {
   static const bool wanted = std::getenv("X360_METRO_LUA_TRACE") != nullptr;
   static std::atomic<unsigned> lines{0};
   if (!wanted || lines.fetch_add(1, std::memory_order_relaxed) >= 3000) return;
@@ -43,6 +44,19 @@ static void metro_lua_trace(const std::uint8_t* base, std::uint32_t state) {
     if (static_cast<unsigned char>(c) < 32) c = ' ';
   std::fprintf(stderr, "METRO_LUA error %s\\n", text.c_str());
 }
+[[maybe_unused]] static void metro_lua_sentence(const std::uint8_t* base, std::uint32_t at, std::uint32_t size) {
+  static const bool wanted = std::getenv("X360_METRO_LUA_TRACE") != nullptr;
+  static std::atomic<unsigned> lines{0};
+  if (!wanted || size < 24 || size > 400) return;
+  const std::string text(reinterpret_cast<const char*>(base + at), size);
+  unsigned spaces = 0;
+  for (const char c : text) {
+    if (static_cast<unsigned char>(c) < 32 || static_cast<unsigned char>(c) > 126) return;
+    spaces += c == ' ';
+  }
+  if (spaces < 3 || lines.fetch_add(1, std::memory_order_relaxed) >= 6000) return;
+  std::fprintf(stderr, "METRO_LUA text %s\\n", text.c_str());
+}
 """
 
 
@@ -53,8 +67,11 @@ def insert(source: str) -> tuple[str, int]:
     for line in source.splitlines(keepends=True):
         out.append(line)
         marker = MARKER.fullmatch(line.rstrip("\r\n"))
-        if marker and int(marker[2], 16) == ERROR:
-            out.append(f"{marker[1]}metro_lua_trace(base, ctx.r3.u32);\n")
+        call = {ERROR: "metro_lua_trace(base, ctx.r3.u32)",
+                NEW_STRING: "metro_lua_sentence(base, ctx.r4.u32, ctx.r5.u32)"}.get(
+                    int(marker[2], 16)) if marker else None
+        if call:
+            out.append(f"{marker[1]}{call};\n")
             hits += 1
     if not hits:
         return source, 0
@@ -73,8 +90,8 @@ def instrument(directory: Path) -> dict:
         if hits:
             pending[path] = text
             found += hits
-    if found != 1:
-        raise ValueError(f"expected luaG_errormsg once, found {found}")
+    if found != 2:
+        raise ValueError(f"expected luaG_errormsg and luaS_newlstr once each, found {found}")
     for path, text in pending.items():
         path.write_text(text)
     return {"entries": found}

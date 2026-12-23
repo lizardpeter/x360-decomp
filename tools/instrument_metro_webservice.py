@@ -45,6 +45,8 @@ RUNS = (
     # The dashboard's own Xbox.User.GetFriends and the call it makes the enumerator with
     (0x929036F8, 0x92903978),
     (0x9288D1E8, 0x9288D348),
+    # The state table made for one friend: its flags are in r4
+    (0x929023D0, 0x92902780),
 )
 STARTS = {start for run in RUNS for start in run[:-1]}
 # Reset and set of the "title signed in" event at 81A83018, from inside larger table entries.
