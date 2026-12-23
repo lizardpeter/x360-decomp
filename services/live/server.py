@@ -358,6 +358,8 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
                 answer = userservices.enum_subscriptions(body[:length])
             elif path == userservices.TITLE_STRINGS:
                 answer = userservices.title_strings(body[:length])
+            elif path == userservices.VET_STRINGS:
+                answer = userservices.vet_strings(body[:length])
             elif path == userservices.AVATAR_ASSETS:
                 answer = userservices.avatar_assets(body[:length])
             elif path == userservices.ENUM_ACHIEVEMENTS:
@@ -365,7 +367,7 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
             elif path == userservices.WRITE_FILE:
                 answer = userservices.write_file(body[:length])
             elif path == userservices.SYNC_ACHIEVEMENTS:
-                answer = userservices.sync_achievements(body[:length])
+                answer = userservices.sync_achievements(body[:length], STATE)
             elif path == userservices.VALIDATE_AVATAR:
                 answer = userservices.validate_avatar(body[:length])
             elif path == userservices.SYNC_AVATAR_ASSETS:

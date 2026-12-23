@@ -6,8 +6,9 @@ it ("body{t:item,...}[?{t:item,...}[ListMetadata{...}[ListVersion{t:uint,...},..
 Hive value there is no address: My Pins and the Activity Feed waited for ever and Bing's search
 box answered 80004005 (walk run 50994384398). The names and members below are the originals' own.
 
-What a new member of this service has is mostly nothing: no friends' beacons, no activity, no
-cloud saves, no registered consoles. Pins are real and kept in state/lists-<xuid>.json. There is no
+What a new member of this service has is mostly nothing: no feed, no cloud saves, no registered
+consoles. Pins are real and kept in state/lists-<xuid>.json; so are beacons and what members and
+their friends play (beacons.py). There is no
 catalogue behind the store and search, so queries there find nothing. A request for anything else
 is refused (404) and logged.
 
@@ -30,6 +31,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 from xml.sax.saxutils import escape
 
+import beacons
 import epix
 
 LOG = logging.getLogger("live.rest")
@@ -177,6 +179,57 @@ def details(method, match, query, body, state):
     return {"Items": items, "Totals": []}
 
 
+def number(query: dict, name: str, default: int | None = None) -> int:
+    if name not in query and default is not None:
+        return default
+    return int(query[name][0])
+
+
+def beacon_titles(method, match, query, body, state):
+    if "view" not in query:
+        return beacons.beacon_list(int(match["xuid"]), state)
+    if query["view"] != ["allBeaconable"]:
+        raise RestError("400 Bad Request", f"view {query['view']}")
+    return beacons.titles(number(query, "skipItems", 0), number(query, "maxItems", beacons.MAX_TITLES))
+
+
+def beacon(method, match, query, body, state):
+    xuid, title = int(match["xuid"]), int(match["title"])
+    if method == "PUT":
+        try:
+            beacons.set_beacon(xuid, title, str(body.get("beaconText") or ""), state)
+        except beacons.BeaconError as error:
+            raise RestError("403 Forbidden", str(error)) from error
+        return {}
+    if method == "DELETE":
+        if not beacons.remove_beacon(xuid, title, state):
+            raise RestError("404 Not Found", "no such beacon")
+        return {}
+    for entry in beacons.beacon_list(xuid, state)["beaconList"]:
+        if entry["titleId"] == title:
+            return entry
+    raise RestError("404 Not Found", "no such beacon")
+
+
+def played_titles(method, match, query, body, state):
+    """My Activity (view=mytitles), one title's counts (titleId), or What's Hot."""
+    xuid = int(match["xuid"])
+    if "titleId" in query:
+        return beacons.title_count(xuid, number(query, "titleId"), state)
+    if "view" not in query:
+        return beacons.friends_titles(xuid, state)
+    if query["view"] != ["mytitles"]:
+        raise RestError("400 Bad Request", f"view {query['view']}")
+    return beacons.my_titles(xuid, state)
+
+
+def playing_friends(method, match, query, body, state):
+    """The friends who play one title (the Guide), or those with beacons (the Social page)."""
+    if "title" in query:
+        return beacons.title_friends(int(match["xuid"]), number(query, "title"), state)
+    return beacons.friends_beacons(int(match["xuid"]), state)
+
+
 def fixed(answer: dict):
     return lambda method, match, query, body, state: answer
 
@@ -191,8 +244,12 @@ ROUTES = [(re.compile(pattern), methods, handler) for pattern, methods, handler 
     # No catalogue: a query finds nothing.
     (rf"(?i:/media/{LOCALE}/(?:browse|related|crossMediaGroupSearch|Recommendations))", ("GET",),
      fixed({"Items": [], "Totals": []})),
-    (USER + r"/beacons/titles", ("GET",), fixed({"beaconList": []})),
-    (r"/social/jumpin" + USER + r"/friends", ("GET",), fixed({"friendWithBeaconsList": []})),
+    (USER + r"/beacons/titles", ("GET",), beacon_titles),
+    (USER + r"/beacons/titles/(?P<title>\d+)", ("GET", "PUT", "DELETE"), beacon),
+    (USER + r"/beacons/titles/\d+/defaultText", ("GET",),
+     fixed({"defaultBeaconText": beacons.DEFAULT_TEXT})),
+    (r"/social/jumpin" + USER + r"/titles", ("GET",), played_titles),
+    (r"/social/jumpin" + USER + r"/friends", ("GET",), playing_friends),
     (r"(?:/preview)?(?:/users/[^/]+)?/activity/(?:history|people/[^/]+/feed)(?:/.*)?", ("GET",),
      fixed({"numItems": 0, "activityItems": [], "contToken": ""})),
     (r"/storage" + USER + r"/savedgames", ("GET",),

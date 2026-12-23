@@ -51,7 +51,6 @@ class TestRest(unittest.TestCase):
     def test_empty_services(self):
         user = "/users/xuid(2811234567890123)"
         for target, member in ((f"{user}/beacons/titles", "beaconList"),
-                               (f"/social/jumpin{user}/friends", "friendWithBeaconsList"),
                                (f"{user}/activity/history?numItems=10", "activityItems"),
                                ("/media/en-US/browse?q=halo", "Items"),
                                (f"/storage{user}/savedgames/titles", "titles")):

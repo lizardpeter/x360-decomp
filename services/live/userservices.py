@@ -86,6 +86,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+import beacons
 import epix
 import friends
 
@@ -191,12 +192,13 @@ SYNC_ACHIEVEMENTS = b"/xstats/syncachievements.ashx"
 SERVICES[SYNC_ACHIEVEMENTS] = "23"
 
 
-def sync_achievements(body: bytes) -> bytes:
+def sync_achievements(body: bytes, state: Path | None = None) -> bytes:
     if len(body) < AVATAR_ASSETS_REQUEST.size:
         raise UserServiceError(f"syncachievements request of {len(body)} bytes")
     title, xuid, version, _, _, count = AVATAR_ASSETS_REQUEST.unpack_from(body)
     if count:
         raise UserServiceError(f"{count} achievements to store, which this service cannot do yet")
+    beacons.started(xuid, title, state)
     LOG.info("achievements of %016X in title %08X: none, version %d", xuid, title, version)
     return struct.pack("<QHH", version, 0, 0)
 
@@ -288,6 +290,28 @@ def title_strings(body: bytes) -> bytes:
         text = (name + "\0").encode("utf-16-le") if name else b""
         answer += struct.pack("<H", len(text)) + text + bytes(len(text))
     return answer
+
+
+# Ordinal 0x801, "xon/2": {u32, u32, u16 length of the locale, u16 count, the locale, then per string
+# u16 length and the characters} -> {u16 count, u32 per string}. XStringVerify asks whether a text may
+# be shown to others: a negative HRESULT refuses it. The service has no list of words and its members
+# are on their own console, so every text is allowed.
+VET_STRINGS = b"/msgserver/vetstring2.ashx"
+SERVICES[VET_STRINGS] = "2"
+
+
+def vet_strings(body: bytes) -> bytes:
+    try:
+        _, _, locale, count = struct.unpack_from("<IIHH", body)
+        at = 12 + locale
+        for _ in range(count):
+            at += 2 + 2 * struct.unpack_from("<H", body, at)[0]
+    except struct.error as error:
+        raise UserServiceError(f"vetstring2 request of {len(body)} bytes: {error}") from error
+    if at != len(body):
+        raise UserServiceError(f"vetstring2 request of {len(body)} bytes, read to {at}")
+    LOG.info("%d texts to check: allowed", count)
+    return struct.pack("<H", count) + bytes(4 * count)
 
 
 def member(body: bytes, size: int, what: str) -> int:

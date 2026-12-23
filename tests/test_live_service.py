@@ -589,7 +589,8 @@ class PresenceTest(unittest.TestCase):
 
     def test_achievements(self):
         asked = bytes.fromhex("d1074d58290a3b66b9bd09000000000000000000000000000000")
-        self.assertEqual(userservices.sync_achievements(asked), bytes(12))
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(userservices.sync_achievements(asked, Path(folder)), bytes(12))
         self.assertEqual(userservices.enum_achievements(bytes.fromhex(
             "e607534d617422474c3509009bf082b000f00900000000000400")), bytes(2))
         with self.assertRaises(userservices.UserServiceError):

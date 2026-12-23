@@ -82,6 +82,25 @@ right-1: right 3
 right-2: right 3
 right-3: right 3
 
+# After the Avatar Editor's session, so the member has played something.
+[activity]
+social: @social
+my-activity: left left left down A 14
+my-title: A 12
+back-1: B
+whats-hot: RB 10
+hot-title: A 12
+back-2: B
+my-beacons: LB LB 10
+titles: A 12
+set-beacon: A 15
+comment: A 8
+comment-closed: B
+set: down down A 15
+my-beacons-again: 5
+back-3: B B
+social-again: @social 12
+
 [games]
 games: @games
 first: A 10
