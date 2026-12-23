@@ -255,7 +255,10 @@ CONSOLE_ADDRESS = bytes([10, 36, 0, 100])
 EPIX_ROOT = "https://manifest.xboxlive.com/epix/"
 EPIX_MANIFEST_PATH = "$locale/"
 LIVE_HIVE: dict[str, str] = {"SOMRevision": "", "EpixXManUriRoot": EPIX_ROOT,
-                             "EpixXManManifestUriPath": EPIX_MANIFEST_PATH, **rest.HIVE}
+                             "EpixXManManifestUriPath": EPIX_MANIFEST_PATH,
+                             # The parties page's own default, which its script cannot take when
+                             # the console knows of no value (PartiesDataProvider.lua:177).
+                             "EpixPartyRefreshMinDelayInSeconds": "60", **rest.HIVE}
 
 
 def online_manifest_revision(path: str) -> int:

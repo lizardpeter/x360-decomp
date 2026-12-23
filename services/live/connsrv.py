@@ -19,8 +19,9 @@ with 304 and 105 with 306, all like the connect reply; 102 (subscribe) with 303 
                   XUID it is about (CsDataObjectSpecifier). The size is the most it may take.
   data object     the same 16 bytes, with its own size (header included), then u32 (unread) and the
                   data, in the Connection Server's own schemas (17559 81A903E8)
-  basic presence  type 0x3E9, schema ordinal 1: the 16-byte gamertag, u32 state, u32 time in seconds
-                  from 2003 (81AC6628), the 8-byte session id, u32 title id. The XUID in the record is
+  basic presence  type 0x3E9, schema ordinal 1: the 16-byte gamertag, u32 title id, u32 time in
+                  seconds from 2003 (81AC6628), the 8-byte session id, u32 state (818D3E04 reads the
+                  title from the record's +0x18 and the state from +0x28). The XUID in the record is
                   marked as not sent (81CBF714); it is copied from the object.
   rich presence   type 0x3EB, schema ordinal 5: u16 count, that many u16 characters. The reader takes
                   count / 2 of them (81AC67F0), so the text is followed by as many zeros.
@@ -76,8 +77,8 @@ def reply(kind: int, request: tuple[int, ...], body: bytes) -> bytes:
 def presence_data(kind: int, member: dict) -> bytes:
     if kind == BASIC_PRESENCE:
         seen = int(time.time()) if member["state"] else member["seen"]
-        return struct.pack("<16sII8sI", member["gamertag"].encode("ascii"), member["state"],
-                           max(seen - EPOCH, 0), bytes(8), int(member["title"], 16))
+        return struct.pack("<16sII8sI", member["gamertag"].encode("ascii"),
+                           int(member["title"], 16), max(seen - EPOCH, 0), bytes(8), member["state"])
     text = member["activity"][:MAX_TEXT].encode("utf-16-le")
     return struct.pack("<H", len(text)) + text + bytes(len(text))
 

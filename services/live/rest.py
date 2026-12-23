@@ -42,8 +42,6 @@ HIVE = {
     # Dash.Search's built-in default for this value ends in /media too.
     "SearchDataURL": "https://eds.xboxlive.com/media",
     "SearchDataAnonymousURL": "https://eds.xboxlive.com/media",
-    # The parties page asks for this one; 60 is the default its script uses without Live.
-    "EpixPartyRefreshMinDelayInSeconds": "60",
     "LiveServiceUrl.beacons": "https://beacons.xboxlive.com",
     "LiveServiceUrl.socialaggregation": "https://social.xboxlive.com",
     "LiveServiceUrl.activity": "https://activity.xboxlive.com",

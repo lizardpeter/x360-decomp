@@ -38,11 +38,18 @@ activity: down A 10
 back-2: B
 sign-in-or-out: down down A 8
 back-3: B
-avatar-store: up A restarted 5
-editor-1: A 12
-editor-2: A 8
-editor-3: right A 8
-editor-4: B 6
+
+# The Avatar Store is a title of its own: the launcher starts it in the dashboard's place.
+[avatar-store]
+social: @social
+avatar-store: down down A restarted 5
+editor-1: 15
+editor-2: A 10
+editor-3: right A 10
+editor-4: down A 10
+back-1: B 6
+back-2: B 6
+back-3: B 10
 
 [avatar]
 social: @social

@@ -527,7 +527,7 @@ class PresenceTest(unittest.TestCase):
             self.assertEqual(struct.unpack_from("<iI", answer, 24), (0, 2))
             size, kind, _, who = connsrv.OBJECT.unpack_from(answer, 32)
             self.assertEqual((size, kind, who), (20 + 36, connsrv.BASIC_PRESENCE, xuid))
-            name, state, _, _, title = struct.unpack_from("<16sII8sI", answer, 52)
+            name, title, _, _, state = struct.unpack_from("<16sII8sI", answer, 52)
             self.assertEqual((name.rstrip(b"\0"), state, title), (b"CobaltFerret", 3, 0x4D5307E6))
             count = struct.unpack_from("<H", answer, 32 + size + 20)[0]
             text = answer[32 + size + 22:]
