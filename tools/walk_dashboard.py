@@ -29,6 +29,9 @@ KEYS = {"up": "w", "down": "s", "left": "a", "right": "d", "A": "space", "B": "B
         "start": "F10", "guide": "F9"}
 # "hub" leaves whatever is open, by B or the Guide button, until the hub's tabs show again.
 RESTARTED = "restarted"
+# "slow" holds the keys of the rest of the session longer: with several avatars on the screen the
+# software renderer's frame outlasts the usual hold and the page misses keys (run 51218335706).
+SLOW = "slow"
 HUB = "hub"
 # "@settings" goes to that hub page, reading which tab is lit after every press: a bumper press
 # is lost now and then (run 51127576624 took the apps page for the settings).
@@ -63,7 +66,7 @@ def parse(text: str) -> list[tuple[str, list[tuple[str, list[str], float]]]]:
         if not colon or not sessions or not re.fullmatch(r"[a-z0-9-]+", name):
             raise ValueError(f"line {number}: expected 'name: keys [seconds]' in a session")
         for word in words:
-            if word not in KEYS and word not in (HUB, RESTARTED) and \
+            if word not in KEYS and word not in (HUB, RESTARTED, SLOW) and \
                     word[1:] not in (TABS if word[0] == "@" else ()):
                 raise ValueError(f"line {number}: unknown key {word}")
         if name in [step[0] for step in sessions[-1][1]]:
@@ -116,6 +119,10 @@ class Session:
             env=env, stdout=(out / "launcher.log").open("w"), stderr=subprocess.STDOUT)
         self.host = None
         self.window = None
+        self.hold = 0.28
+
+    def slow(self) -> None:
+        self.hold = 0.8
 
     def alive(self) -> bool:
         return self.host is not None and Path(f"/proc/{self.host}/exe").exists() and \
@@ -168,9 +175,9 @@ class Session:
     def press(self, key: str) -> None:
         # Held across a software-rendered frame, short of the repeat (capture_metro_boot.sh).
         subprocess.run(["xdotool", "keydown", KEYS[key]], check=False)
-        time.sleep(0.28)
+        time.sleep(self.hold)
         subprocess.run(["xdotool", "keyup", KEYS[key]], check=False)
-        time.sleep(0.6)
+        time.sleep(max(0.6, 2 * self.hold))
 
     def open_guide(self) -> None:
         """Press the Guide button and wait for the Guide itself: how long it takes to come up
@@ -312,7 +319,7 @@ def main() -> int:
                             session.go_to(key[1:])
                             continue
                         {HUB: session.hub, "guide": session.open_guide,
-                         RESTARTED: session.restarted}.get(
+                         RESTARTED: session.restarted, SLOW: session.slow}.get(
                             key, lambda: session.press(key))()
                     time.sleep(wait)
                     rows.append(session.look(f"{number:02d}-{step}", keys))

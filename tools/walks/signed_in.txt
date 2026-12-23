@@ -25,24 +25,31 @@ bing: @bing
 search: A 10
 
 [friends-page]
-friends: @social A 8
-beacons: down A 12
-add-friend: hub A 6
-add-friend-open: down down A 12
+friends: @social slow A 12
+friend-1: right 5
+friend-2: right 5
+friend-open: A 14
+back-1: B 8
+beacons: left left left down A 14
+back-2: B 8
+add-friend-open: down A 12
 
 [social]
 social: @social
-friends: A 10
+friends: slow A 10
 back-1: B
 activity: down A 10
 back-2: B
 sign-in-or-out: down down A 8
+sign-out: A 5
+sign-out-done: A 12
+sign-in-again: A 20
 back-3: B
 
 # The Avatar Store is a title of its own: the launcher starts it in the dashboard's place.
 [avatar-store]
 social: @social
-avatar-store: down down A restarted 5
+avatar-store: slow down down A restarted 5
 editor-1: 15
 editor-2: A 10
 editor-3: right A 10
@@ -53,7 +60,7 @@ back-3: B 10
 
 [avatar]
 social: @social
-me: right A 12
+me: slow right A 14
 right-1: right 3
 right-2: right 3
 right-3: right 3

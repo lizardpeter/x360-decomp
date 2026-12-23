@@ -17,6 +17,10 @@ from pathlib import Path
 from instrument_metro_heap import MARKER
 
 ERROR, NEW_STRING = 0x928E2C80, 0x928E9AC8
+# Guide.TFA.xex, the Live logon's two-factor app, has a copy of the same Lua. An error none of its
+# scripts catch ends the console (90120240 calls exit, then KeBugCheck(0): walk run 51212975924).
+TFA_ERROR = 0x90123120
+FUNCTIONS = {"generated": {ERROR, NEW_STRING}, "generated_sep_guide_tfa": {TFA_ERROR}}
 STAMP = "// METRO_LUA_TRACE_INSERTED"
 # lua_State: the stack's top at 8. A value is 16 bytes with its type at 8 (4 a string); a string's
 # length is at 0xC and its text at 0x10.
@@ -68,6 +72,7 @@ def insert(source: str) -> tuple[str, int]:
         out.append(line)
         marker = MARKER.fullmatch(line.rstrip("\r\n"))
         call = {ERROR: "metro_lua_trace(base, ctx.r3.u32)",
+                TFA_ERROR: "metro_lua_trace(base, ctx.r3.u32)",
                 NEW_STRING: "metro_lua_sentence(base, ctx.r4.u32, ctx.r5.u32)"}.get(
                     int(marker[2], 16)) if marker else None
         if call:
@@ -82,16 +87,16 @@ def insert(source: str) -> tuple[str, int]:
 
 
 def instrument(directory: Path) -> dict:
-    if directory.name != "generated" or not directory.is_dir():
-        raise ValueError("expected the generated dashboard directory")
+    if directory.name not in FUNCTIONS or not directory.is_dir():
+        raise ValueError("expected the generated dashboard or two-factor app directory")
     pending, found = {}, 0
     for path in sorted(directory.rglob("*.cpp")):
         text, hits = insert(path.read_text())
         if hits:
             pending[path] = text
             found += hits
-    if found != 2:
-        raise ValueError(f"expected luaG_errormsg and luaS_newlstr once each, found {found}")
+    if found != len(FUNCTIONS[directory.name]):
+        raise ValueError(f"expected {len(FUNCTIONS[directory.name])} functions, found {found}")
     for path, text in pending.items():
         path.write_text(text)
     return {"entries": found}

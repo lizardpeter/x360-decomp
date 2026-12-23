@@ -226,6 +226,9 @@ jobs:
           python tools/instrument_metro_webservice.py "$folder/generated_xam" --receipt build/receipts/metro-web-probes.json
           python tools/instrument_metro_webservice.py "$folder/generated" --receipt build/receipts/metro-web-dash-probes.json
           python tools/instrument_metro_lua.py "$folder/generated" --receipt build/receipts/metro-lua-probes.json
+          if [ -d "$folder/generated_sep_guide_tfa" ]; then
+            python tools/instrument_metro_lua.py "$folder/generated_sep_guide_tfa" --receipt build/receipts/metro-lua-tfa-probes.json
+          fi
           python tools/instrument_metro_audio.py "$folder/generated_xam" --receipt build/receipts/metro-audio-probes.json
           python tools/instrument_metro_intro.py "$folder/generated_bootanim" --receipt build/receipts/metro-intro-phase-probes.json
           python tools/aot_receipt.py "$folder/generated" --status 0 --output build/receipts/dashboard-generated.json
