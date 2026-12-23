@@ -149,11 +149,30 @@ compose: A ~add_text
 keyboard: down A 10
 typed: A right A right A 4
 text: start 8
-sent: A 4
-answered: 4
-answer-later: 6
+sent: A 0.2
+toast-1: 0.2
+toast-2: 0.2
+toast-3: 0.2
+toast-4: 0.2
+toast-5: 0.2
+toast-6: 0.2
+toast-7: 0.2
 messages: guide down down down A ~cobaltferret
 answer: down A 14
+
+# Three more messages, then a new start: the console asks for the whole list at once.
+[many-messages]
+friends: @social A 14
+friend-open: right A ~send_message
+compose-1: A ~add_text
+sent-1: down A A start A 12
+compose-2: A ~add_text
+sent-2: down A A start A 12
+compose-3: A ~add_text
+sent-3: down A A start A 12
+compose-4: A ~add_text
+sent-4: down A A start A 12
+messages: guide down down down A ~cobaltferret
 
 # Inviting a friend starts a party of one's own.
 [party]

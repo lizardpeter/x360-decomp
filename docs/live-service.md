@@ -580,3 +580,19 @@ What it took to get there and back:
   `services/live/state/avatars`.
 - **The Avatar Store has nothing to sell.** Its page says it is not available, in the console's own words.
   The catalogue and the clothes were on Microsoft's servers.
+
+## Messages and parties (2026-12-23, walk run 51363754977)
+
+The Guide's Messages page lists, opens, answers and deletes messages, a friend's page sends one with typed
+text, and inviting a friend opens a party. `services/live/messages.py` has the protocol
+(`/xpnfront/xmessaging.srf`, "xon/12") and keeps the messages in `services/live/state/messages.json`.
+
+- **How a console hears of a message.** Not over the Connection Server: the gateway sends secure message 0x0953
+  with numbered values for each user (IpRecvSecMsg 81754D44). Value 3 counts the messages that came and is
+  followed by the last three ids, value 11 those that went. The console asks for one to three new messages one
+  by one, for more it asks for the whole list (818E3DA8).
+- **The gateway knows its users** from the console's own pulses (0x0253).
+- **A text message** is type 8 with flag 8. Property 0x06C4 is the text: a u16 length, UTF-8 and a NUL.
+  Property 0x04C5 is a u32 1. The Guide sends 0 for how long it stays: the service makes it 30 days.
+- **The service's own members** answer a text once, saying that they are placeholders. A new member finds a
+  welcome message. Party invites (type 12) are kept, but nobody comes.
