@@ -138,9 +138,8 @@ chat: hub guide down down down down down A 12
 notice: hub 15
 messages: guide down down down A ~dash_pilot
 message: down A 14
-option: A 12
-back-1: B 8
-back-2: B 8
+delete: down down A 8
+deleted: A 12
 
 # A message with text to a friend. The keyboard starts on "q"; Start is its Done.
 [send-message]
@@ -150,8 +149,20 @@ compose: A ~add_text
 keyboard: down A 10
 typed: A right A right A 4
 text: start 8
-sent: down down A 14
-after: 20
+sent: A 4
+answered: 4
+answer-later: 6
+messages: guide down down down A ~cobaltferret
+answer: down A 14
+
+# Inviting a friend starts a party of one's own.
+[party]
+friends: @social A 14
+friend-open: right A ~send_message
+invited: down down A 15
+party: hub guide down down A 15
+option: A 12
+back-1: B 8
 
 [guide-media]
 media: guide right 4

@@ -52,6 +52,21 @@ class Messages(unittest.TestCase):
         # Reading it set the flag.
         self.assertEqual(struct.unpack_from("<I", self.read(messages.SUMMARY_OF, self.friend, 1)[1], 24)[0], 0x10)
 
+    def test_a_text_message_and_its_answer(self):
+        # The properties as the Guide sent them (walk run 51357747106).
+        details = bytes.fromhex("02000a00" "c4060000" "c5040600" "040031323300" "01000000")
+        self.assertEqual(bytes.fromhex(messages.text_message(1, "x", "123")["details"]), details)
+        messages.answer(ask(messages.SEND, messages.SEND_REQUEST.pack(
+            WALKER, 0, 8, 0xFFFE07D1, 0, len(details), 1, messages.TEXT, b"Walker")
+            + struct.pack("<Q", self.friend) + details), self.state)
+        listed = self.read(messages.ENUMERATE, self.friend)[1]
+        self.assertEqual(messages.SUMMARY.unpack_from(listed, 2)[6], messages.DEFAULT_MINUTES)
+        self.assertEqual(listed[2 + messages.SUMMARY.size:][:8], "123\0".encode("utf-16-le"))
+        listed = self.read(messages.ENUMERATE, WALKER)[1]
+        self.assertEqual(messages.SUMMARY.unpack_from(listed, 2)[0], self.friend)
+        details = self.read(messages.DETAILS, WALKER, 1, 0x10, 0)[1][messages.SUMMARY.size:]
+        self.assertEqual(messages.text_of(messages.properties(details)), messages.REPLY)
+
     def test_the_console_hears_of_messages(self):
         def values(xuid):
             told = messages.notice(xuid, self.state)

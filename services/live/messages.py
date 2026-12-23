@@ -58,7 +58,14 @@ NO_SUCH_MEMBER = 0x80155A03 - (1 << 32)
 CAME, GONE = 3, 11
 TEXT, PARTY_INVITE = 8, 12
 # A new member finds one message, from a member of the service's own (friends.HOUSE).
-WELCOME = ("Dash Pilot 13", "Welcome!")
+WELCOME = ("Dash Pilot 13", "Welcome! This Xbox Live is your own.")
+# Nobody plays as those members. They say so when they are written to.
+REPLY = "Got it! I'm a placeholder friend, so nobody reads this."
+# The properties of a text message, as the Guide sends them (walk run 51357747106): a u16 length and
+# the UTF-8 text with its NUL, and a u32 1. The flag says that there is a text.
+TEXT_PROPERTY, TEXT_MARK = 0x06C4, 0x04C5
+HAS_TEXT = 0x8
+DEFAULT_MINUTES = 30 * 24 * 60      # the Guide sends 0 for a text message: Live's own choice
 LOCK = threading.RLock()
 
 
@@ -87,10 +94,7 @@ def box_of(held: dict, xuid: int) -> dict:
     box = held.setdefault(friends.key(xuid), {"next": 1, "came": 0, "gone": 0, "last": [],
                                               "last_gone": [], "messages": []})
     if new and any(a["xuid"] == friends.key(xuid) for a in accounts.load().values()):
-        deliver(held, xuid, {
-            "from": friends.key(friends.member_xuid(WELCOME[0])), "gamertag": WELCOME[0], "context": "0",
-            "sent": int(time.time()), "flags": 0, "title": f"{friends.DASHBOARD:08X}",
-            "minutes": 30 * 24 * 60, "type": TEXT, "details": "", "subject": WELCOME[1]})
+        deliver(held, xuid, text_message(friends.member_xuid(WELCOME[0]), WELCOME[0], WELCOME[1]))
     now = time.time()
     for message in [m for m in box["messages"] if m["sent"] + 60 * m["minutes"] < now]:
         remove(box, message)
@@ -157,6 +161,20 @@ def properties(details: bytes) -> dict[int, bytes]:
     return {name: data[start:end] for (name, start), end in zip(places, ends)}
 
 
+def text_message(sender: int, gamertag: str, text: str) -> dict:
+    data = text.encode("utf-8") + b"\0"
+    data = struct.pack("<H", len(data)) + data
+    details = struct.pack("<HHHHHH", 2, len(data) + 4, TEXT_PROPERTY, 0, TEXT_MARK, len(data))
+    return {"from": friends.key(sender), "gamertag": gamertag, "context": "0", "sent": int(time.time()),
+            "flags": HAS_TEXT, "title": f"{friends.DASHBOARD:08X}", "minutes": DEFAULT_MINUTES, "type": TEXT,
+            "details": (details + data + struct.pack("<I", 1)).hex(), "subject": text}
+
+
+def text_of(held_properties: dict[int, bytes]) -> str:
+    data = held_properties.get(TEXT_PROPERTY, b"")
+    return data[2:].split(b"\0")[0].decode("utf-8", "replace")
+
+
 def send(body: bytes, state: Path | None = None) -> bytes:
     if len(body) < SEND_REQUEST.size:
         raise MessageError(f"send request of {len(body)} bytes")
@@ -172,17 +190,21 @@ def send(body: bytes, state: Path | None = None) -> bytes:
              sender, [f"{x:016X}" for x in recipients], flags, title, minutes,
              {f"{k:#06x}": v.hex() for k, v in held_properties.items()})
     message = {"from": friends.key(sender), "gamertag": gamertag, "context": f"{context:016X}",
-               "sent": int(time.time()), "flags": flags, "title": f"{title:08X}", "minutes": minutes,
-               "type": kind, "details": details.hex(), "subject": ""}
+               "sent": int(time.time()), "flags": flags, "title": f"{title:08X}",
+               "minutes": minutes or DEFAULT_MINUTES, "type": kind, "details": details.hex(),
+               "subject": text_of(held_properties)}
     results = []
     with LOCK:
         held = load(state)
         for xuid in recipients:
-            if friends.member(xuid, state) is None:
+            member = friends.member(xuid, state)
+            if member is None:
                 results.append((xuid, NO_SUCH_MEMBER))
                 continue
             deliver(held, xuid, message)
             results.append((xuid, 0))
+            if kind == TEXT and xuid == friends.member_xuid(member["gamertag"]) and xuid != sender:
+                deliver(held, sender, text_message(xuid, member["gamertag"], REPLY))
         save(held, state)
     return struct.pack("<iH", 0, len(results)) + b"".join(struct.pack("<Qi", *r) for r in results)
 
