@@ -36,6 +36,10 @@ HOUSE = (
     ("PaperLantern7", 0, 0x4D53085B, "", 95, "female"),
     ("GravelCometX", 0, 0x415608C3, "", 60 * 26, "male"),
 )
+# The names of the titles above, which the console asks for to say what a friend is playing.
+TITLE_NAMES = {DASHBOARD: "Xbox 360 Dashboard", 0x4D5307E6: "Halo 3", 0x4D53085B: "Halo: Reach",
+               0x545408A7: "Grand Theft Auto V", 0x415608C3: "Call of Duty: Black Ops II",
+               0x584D07D1: "Avatar Editor"}
 GAMERTAG = re.compile(r"[A-Za-z][A-Za-z0-9 ]{0,14}")
 LOCK = threading.RLock()
 

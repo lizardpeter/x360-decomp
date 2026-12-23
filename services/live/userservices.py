@@ -85,6 +85,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+import epix
 import friends
 
 LOG = logging.getLogger("live.userservices")
@@ -180,6 +181,33 @@ def sync_avatar_assets(body: bytes) -> bytes:
         raise UserServiceError(f"{count} avatar awards to store, which this service cannot do yet")
     LOG.info("avatar awards of %016X for title %08X: none, version %d", xuid, title, version)
     return struct.pack("<QIH", version, 0, 0)
+
+
+# Ordinal 0x800, "xon/2": {u16 language, u16 1, u16 count, u32 titles} -> {u16 count, then per title
+# u16 length and that many u16 characters}. XAM's title name cache (816A3D60) asks it for the titles
+# the friends run, takes half the length as characters and keeps 22 of them; a name of length 0
+# becomes a space. Without an answer it goes round its list for ever (walk run 51224058744 tried to
+# open the two titles' files over a million times).
+TITLE_STRINGS = b"/msgserver/msgserver.ashx"
+SERVICES[TITLE_STRINGS] = "2"
+
+
+def title_strings(body: bytes) -> bytes:
+    if len(body) < 6:
+        raise UserServiceError(f"msgserver request of {len(body)} bytes")
+    language, _, count = struct.unpack_from("<HHH", body)
+    if len(body) != 6 + 4 * count:
+        raise UserServiceError(f"msgserver request of {len(body)} bytes for {count} titles")
+    titles = struct.unpack_from(f"<{count}I", body, 6)
+    apps = epix.apps_by_title()
+    names = [friends.TITLE_NAMES.get(t) or apps.get(f"{t:08x}", ("",))[0] for t in titles]
+    LOG.info("names of titles %s in language %d: %s",
+             " ".join(f"{t:08X}" for t in titles), language, names)
+    answer = struct.pack("<H", count)
+    for name in names:
+        text = (name + "\0").encode("utf-16-le") if name else b""
+        answer += struct.pack("<H", len(text)) + text + bytes(len(text))
+    return answer
 
 
 def member(body: bytes, size: int, what: str) -> int:

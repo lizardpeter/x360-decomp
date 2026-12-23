@@ -122,7 +122,7 @@ class Session:
         self.hold = 0.28
 
     def slow(self) -> None:
-        self.hold = 0.8
+        self.hold = 0.5
 
     def alive(self) -> bool:
         return self.host is not None and Path(f"/proc/{self.host}/exe").exists() and \

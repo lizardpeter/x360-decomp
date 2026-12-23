@@ -550,6 +550,18 @@ class PresenceTest(unittest.TestCase):
         with self.assertRaises(userservices.UserServiceError):
             userservices.enum_family(bytes(7))
 
+    def test_title_names(self):
+        # As sent in walk run 51224058744, for a friend in each of the two games.
+        with mock.patch.object(userservices.epix, "apps_by_title", dict):
+            answer = userservices.title_strings(bytes.fromhex("010001000200a7085454e607534d"))
+            self.assertEqual(userservices.title_strings(struct.pack("<HHHI", 1, 1, 1, 5)),
+                             struct.pack("<HH", 1, 0))
+        self.assertEqual(struct.unpack_from("<HH", answer), (2, 38))
+        self.assertEqual(answer[4:4 + 76].decode("utf-16-le").rstrip("\0"), "Grand Theft Auto V")
+        self.assertEqual(answer[82:].decode("utf-16-le").rstrip("\0"), "Halo 3")
+        with self.assertRaises(userservices.UserServiceError):
+            userservices.title_strings(bytes.fromhex("0100010002000000"))
+
     def test_avatar_awards(self):
         asked = struct.pack("<IQQHHH", 0x584D07D1, 1, 2, 0, 100, 0)
         self.assertEqual(userservices.avatar_assets(asked), bytes(2))

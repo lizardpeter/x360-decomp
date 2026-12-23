@@ -355,6 +355,8 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
                 answer = userservices.family_gold_users(body[:length])
             elif path == userservices.ENUM_SUBSCRIPTIONS:
                 answer = userservices.enum_subscriptions(body[:length])
+            elif path == userservices.TITLE_STRINGS:
+                answer = userservices.title_strings(body[:length])
             elif path == userservices.AVATAR_ASSETS:
                 answer = userservices.avatar_assets(body[:length])
             elif path == userservices.SYNC_AVATAR_ASSETS:
