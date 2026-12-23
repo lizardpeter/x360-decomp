@@ -520,3 +520,44 @@ With the Epix root on https, `xtoken.py`, `XeGetAccountInfo` and the member's si
 - Xbox Video still left the screen black. XAM did take its failure path (816A0700): a request to start the dashboard, stored at loader+0x350 with the event at +0x320 (8169E120) for the loader's thread, which this host does not run. The host now watches that event and ends with code 77, and `metro_live.py` starts the dashboard again without the animation.
 - Verified in walk 51165077674 (Linux) and boot 51169240813 (Windows, package 51165056263): choosing Xbox Video starts the dashboard again, signed in.
 - Choosing an app that is not installed goes past its page (`Details`, answered) to the download flow, which asks for `Guide.MP.Purchase.xex`. That module is not recompiled or served, and the apps themselves are not available, so the console says the feature is unavailable (807b01..).
+
+## Friends, presence and avatars (2026-12-22, walk run 51218335706)
+
+The Social page shows the member's avatar beside those of the friends who are online, and Friends shows
+"6 friends, 4 online" with their avatars and status bubbles. All of it is drawn by the original dashboard
+and XAM; the friends are made up by the service.
+
+- **The members.** `services/live/friends.py` holds six placeholders (`HOUSE`) every new member starts with.
+  A member's list is kept in `services/live/state/friends.json`, not in git. Adding any other valid gamertag
+  creates one more, who accepts at once.
+- **The list** comes in the Alive reply: `i32 result, u32 version, u16 friends, u32 version, u16 blocks`, then
+  per friend `u64 xuid, u16 name length, u8 status` (0 a friend, 1 request sent, 2 request received) and the
+  name. XAM rebuilds its list (818DEA88) only when the version is another one.
+- **Status** goes over the Connection Server on port 26 (`connsrv.py`): the console subscribes to basic
+  (0x3E9) and rich (0x3EB) presence of each friend and gets data objects. A basic record is the gamertag,
+  *title id*, time, session id and *state*. The last two u32 were swapped at first: XAM took the title for the
+  state, FFFE07D1 has the bit of a received request, and the page keeps established friends only. It showed
+  none, without an error, while every call returned six (runs 51175977651 to 51212975924).
+- **Profiles** (`/xstats/readsettings.ashx`) give the gamer picture, score and the avatar, a 1000-byte
+  metadata record. The members' avatars in `services/live/avatars.json` were made by the original
+  `XamAvatarGetMetadataRandom` and collected with `tools/collect_avatars.py`.
+- **The member's own avatar.** createprofile and the sign-in screen open XAM's avatar chooser for a member
+  who has none; a member signed in by the host passed neither and stood there as a grey ghost. The host
+  now calls `XamShowAvatarMiniCreatorUI(user, 0)` after the first sign-in. With 1 instead of 0 it goes on to
+  createprofile's offline summary.
+- **Seeing script errors.** The pages call the console through `SafeCall`, which hides errors.
+  `tools/instrument_metro_lua.py` logs each one (`X360_METRO_LUA_TRACE`).
+
+## Titles in the dashboard's place
+
+The Avatar Store is `AvatarEditor.xex` (584D07D1), a program of its own that loads at the dashboard's
+address, 92000000. A console replaces the running title; this one starts again with the other image:
+
+1. `tools/stage_metro_titles.py` generates the title from its own small project and links it as one more
+   library. Its 174 XAM imports go to the original XAM (SDK f73b28fb), as the dashboard's do.
+2. The dashboard launches it with `XamLoaderLaunchTitle`. `XexVerifyImageHeaders` accepts the titles the host
+   allowed and refuses the others, and XAM posts a request of type 2 with the title's id.
+3. The host writes the title's name and its launch data to `<user root>/next-title` and ends with code 78.
+   `tools/metro_live.py` starts it again with `X360_METRO_TITLE` and `X360_METRO_LAUNCH_DATA`.
+4. The host starts the title once the same member is signed in, after `XamLoaderSetLaunchData`. Leaving the
+   title, or a crash of it, starts the dashboard again (code 77).
