@@ -266,9 +266,10 @@ def validate_avatar(body: bytes) -> bytes:
 
 
 # Ordinal 0x800, "xon/2": {u16 language, u16 1, u16 count, u32 titles} -> {u16 count, then per title
-# u16 length and that many u16 characters}. XAM's title name cache (816A3D60) asks it for the titles
-# the friends run, takes half the length as characters and keeps 22 of them; a name of length 0
-# becomes a space. Without an answer it goes round its list for ever (walk run 51224058744 tried to
+# u16 length and the name in UTF-8}. The schema says characters of 16 bits, but XAM's own requests
+# show how such a text travels (a file's path in readfile.ashx): one byte each and no end mark. XAM's
+# title name cache (816A3D60) asks it for the titles the friends run and keeps 22 characters; a name
+# of length 0 becomes a space. Without an answer it goes round its list for ever (walk run 51224058744 tried to
 # open the two titles' files over a million times).
 TITLE_STRINGS = b"/msgserver/msgserver.ashx"
 SERVICES[TITLE_STRINGS] = "2"
@@ -287,13 +288,13 @@ def title_strings(body: bytes) -> bytes:
              " ".join(f"{t:08X}" for t in titles), language, names)
     answer = struct.pack("<H", count)
     for name in names:
-        text = (name + "\0").encode("utf-16-le") if name else b""
-        answer += struct.pack("<H", len(text)) + text + bytes(len(text))
+        text = name.encode("utf-8")
+        answer += struct.pack("<H", len(text)) + text
     return answer
 
 
 # Ordinal 0x801, "xon/2": {u32, u32, u16 length of the locale, u16 count, the locale, then per string
-# u16 length and the characters} -> {u16 count, u32 per string}. XStringVerify asks whether a text may
+# u16 length and the text in UTF-8} -> {u16 count, u32 per string}. XStringVerify asks whether a text may
 # be shown to others: a negative HRESULT refuses it. The service has no list of words and its members
 # are on their own console, so every text is allowed.
 VET_STRINGS = b"/msgserver/vetstring2.ashx"
@@ -305,7 +306,7 @@ def vet_strings(body: bytes) -> bytes:
         _, _, locale, count = struct.unpack_from("<IIHH", body)
         at = 12 + locale
         for _ in range(count):
-            at += 2 + 2 * struct.unpack_from("<H", body, at)[0]
+            at += 2 + struct.unpack_from("<H", body, at)[0]
     except struct.error as error:
         raise UserServiceError(f"vetstring2 request of {len(body)} bytes: {error}") from error
     if at != len(body):

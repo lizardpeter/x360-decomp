@@ -99,7 +99,7 @@ class TestBeacons(unittest.TestCase):
                          [(1, "Minutes"), (59, "Minutes"), (1, "Hours"), (1, "Days"), (29, "Days"), (2, "Months")])
 
     def test_texts_are_checked(self):
-        text = "Hi all".encode("utf-16-le")
+        text = b"Hi all"
         asked = struct.pack("<IIHH", 0, 0, 5, 1) + b"en-US" + struct.pack("<H", 6) + text
         self.assertEqual(userservices.vet_strings(asked), b"\1\0" + bytes(4))
         with self.assertRaises(userservices.UserServiceError):

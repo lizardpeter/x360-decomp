@@ -556,9 +556,7 @@ class PresenceTest(unittest.TestCase):
             answer = userservices.title_strings(bytes.fromhex("010001000200a7085454e607534d"))
             self.assertEqual(userservices.title_strings(struct.pack("<HHHI", 1, 1, 1, 5)),
                              struct.pack("<HH", 1, 0))
-        self.assertEqual(struct.unpack_from("<HH", answer), (2, 38))
-        self.assertEqual(answer[4:4 + 76].decode("utf-16-le").rstrip("\0"), "Grand Theft Auto V")
-        self.assertEqual(answer[82:].decode("utf-16-le").rstrip("\0"), "Halo 3")
+        self.assertEqual(answer, b"\2\0\x12\0Grand Theft Auto V\6\0Halo 3")
         with self.assertRaises(userservices.UserServiceError):
             userservices.title_strings(bytes.fromhex("0100010002000000"))
 
