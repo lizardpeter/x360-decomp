@@ -21,37 +21,35 @@ int main() {
   auto put = [](std::uint32_t at, std::uint32_t v) {
     for (int i = 0; i < 4; ++i) memory[at + i] = std::uint8_t(v >> (24 - 8 * i));
   };
-  put(0x108, 0x220); put(0x10C, 0x200);            // top, base
+  put(0x108, 0x210);                               // the stack's top
   put(0x200, 0x300); put(0x208, 4);                // a string
-  put(0x210, 0x40180000); put(0x218, 3);           // the number 6
-  put(0x30C, 5); std::memcpy(memory + 0x310, "pages", 5);
-  metro_lua_trace(memory, 0x100, false);
-  put(0x108, 0x210);
-  metro_lua_trace(memory, 0x100, true);
+  put(0x30C, 6); std::memcpy(memory + 0x310, "no\\npage", 7);
+  metro_lua_trace(memory, 0x100);
+  put(0x208, 5);                                   // a table
+  metro_lua_trace(memory, 0x100);
 }
 """
 
 
 class LuaTraceTest(unittest.TestCase):
-    def test_both_functions_are_probed_and_the_original_code_is_kept(self):
+    def test_the_function_is_probed_and_the_original_code_is_kept(self):
         text, hits = lua.insert(SOURCE)
-        self.assertEqual(hits, {lua.ERROR, lua.PRINT})
+        self.assertEqual(hits, 1)
         self.assertTrue(text.startswith('#include "pch.h"\n'))
-        self.assertIn("metro_lua_trace(base, ctx.r3.u32, true);", text)
-        self.assertIn("metro_lua_trace(base, ctx.r3.u32, false);", text)
+        self.assertIn("metro_lua_trace(base, ctx.r3.u32);", text)
         kept = iter(text.splitlines())
         self.assertTrue(all(line in kept for line in SOURCE.splitlines()))
-        self.assertEqual(lua.insert("// METRO_GUEST_PC 92000000\n")[1], set())
+        self.assertEqual(lua.insert("// METRO_GUEST_PC 92000000\n")[1], 0)
 
     @unittest.skipUnless(shutil.which("c++"), "needs a C++ compiler")
-    def test_the_probe_reads_strings_and_numbers(self):
+    def test_the_probe_reads_the_message(self):
         with tempfile.TemporaryDirectory() as folder:
             source, program = Path(folder, "t.cpp"), Path(folder, "t")
-            source.write_text(lua.HELPER + PROGRAM)
+            source.write_text("#include <cstring>\n" + lua.HELPER + PROGRAM)
             subprocess.run(["c++", "-std=c++17", str(source), "-o", str(program)], check=True)
             out = subprocess.run([str(program)], env={"X360_METRO_LUA_TRACE": "1"}, check=True,
                                  capture_output=True, text=True).stderr
-        self.assertEqual(out, "METRO_LUA print pages 6.000000 \nMETRO_LUA error pages \n")
+        self.assertEqual(out, "METRO_LUA error no pag\nMETRO_LUA error <type 5>\n")
 
 
 if __name__ == "__main__":
