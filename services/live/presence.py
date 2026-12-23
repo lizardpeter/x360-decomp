@@ -106,6 +106,22 @@ def message_list(body: bytes) -> bytes:
     return HEADER.pack(kind, len(rest), seq, sgaddr) + rest
 
 
+# The friends of a friend, for the Friends tile of their page (schema ordinal 0x208): the member's XUID
+# and the friend's -> u32 result, u64 the friend's XUID, u32, u32 count and as many friends. Nobody of
+# the service's own members has any but the member who asks.
+FRIENDS_OF = 0x42D
+
+
+def friends_of(body: bytes) -> bytes:
+    if len(body) != HEADER.size + 16:
+        raise PresenceError(f"friends-of request of {len(body)} bytes")
+    kind, _, seq, sgaddr = HEADER.unpack_from(body)
+    _, friend = struct.unpack_from("<QQ", body, HEADER.size)
+    LOG.info("friends of %016X: none", friend)
+    rest = struct.pack("<iQII", 0, friend, 0, 0)
+    return HEADER.pack(kind, len(rest), seq, sgaddr) + rest
+
+
 # Friend messages (2015 XOnlinepFriendsRemove, ...AcceptRequest, ...RejectRequest;
 # XFriendsRequestWorker_Setup), and what each makes of the other member. The service's own members
 # accept a request at once.

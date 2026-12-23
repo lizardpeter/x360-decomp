@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "services" / "live"))
 import friends  # noqa: E402
 import messages  # noqa: E402
+import presence  # noqa: E402
 
 # A party invite as the dashboard sent it (walk run 51257862417).
 INVITE = bytes.fromhex(
@@ -70,6 +71,14 @@ class Messages(unittest.TestCase):
         held[friends.key(self.friend)]["messages"][0]["sent"] -= 601
         messages.save(held, self.state)
         self.assertEqual(values(self.friend)[4:], (0x22F, 2, 0, 0))
+
+    def test_a_friend_has_no_other_friends(self):
+        asked = bytes.fromhex("2d04000010000000040000000000000000000000000000000000000000000000"
+                              "b2f7582e044b09009bf082b000f00900")
+        out = presence.friends_of(asked)
+        self.assertEqual(out[32:], struct.pack("<iQII", 0, self.friend, 0, 0))
+        with self.assertRaises(presence.PresenceError):
+            presence.friends_of(asked[:-1])
 
     def test_broken_requests_are_refused(self):
         for body in (b"", INVITE[:-1], ask(messages.ENUMERATE, bytes(9)), ask(0x55, bytes(8)),

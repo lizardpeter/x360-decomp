@@ -394,6 +394,8 @@ def service_request(connection: gateway.TcpConnection, data: bytes) -> bytes | g
             kind = int.from_bytes(body[:4], "little")
             if kind == presence.FIND_USER:
                 return presence.http_response("200 OK", presence.find_user(body[:length]))
+            if kind == presence.FRIENDS_OF:
+                return presence.http_response("200 OK", presence.friends_of(body[:length]))
             if kind in presence.FRIEND_MESSAGES:
                 LOG.info("friend message %#x from %016X about %016X",
                          *presence.friend_message(body[:length]))
