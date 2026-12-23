@@ -80,6 +80,7 @@ import hashlib
 import base64
 import json
 import logging
+import re
 import struct
 import time
 from dataclasses import dataclass
@@ -198,6 +199,34 @@ def sync_achievements(body: bytes) -> bytes:
         raise UserServiceError(f"{count} achievements to store, which this service cannot do yet")
     LOG.info("achievements of %016X in title %08X: none, version %d", xuid, title, version)
     return struct.pack("<QHH", version, 0, 0)
+
+
+# Ordinal 0xE02, "xon/f": the console draws the pictures of its member's avatar and keeps them on
+# Live, for pages without a 3D avatar. {28 bytes with the XUID at 12, u16 length and the path, 156
+# bytes of times, title and hash, u32 whole size, u16 0, u32 size, the file} -> nothing.
+WRITE_FILE = b"/stfd/writefile.ashx"
+SERVICES[WRITE_FILE] = "f"
+AVATAR_PICTURE = re.compile(r"//avatar/u:([0-9a-f]{16})/([a-z0-9-]{1,40}\.png)")
+
+
+def write_file(body: bytes, state: Path | None = None) -> bytes:
+    try:
+        xuid, _, length = struct.unpack_from("<QQH", body, 12)
+        name = body[30:30 + length].decode("ascii")
+        whole, part, size = struct.unpack_from("<IHI", body, 30 + length + 156)
+    except (struct.error, UnicodeDecodeError) as error:
+        raise UserServiceError(f"writefile request of {len(body)} bytes: {error}") from error
+    data = body[30 + length + 166:]
+    found = AVATAR_PICTURE.fullmatch(name)
+    if not found or int(found[1], 16) != xuid:
+        raise UserServiceError(f"writefile to {name!r}, which this service does not keep")
+    if part or not whole == size == len(data) or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise UserServiceError(f"writefile of {len(data)} bytes, not one whole picture of {whole}")
+    path = (state or STATE) / "avatars" / found[1] / found[2]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    LOG.info("avatar picture %s of %016X kept, %d bytes", found[2], xuid, size)
+    return b""
 
 
 # Ordinal 0x716, "xon/22": {u64 xuid, u32 0, u16 size, the avatar's description} -> {u8}. The Avatar

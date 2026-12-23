@@ -561,3 +561,19 @@ address, 92000000. A console replaces the running title; this one starts again w
    `tools/metro_live.py` starts it again with `X360_METRO_TITLE` and `X360_METRO_LAUNCH_DATA`.
 4. The host starts the title once the same member is signed in, after `XamLoaderSetLaunchData`. Leaving the
    title, or a crash of it, starts the dashboard again (code 77).
+
+What it took to get there and back:
+
+- **Leaving the dashboard crashed in XAM.** The kernel ends a title in one list of notifications by priority,
+  and its own entry at 0x6F000000 ends the title's threads (17559, 80066918 and 80170684). XAM's entries below
+  it wait for its tasks and then free the title's memory. The SDK ran the list beside live threads, which kept
+  starting tasks (SDK 23c66337).
+- **Signing in again ended the console.** XAM sends its refresh token as it got it, so a `+` in it arrived as
+  a space and the service refused its own token. XAM then opened the two-factor app, which had no name to
+  show. Tokens are now URL-safe; the old ones are still accepted.
+- **Requests of the editor:** `syncachievements` (0x70A) and `syncavatarassets` answer with none.
+  `validateavatarmanifest` (0x716) must answer 1 before the editor saves (920CC5FC). The avatar itself goes to
+  `syncsettings` as setting 63E80044. `writefile` (0xE02) brings the avatar's picture, kept in
+  `services/live/state/avatars`.
+- **The Avatar Store has nothing to sell.** Its page says it is not available, in the console's own words.
+  The catalogue and the clothes were on Microsoft's servers.

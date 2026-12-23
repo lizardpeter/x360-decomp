@@ -571,6 +571,22 @@ class PresenceTest(unittest.TestCase):
         for path in (userservices.AVATAR_ASSETS, userservices.SYNC_AVATAR_ASSETS):
             self.assertEqual(userservices.SERVICES[path], "23")
 
+    def test_avatar_pictures(self):
+        def ask(path, data, xuid=0x0009ECE896DC1714):
+            return (bytes(12) + struct.pack("<QQH", xuid, 0, len(path)) + path + bytes(156)
+                    + struct.pack("<IHI", len(data), 0, len(data)) + data)
+        picture = b"\x89PNG\r\n\x1a\nrest"
+        name = b"//avatar/u:0009ece896dc1714/avatar-body.png"
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            self.assertEqual(userservices.write_file(ask(name, picture), state), b"")
+            self.assertEqual((state / "avatars/0009ece896dc1714/avatar-body.png").read_bytes(),
+                             picture)
+            for bad in (b"", ask(name, picture)[:-1], ask(name, b"text"), ask(name, picture, 1),
+                        ask(b"//avatar/u:0009ece896dc1714/../x.png", picture)):
+                with self.assertRaises(userservices.UserServiceError):
+                    userservices.write_file(bad, state)
+
     def test_achievements(self):
         asked = bytes.fromhex("d1074d58290a3b66b9bd09000000000000000000000000000000")
         self.assertEqual(userservices.sync_achievements(asked), bytes(12))
