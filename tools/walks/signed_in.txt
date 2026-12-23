@@ -84,19 +84,23 @@ right-3: right 3
 
 # After the Avatar Editor's session, so the member has played something.
 [activity]
-my-activity: hub guide down down down down A 14
-my-title: A 12
-back-1: B
-whats-hot: RB 10
-hot-title: A 12
-back-2: B
-my-beacons: LB LB 10
-titles: A 12
-set-beacon: A 15
-comment: A 8
-comment-closed: B
-set: down down A 15
-my-beacons-again: 5
+guide: hub guide 6
+my-activity: down down down down A ~your_last
+my-title: A ~friends_who
+back-1: B ~your_last
+whats-hot: RB ~have_been_playing 5
+hot-title: A ~in_this_game 5
+back-2: B ~have_been_playing
+my-beacons: LB LB ~beacons_tell
+titles: A ~choose_an 5
+set-beacon: A ~share_to 5
+comment: A ~edit_your
+comment-closed: B ~share_to
+set: down A down A 15
+titles-again: A ~choose_an
+set-another: down A ~share_to 5
+set-and-share: down down A 15
+closed: 5
 social: hub @social 12
 
 [games]
