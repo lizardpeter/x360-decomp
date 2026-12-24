@@ -652,3 +652,10 @@ Four services read it:
 Also seen: the GTA V tile opens its app, whose characters and pages work; its trailers (WMV files on
 epix.xbox.com) are not archived, and after one fails the hub hides the names of its other tabs until the
 dashboard starts again.
+
+**Closing for Xbox Video, Xbox Music or a game crashed now and then (twice in about eleven tries here, never in twenty since)** (SIGSEGV in
+XMsgCompleteIORequest 816A2588). XAM's terminate notification 81696328 sends its apps messages, waits for each
+answer and then frees the title's memory. XAM's allocator (816E5F10, 816B8190) gives title memory to any thread
+that is not the system's, and the SDK ran the notifications on a title thread. So the object of a message was
+freed while the thread that had answered it was still using it. On the console the loader's own system thread
+runs them; SDK dc19d16f does the same.
