@@ -232,3 +232,17 @@ second: hub guide left down A 10
 third: hub guide left down down A 10
 fourth: hub guide left down down down A 10
 fifth: hub guide left down down down down A 10
+
+# The game store: a genre, a game's page with its gallery, and the search page with its suggestions.
+[store]
+browse: @games down A ~browse_games
+arcade: right right right right 6
+genres: down A ~browse_arcade
+kinect: A 14
+game: A ~unrated
+details: right right right right 6
+back-1: B 6
+search: hub @games Y ~search_for
+letter: right right right right right right right A 8
+results: down A ~results_for
+result: A 14

@@ -20,7 +20,15 @@ other method is refused explicitly.
 from __future__ import annotations
 
 import datetime
+import logging
+import re
 import urllib.parse
+from xml.sax.saxutils import escape
+
+import catalogue
+import genres
+
+LOG = logging.getLogger("live.marketplace")
 
 PATH = b"/xbos/history.asmx/Query"
 PURCHASE_HISTORY = "PurchaseHistory"
@@ -51,6 +59,13 @@ GOLD_OFFER = {"offerId": "8000001a-0000-4000-8000-0000fffe07d1",
               "legacyOfferId": "0xFFFE07D18000001A", "trial": "false"}
 GOLD_INSTANCE = {"priceText": "", "price": "0", "paymentType": "1", "offerType": "1", "taxType": "0",
                  "isOfferInstanceUserOwned": "true"}
+
+
+CATALOG_PATH = "/Catalog/Catalog.asmx/Query"
+PRODUCT_PATH = re.compile(r"/marketplacecatalog/v1/product/[a-z]{2}-[a-z]{2}(?:/([0-9a-f\-]{36}))?", re.I)
+# The catalog's numbers for a cover picture (Marketplace.Common.lua ImageSizeIdMap,
+# Marketplace.ContentInfo.lua GetBoxArtUrl).
+BOX_ART, BOX_ART_SIZE, JPEG = 33, 23, 5
 
 
 class MarketplaceError(ValueError):
@@ -93,12 +108,13 @@ def empty_feed(method: str, now: datetime.datetime | None = None) -> bytes:
     return feed(method, [], now)
 
 
-def feed(method: str, entries: list[str], now: datetime.datetime | None = None) -> bytes:
+def feed(method: str, entries: list[str], now: datetime.datetime | None = None,
+         total: int | None = None) -> bytes:
     now = now or datetime.datetime.now(datetime.timezone.utc)
     when = now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z"
     return ('<?xml version="1.0" encoding="utf-8"?>'
             '<feed xmlns:live="http://www.live.com/marketplace" xmlns="http://www.w3.org/2005/Atom">'
-            f'<live:totalItems>{len(entries)}</live:totalItems>'
+            f'<live:totalItems>{len(entries) if total is None else total}</live:totalItems>'
             f'<live:numItems>{len(entries)}</live:numItems>'
             f'<title>{method} Results</title><updated>{when}</updated>'
             f'{"".join(entries)}</feed>').encode("utf-8")
@@ -113,6 +129,81 @@ def subscription_offers(body: bytes, now: datetime.datetime | None = None) -> by
         raise MarketplaceError("offer query without a UserPuid")
     owned = fields.get("QueryModifiers") == OWNED
     return feed(SUBSCRIPTION_OFFERS, [gold_membership()] if owned else [], now)
+
+
+def game_entry(number: int, game: dict) -> str:
+    """One game. The archived tiles give its name and picture only, and genres.py its genres and
+    publisher; the pages take a missing description, developer or rating as unknown."""
+    def picture(image: dict, relationship: str = "") -> str:
+        return (f"<live:image>{relationship}<live:format>{JPEG}</live:format>"
+                f"<live:size>{BOX_ART_SIZE}</live:size>"
+                f'<live:fileUrl>{escape(image["Url"])}</live:fileUrl></live:image>')
+
+    kind, name = str(game["ItemTypeId"]), escape(game["Name"])
+    title = str(game["TitleId"])
+    fields = {"reducedTitle": name, "gameReducedTitle": name, "mediaType": kind, "productType": kind,
+              "titleId": title, "effectiveTitleId": title,
+              "publisherName": escape(genres.publisher(game["TitleId"]))}
+    kinds = "".join("<live:category>" + leaves({"categorySystemId": genres.SYSTEM, "categoryId": number,
+                                                "categoryName": escape(genre)}) + "</live:category>"
+                    for number, genre in genres.of(game["Name"]).items())
+    cover = picture(game["Images"][0], f"<live:relationshipType>{BOX_ART}</live:relationshipType>")
+    return (f'<entry live:itemNum="{number}"><title>{name}</title><id>urn:uuid:{game["ID"]}</id>'
+            f"{leaves(fields)}<live:categories>{kinds}</live:categories>"
+            f"<live:images>{cover}</live:images><live:slideShows><live:slideShow>"
+            f'{"".join(map(picture, game["Images"]))}</live:slideShow></live:slideShows></entry>')
+
+
+def games(method: str, ids: set[str], kinds: set[str], categories: set[int], page: int, size: int,
+          now: datetime.datetime | None = None) -> bytes:
+    """The games with the ids; without any, those of the kinds and in one of the categories. A page at
+    a time in order of their names, whatever order is asked for: no date or sales are known."""
+    if page < 1 or size < 1:
+        raise MarketplaceError("no such page")
+    found = [x for x in catalogue.current().values() if x["MediaGroup"] == "GameType"]
+    if ids:
+        found = [x for x in found if x["ID"] in ids]
+    elif kinds:
+        found = [x for x in found if str(x["ItemTypeId"]) in kinds]
+    if not ids and categories and genres.EVERY_GAME not in categories:
+        found = [x for x in found if categories & genres.of(x["Name"]).keys()]
+    found.sort(key=lambda x: x["Name"].lower())
+    first = (page - 1) * size
+    return feed(method, [game_entry(first + i + 1, x) for i, x in
+                         enumerate(found[first:first + size])], now, len(found))
+
+
+def catalog(body: bytes, now: datetime.datetime | None = None) -> bytes:
+    """catalog.xboxlive.com's query. Nothing is on sale, so FindGameOffers finds no offer."""
+    method, asked = parse_query(body)
+    LOG.info("catalog query: %s %s", method, asked)
+    if method == "FindGameOffers":
+        return empty_feed(method, now)
+    if method != "FindGames":
+        raise MarketplaceError(f"catalog method {method!r} not implemented")
+    return games(method, {x.lower().removeprefix("urn:uuid:") for x in asked.get("MediaIds", [])},
+                 set(asked.get("MediaTypes", [])), {int(x) for x in asked.get("CategoryIds", [])},
+                 int(asked.get("PageNum", ["1"])[0]), int(asked.get("PageSize", ["25"])[0]), now)
+
+
+def product(target: str, now: datetime.datetime | None = None) -> bytes | None:
+    """marketplace.xboxlive.com's catalogue, which the FASTEnabled hive value chooses: one product
+    by its id, or the products of some types and categories. None for any other path. parentproducts asks for the
+    offers and add-ons of a product, of which nothing is known."""
+    parts = urllib.parse.urlsplit(target)
+    match = PRODUCT_PATH.fullmatch(parts.path)
+    if not match:
+        return None
+    query = urllib.parse.parse_qs(parts.query)
+
+    def listed(name: str) -> list[str]:
+        return [x for x in query.get(name, [""])[0].split(".") if x]
+
+    if "parentproducts" in query:
+        return empty_feed("Products", now)
+    return games("Products", {match[1].lower()} if match[1] else set(),
+                 set(listed("producttypes")), {int(x) for x in listed("categories")},
+                 int(query.get("pagenum", ["1"])[0]), int(query.get("pagesize", ["25"])[0]), now)
 
 
 def purchase_history(body: bytes, now: datetime.datetime | None = None) -> bytes:

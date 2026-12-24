@@ -8,9 +8,8 @@ box answered 80004005 (walk run 50994384398). The names and members below are th
 
 What a new member of this service has is mostly nothing: no feed, no cloud saves, no registered
 consoles. Pins are real and kept in state/lists-<xuid>.json; so are beacons and what members and
-their friends play (beacons.py). There is no
-catalogue behind the store and search, so queries there find nothing. A request for anything else
-is refused (404) and logged.
+their friends play (beacons.py). The store and search know the products on the archived pages
+(catalogue.py). A request for anything else is refused (404) and logged.
 
 The addresses are https, as the originals' own default for search is
 (https://eds.xboxlive.com/media); web.py answers them under the service's certificate. A module's
@@ -32,6 +31,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from xml.sax.saxutils import escape
 
 import beacons
+import catalogue  # noqa: E402
 import epix
 
 LOG = logging.getLogger("live.rest")
@@ -44,9 +44,12 @@ HIVE = {
     # Dash.Search's built-in default for this value ends in /media too.
     "SearchDataURL": "https://eds.xboxlive.com/media",
     "SearchDataAnonymousURL": "https://eds.xboxlive.com/media",
+    # Words to choose while typing; the built-in default is Bing, https://ssl-api.bing.com/qsonhs.aspx.
+    "SearchAutosuggestURL": "https://eds.xboxlive.com/qsonhs.aspx",
     "LiveServiceUrl.beacons": "https://beacons.xboxlive.com",
     "LiveServiceUrl.socialaggregation": "https://social.xboxlive.com",
     "LiveServiceUrl.activity": "https://activity.xboxlive.com",
+    "LiveServiceUrl.settings": "https://settings.xboxlive.com",
     "LiveServiceUrl.savedgames": "https://savedgames.xboxlive.com",
     "LiveServiceUrl.roamingprofile": "https://roamingprofile.xboxlive.com",
 }
@@ -145,7 +148,8 @@ def lists(method: str, match: re.Match, query: dict, body: dict, state: Path) ->
 
 # The media catalogue ("EDS"). A caller that accepts JSON gets JSON. The dashboard's store pages do not
 # say so: Marketplace.Query (Lua) hands their answer to MPXml.ParseXml and reads Items.Item of
-# whatever the root is.
+# whatever the root is. Dash.Search's own reader takes only a root named Response, a picture's use
+# from Purposes/Purpose, and its counts from the MediaItemTypes of each media group's counter.
 def media_xml(result: dict) -> bytes:
     """A catalogue answer as XML: a list's entries take the singular of its name."""
     def node(name, value):
@@ -154,19 +158,79 @@ def media_xml(result: dict) -> bytes:
         if isinstance(value, dict):
             return f"<{name}>{''.join(node(k, v) for k, v in value.items())}</{name}>"
         return f"<{name}>{escape(str(value))}</{name}>"
-    return ('<?xml version="1.0" encoding="utf-8"?>' + node("EDSResponse", result)).encode("utf-8")
+    return ('<?xml version="1.0" encoding="utf-8"?>' + node("Response", result)).encode("utf-8")
 
 
-SINGULAR = {"Items": "Item", "Totals": "ResultCounter", "Images": "Image"}
+SINGULAR = {"Items": "Item", "Totals": "ResultCounter", "Images": "Image",
+            "Purposes": "Purpose", "MediaItemTypes": "ResultCounter"}
+PRODUCT_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+CATALOGUE_PAGE = 25
+SUGGESTIONS = 10
+# The kind being searched for, by the name Bing had for it; bbxcomplete is everything.
+SUGGESTED_GROUPS = {"bbxgames": "GameType", "bbxvideo": "MovieType.TVType", "bbxmovies": "MovieType",
+                    "bbxtv": "TVType", "bbxwebvideo": "WebVideoType", "bbxmusic": "MusicType",
+                    "bbxapps": "AppType"}
 APP_ID = re.compile(r"66acd000-77fe-1000-9115-d802([0-9a-f]{8})")
 # The pictures the app page looks for (DataSet.AppInfo, _AppImageRank).
 APP_IMAGES = ((300, 300), (219, 300))
 
 
+def totals(found: list[dict]) -> list[dict]:
+    """How many products there are: all of them first, where the store pages (DataSet.EDSBrowse) look,
+    then those of each media group, by type, for the search page."""
+    groups: dict[str, dict[str, int]] = {}
+    for x in found:
+        types = groups.setdefault(x["MediaGroup"], {})
+        types[x["MediaItemType"]] = types.get(x["MediaItemType"], 0) + 1
+    return [{"Name": "Total", "Count": len(found)}] + [
+        {"Name": group, "Count": sum(types.values()),
+         "MediaItemTypes": [{"Name": name, "Count": count} for name, count in types.items()]}
+        for group, types in groups.items()]
+
+
+def listing(found: list[dict], query: dict) -> dict:
+    """One page of products."""
+    query = {name.lower(): value for name, value in query.items()}
+    skip = number(query, "skipitems", 0)
+    count = min(number(query, "maxitems", CATALOGUE_PAGE), CATALOGUE_PAGE)
+    return {"Items": found[skip:skip + count], "Totals": totals(found)}
+
+
+def recommendations(method, match, query, body, state):
+    """Products of the types asked for. There is nothing to base a choice on, so each day shows
+    another part of the catalogue, the same one all day."""
+    found = catalogue.of_types(query.get("DesiredMediaItemTypes", [""])[0])
+    if found:
+        start = datetime.date.today().toordinal() * 7 % len(found)
+        found = found[start:] + found[:start]
+    return listing(found, query)
+
+
+def search(method, match, query, body, state):
+    """The products a search finds, or those of the types a browsing page lists. A browse with an id
+    asks for the parts of one product, a show's seasons, of which nothing is known."""
+    if "id" in query:
+        return listing([], query)
+    words = query.get("q", [""])[0]
+    kinds = query.get("desiredMediaItemTypes", query.get("DesiredMediaItemTypes", [""]))[0]
+    return listing(catalogue.matching(words, kinds), query)
+
+
+def suggestions(method, match, query, body, state):
+    """Names for the words typed so far, in the form of Bing's answer (Dash.Search reads
+    AS/Results/Suggests/Txt and has room for ten)."""
+    found = catalogue.matching(query.get("q", [""])[0],
+                               SUGGESTED_GROUPS.get(query.get("ds", [""])[0], ""))
+    names = list(dict.fromkeys(x["Name"] for x in found))[:SUGGESTIONS]
+    return {"AS": {"Results": [{"Suggests": [{"Txt": name} for name in names]}] if names else []}}
+
+
 def details(method, match, query, body, state):
-    """What is known of the apps asked for: the name and picture on their archived tile. There is
-    no catalogue behind it, so no description, rating or offer; an unknown id is not listed."""
-    items = []
+    """What is known of the products asked for: the name and pictures on their archived tiles. No
+    description, rating or offer survives; an unknown id is not listed."""
+    known = catalogue.current()
+    asked_ids = PRODUCT_ID.findall(query.get("ids", [""])[0].lower())
+    items = [known[asked] for asked in asked_ids if asked in known]
     if query.get("mediaGroup") == ["AppType"]:
         apps = epix.apps_by_title()
         for asked in APP_ID.finditer(query.get("ids", [""])[0].lower()):
@@ -174,8 +238,8 @@ def details(method, match, query, body, state):
                 items.append({
                     "MediaGroup": "AppType", "MediaItemType": "XboxApp", "ID": asked[0],
                     "Name": app[0], "TitleId": int(asked[1], 16),
-                    "Images": [{"Purpose": "BoxArt", "Width": w, "Height": h,
-                                "Url": app[1].split("#")[0]} for w, h in APP_IMAGES]})
+                    "Images": [catalogue.box_art(app[1].split("#")[0], w, h)
+                               for w, h in APP_IMAGES]})
     return {"Items": items, "Totals": []}
 
 
@@ -240,11 +304,15 @@ LOCALE = r"[A-Za-z]{2}-[A-Za-z]{2}"
 ROUTES = [(re.compile(pattern), methods, handler) for pattern, methods, handler in (
     (USER + r"/lists/(?P<kind>[^/]+)/(?P<name>[^/]+)(?P<rest>/.*)?", None, lists),
     (rf"/media/{LOCALE}/fields", ("GET",), fixed({"Fields": "all"})),
+    # The titles with a badge for playing on Xbox One too: eight hexadecimal digits each. The list
+    # is not archived. Without an answer Dash.BCTitles fails, and with it every catalogue item.
+    (r"/settings/feature/backcompat/settings/360titles", ("GET",), fixed({"360TITLES": ""})),
     (rf"/media/{LOCALE}/contentRating", ("GET",), fixed({"CrossMediaRatingToken": ""})),
     (rf"(?i:/media/{LOCALE}/details)", ("GET",), details),
-    # No catalogue: a query finds nothing.
-    (rf"(?i:/media/{LOCALE}/(?:browse|related|crossMediaGroupSearch|Recommendations))", ("GET",),
-     fixed({"Items": [], "Totals": []})),
+    (rf"(?i:/media/{LOCALE}/Recommendations)", ("GET",), recommendations),
+    (rf"(?i:/media/{LOCALE}/(?:browse|crossMediaGroupSearch))", ("GET",), search),
+    (r"/qsonhs\.aspx", ("GET",), suggestions),
+    (rf"(?i:/media/{LOCALE}/related)", ("GET",), fixed({"Items": [], "Totals": []})),
     (USER + r"/beacons/titles", ("GET",), beacon_titles),
     (USER + r"/beacons/titles/(?P<title>\d+)", ("GET", "PUT", "DELETE"), beacon),
     (USER + r"/beacons/titles/\d+/defaultText", ("GET",),

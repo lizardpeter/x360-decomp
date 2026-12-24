@@ -493,7 +493,8 @@ Not working:
 - Privacy says it is unavailable: /xuacs/GetParentalControlGroupTemplates.ashx has no answer.
 - Your Memberships cannot be listed, although XeSubscriptionEnumerate answers with an empty list.
 - GetSubscriptionInfo is asked over and over (363 times in the home session) since it has an answer.
-- The GTA V tile opens nothing; luaext.xex loads and registers for its type (LUAXZP).
+- The GTA V tile opens nothing; luaext.xex loads and registers for its type (LUAXZP). (It opens since the
+  recompiler follows setjmp and longjmp; see "The game store and search".)
 - The Apps store and Avatar Store pages stay on the spinner.
 
 ## Walk run 51127576624 (2026-12-22)
@@ -623,3 +624,31 @@ Setting a beacon with sharing on stopped the console. The page raises a Lua erro
 the Avatar Editor among them, `longjmp` put the registers back and returned to its caller. The recompiler now finds
 both by their code (SDK 69e7a472). The stop report also read its return addresses from a word nobody writes
 (SDK 2a384194).
+
+## The game store and search (2026-12-24)
+
+`services/live/catalogue.py` lists 229 products: the games, films and shows whose tiles are on the archived
+pages and whose picture is staged. `services/live/genres.py` adds each game's genres and publisher. The
+store's own filing, descriptions, dates, ratings, prices and add-ons are not archived, and none are made up:
+lists are in order of name whatever order is asked for, and Themes, Gamer Pics and Videos are empty.
+
+Four services read it:
+
+- **Recommendations, details** (`eds.xboxlive.com/media`): the tiles on Games and TV & Movies, "All
+  Recommendations", film and show pages. Every catalogue item also needs
+  `settings.xboxlive.com/settings/feature/backcompat/settings/360titles` (Dash.BCTitles), the list of titles
+  that play on Xbox One; without an answer the tiles wait for ever.
+- **Browsing and game pages** (`marketplace.xboxlive.com/marketplacecatalog/v1/product`, plain HTTP). The Live
+  Hive value `FASTEnabled` chooses it. The dashboard's reader for the older
+  `catalog.xboxlive.com/Catalog/Catalog.asmx` looks for a member the feed never had, so its pages came without a
+  name. The gallery is `slideShows/slideShow/image`; the genre comes from `categories/category` with system 3000.
+- **Search** (`/media/<locale>/crossMediaGroupSearch?q=`). Dash.Search.xex has its own XML reader: the root must
+  be `Response` (9AD6E218); an item needs MediaItemType, ID, Name and, for a game, `ItemTypeId`, the store's
+  number for its kind (9AD64630); the count is the sum of `Totals/ResultCounter/MediaItemTypes/ResultCounter`;
+  a picture is taken from `ResizeUrl` with `&format=jpg` added, for the use in `Purposes/Purpose`.
+- **Suggestions while typing** (`SearchAutosuggestURL`, by default `ssl-api.bing.com/qsonhs.aspx`), JSON in
+  Bing's form: `AS/Results/Suggests/Txt`.
+
+Also seen: the GTA V tile opens its app, whose characters and pages work; its trailers (WMV files on
+epix.xbox.com) are not archived, and after one fails the hub hides the names of its other tabs until the
+dashboard starts again.

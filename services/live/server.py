@@ -259,7 +259,13 @@ LIVE_HIVE: dict[str, str] = {"SOMRevision": "", "EpixXManUriRoot": EPIX_ROOT,
                              "EpixXManManifestUriPath": EPIX_MANIFEST_PATH,
                              # The parties page's own default, which its script cannot take when
                              # the console knows of no value (PartiesDataProvider.lua:177).
-                             "EpixPartyRefreshMinDelayInSeconds": "60", **rest.HIVE}
+                             "EpixPartyRefreshMinDelayInSeconds": "60",
+                             # The marketplace pages read the catalogue from marketplace.xboxlive.com
+                             # with this and from catalog.xboxlive.com without. Their reader for the
+                             # old one is broken in these modules: it takes a game from "Items",
+                             # which that catalogue's feed never had (Marketplace.ContentInfo.lua
+                             # _CollectGameInfo).
+                             "FASTEnabled": "true", **rest.HIVE}
 
 
 def online_manifest_revision(path: str) -> int:
@@ -480,7 +486,15 @@ def update_request(request: bytes) -> bytes:
     content_type = "application/octet-stream"
     parts = head.split("\r\n", 1)[0].split()
     path = parts[1] if len(parts) >= 2 else ""
-    if len(parts) < 3 or parts[0] not in ("GET", "HEAD"):
+    try:
+        page = (marketplace.catalog(sent) if parts[:2] == ["POST", marketplace.CATALOG_PATH]
+                else marketplace.product(path) if parts[:1] == ["GET"] else None)
+    except ValueError as error:
+        LOG.warning("catalogue query refused: %s; body %r", error, sent[:600])
+        page, path = None, ""
+    if page is not None:
+        status, body, content_type = "200 OK", page, "text/xml; charset=utf-8"
+    elif len(parts) < 3 or parts[0] not in ("GET", "HEAD") or not path:
         status, body = "400 Bad Request", b""
     elif path in UPDATE_FILES:
         status, body = "200 OK", UPDATE_FILES[path]
