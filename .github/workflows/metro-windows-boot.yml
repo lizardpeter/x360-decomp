@@ -96,6 +96,31 @@ jobs:
             [Native.Keys]::keybd_event($key, $scan, $flags, [UIntPtr]::Zero); Start-Sleep -Milliseconds 250
             [Native.Keys]::keybd_event($key, $scan, $flags -bor 2, [UIntPtr]::Zero)
           }
+          Add-Type -Namespace Native -Name Threads -MemberDefinition '[DllImport("kernel32.dll")] public static extern System.IntPtr OpenThread(uint access, bool inherit, uint id); [DllImport("kernel32.dll")] public static extern int GetThreadDescription(System.IntPtr thread, out System.IntPtr name); [DllImport("kernel32.dll")] public static extern bool CloseHandle(System.IntPtr handle);'
+          function ThreadTimes($id) {
+            $times = @{}
+            foreach ($thread in (Get-Process -Id $id).Threads) { try { $times[$thread.Id] = $thread.TotalProcessorTime.TotalMilliseconds } catch {} }
+            $times
+          }
+          # The share of a processor each thread uses. The driver's own threads draw in software here.
+          function Measure-Threads($id, $title) {
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            $before = ThreadTimes $id; Start-Sleep 15; $after = ThreadTimes $id
+            $rows = foreach ($thread in $after.Keys) {
+              if (!$before.ContainsKey($thread)) { continue }
+              $name = ""; $text = [IntPtr]::Zero
+              $handle = [Native.Threads]::OpenThread(0x1000, $false, $thread)
+              if ($handle -ne [IntPtr]::Zero) {
+                if ([Native.Threads]::GetThreadDescription($handle, [ref]$text) -ge 0) { $name = [System.Runtime.InteropServices.Marshal]::PtrToStringUni($text) }
+                [Native.Threads]::CloseHandle($handle) | Out-Null
+              }
+              [pscustomobject]@{ Percent = [math]::Round(100 * ($after[$thread] - $before[$thread]) / $watch.ElapsedMilliseconds, 1); Name = $name }
+            }
+            $own = $rows | Where-Object { $_.Name -notmatch "llvmpipe" }
+            "THREADS $title all=$([math]::Round(($rows | Measure-Object Percent -Sum).Sum)) without_driver=$([math]::Round(($own | Measure-Object Percent -Sum).Sum))"
+            $rows | Sort-Object Percent -Descending | Select-Object -First 14 | ForEach-Object { "THREADS   $($_.Percent) $($_.Name)" }
+          }
+          $measured = $false
           # Past the Data Sharing notice (Down, A), along the hub pages, and into the last one's tile.
           $keys = [System.Collections.Queue]@(0x28, 0x20, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x20, 0x1B)
           $ready = $null; $pressed = 0
@@ -109,6 +134,10 @@ jobs:
             $log = Get-Content "$package\metro-live.log" -Raw -ErrorAction SilentlyContinue
             if (!$handoff -and $log -match "METRO_GUIDE_LAUNCH begin") { $handoff = Get-Date }
             if (!$ready -and $log -match "METRO_GUIDE_LAUNCH complete") { $ready = Get-Date }
+            if ($ready -and !$measured -and ((Get-Date) - $ready).TotalSeconds -gt 35) {
+              $measured = $true
+              Measure-Threads $dash.Id "notice"
+            }
             if ($ready -and $keys.Count -and ((Get-Date) - $ready).TotalSeconds -gt 60 + 10 * $pressed) {
               $key = $keys.Dequeue(); $pressed++
               Press $dash.MainWindowHandle $key
@@ -121,6 +150,8 @@ jobs:
               & $cdb -p $dash.Id -pv -y $package -c "lm; ~*kn 60; qd" *> "$out\stacks.txt"
             }
           }
+          $dash = Get-Process dash_17559 -ErrorAction SilentlyContinue
+          if ($dash) { Measure-Threads $dash.Id "end" }
           $alive = [bool](Get-Process dash_17559 -ErrorAction SilentlyContinue)
           try { Shot "end" } catch {}
           # Close the window as a person does; the console must end without a crash.
