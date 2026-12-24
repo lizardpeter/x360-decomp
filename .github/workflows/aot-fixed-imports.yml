@@ -699,6 +699,27 @@ jobs:
             rm -f "$log"
           done
           exit "$status"
+      - name: Pack the walked program without its debug information
+        if: always() && steps.preflight.outcome == 'success' && inputs.walk_only == true
+        run: |
+          # To rerun the same program with another SDK library or under a profiler, without this build.
+          cd build/fixed-imports/dash_17559/native
+          mkdir -p "$RUNNER_TEMP/program"
+          find . -type f \( -name 'dash_17559' -o -name '*.so' -o -name '*.so.*' \) -not -path './CMakeFiles/*' | while read -r file; do
+            mkdir -p "$RUNNER_TEMP/program/$(dirname "$file")"
+            objcopy --strip-debug "$file" "$RUNNER_TEMP/program/$file"
+          done
+          ls -R "$RUNNER_TEMP/program" | head -80
+          tar --zstd -cf "$RUNNER_TEMP/program.tar.zst" -C "$RUNNER_TEMP/program" .
+      - name: Upload the walked program
+        if: always() && steps.preflight.outcome == 'success' && inputs.walk_only == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: metro-linux-program
+          path: ${{ runner.temp }}/program.tar.zst
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: ignore
       - name: Upload the walk
         if: always() && inputs.walk_only == true
         uses: actions/upload-artifact@v4
