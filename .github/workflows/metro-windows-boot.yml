@@ -109,7 +109,7 @@ jobs:
             $rows = foreach ($thread in $after.Keys) {
               if (!$before.ContainsKey($thread)) { continue }
               $name = ""; $text = [IntPtr]::Zero
-              $handle = [Native.Threads]::OpenThread(0x1000, $false, $thread)
+              $handle = [Native.Threads]::OpenThread(0x0800, $false, $thread)
               if ($handle -ne [IntPtr]::Zero) {
                 if ([Native.Threads]::GetThreadDescription($handle, [ref]$text) -ge 0) { $name = [System.Runtime.InteropServices.Marshal]::PtrToStringUni($text) }
                 [Native.Threads]::CloseHandle($handle) | Out-Null
