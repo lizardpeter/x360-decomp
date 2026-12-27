@@ -549,8 +549,8 @@ inline bool provision(rex::kernel::KernelThread* thread, const char* path) {
                 }
                 MetroLine{}<<"METRO_LIVE guide_ready="<<ready<<std::endl;
                 if(!ready)return 1;
-                // The boot's own logon attempt has to have ended first.
-                rex::kernel::KernelThread::SleepFor(std::chrono::seconds(20));
+                // At once: the profile must know its account before the member can choose it in "sign in
+                // or out", or the Guide asks for the account's email and password.
                 for(int i=0;i<8;++i)h[i]=rex::u8(xuid>>(56-8*i));  // users[0], the rest 0
                 auto put=[&](rex::u32 at,const std::string& t){
                     for(size_t i=0;i<=t.size();++i){const rex::u16 c=i<t.size()?rex::u8(t[i]):0;

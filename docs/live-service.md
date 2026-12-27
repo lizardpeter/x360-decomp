@@ -659,3 +659,13 @@ answer and then frees the title's memory. XAM's allocator (816E5F10, 816B8190) g
 that is not the system's, and the SDK ran the notifications on a title thread. So the object of a message was
 freed while the thread that had answered it was still using it. On the console the loader's own system thread
 runs them; SDK dc19d16f does the same.
+
+**First run on a real Windows PC with Intel graphics (27 December 2026).** Two faults:
+
+- **Every restart of the dashboard ended it.** Intel's driver 32.0.101.9261 crashes inside `vkDestroyDevice`
+  (IGCIT issue 1674), and the launcher took the crash for the end. The validation layer finds nothing wrong
+  with our shutdown. SDK d0686ac7 leaves the device to the end of the process on Intel's Windows driver. The same
+  path, forced on Linux, survived four restarts of four; it has not been run on Intel hardware here.
+- **The Guide asked for an email and a password.** The host signed the profile in 20 seconds after Home. Until
+  then the profile has no Windows Live account, so choosing it in "sign in or out" opens Guide.TFA. The sign-in
+  now starts as soon as Home appears: Live answers after about 2 seconds, on the first start after about 8.

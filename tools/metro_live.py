@@ -275,7 +275,7 @@ def launch(exe: Path, arguments: list[str], intro: bool = False,
 
     service = start_service()
     try:
-        print("The dashboard is starting. It signs the profile in about 20 seconds after Home "
+        print("The dashboard is starting. It signs the profile in when Home "
               "appears; F9 opens the Guide.", flush=True)
         code = run_dashboard(start, lambda: next_title(user_root))
     finally:

@@ -345,7 +345,7 @@ never contacts Microsoft's servers). After Prepare Inputs.cmd:
    gamer pictures (about 450 MB) and checks that the service starts.
 2. Run Launch Live.cmd. The first launch asks for a gamertag, creates the
    profile and signs it in; later launches sign the same profile in. Sign-in
-   follows about 20 seconds after Home appears.
+   takes a few seconds after Home appears, the first time about ten.
    Launch Full Boot.cmd is the same with the original boot animation and its
    sound first. The animation ignores updates over 100 ms apart, so on a
    machine that draws it slower than 10 frames a second it does not end; use
