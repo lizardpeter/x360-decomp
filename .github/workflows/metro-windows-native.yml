@@ -78,7 +78,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lizardpeter/rexglue-sdk
-          ref: d0686ac78f006fe358b14b905ec2a68a45b424c5
+          ref: a9f479e727f3080f0473f4a246125571a0402678
           path: build/sdk-source
           submodules: recursive
           fetch-depth: 0
@@ -127,14 +127,14 @@ jobs:
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           variant: sccache
-          key: metro-windows-amd64-vs2022-d0686ac78f00
+          key: metro-windows-amd64-vs2022-a9f479e727f3
           max-size: 3G
       - name: Restore exact patched release SDK
         id: sdk_cache
         uses: actions/cache/restore@v4
         with:
           path: build/sdk-source/out/install/win-amd64
-          key: rexglue-metro-win64-vs2022-release-crtwarn-d0686ac78f00
+          key: rexglue-metro-win64-vs2022-release-crtwarn-a9f479e727f3
       # MSVC marks read-only getenv calls in the portable runtime/probes as
       # deprecated. Keep the warnings visible, without promoting that category
       # to an error; all other compiler error policies remain unchanged.

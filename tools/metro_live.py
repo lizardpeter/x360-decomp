@@ -175,7 +175,10 @@ def console_arguments(user_root: Path) -> list[str]:
         shutil.copytree(source, target)
     shutil.copytree(HDD / "Content", user_root / "metro-17559" / "profile-storage" / "Content",
                     dirs_exist_ok=True)
+    # Compiled shaders are kept beside the profile: without the store each start builds them again,
+    # and the picture stands still wherever a new one appears.
     return [f"--kernel.live_port_offset={OFFSET}", f"--app.user_root={user_root}",
+            f"--app.cache_root={CONSOLE / 'gpu-cache'}",
             f"--title.system_ext_root={CONSOLE / 'system-ext'}",
             f"--title.system_aux_root={CONSOLE / 'system-aux'}"]
 

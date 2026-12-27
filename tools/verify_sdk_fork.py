@@ -8,6 +8,7 @@ from sdk_pin import REVISION
 from metro_bindings import catalog, original_inventory, hud_inventory, verify_variable_catalog
 from stage_metro_profile_modules import inventory as profile_inventory, codegen_profile_guard
 from stage_system_ext_modules import codegen_partition_guard
+from shader_seeds import read as shader_seeds, store_versions
 
 def routed(source, base):
     # The fork routes each import by (ordinal, thunk) inside a per-image switch.
@@ -38,6 +39,11 @@ def verify(sdk):
     # The system extended partition modules: exact identity and XAM slots from their analysis.
     if any(part not in source for part in codegen_partition_guard()):
         raise ValueError("fork's partition module XAM guard differs from the partition analysis")
+    # The renderer drops a shader store of another version, and the first start stutters again.
+    seeds = {row[1]: row[2] for row in shader_seeds() if row[0] == "header"}
+    if seeds != store_versions(sdk):
+        raise ValueError("records/shader_seeds.tsv is for another renderer version; make it again "
+                         "with tools/shader_seeds.py")
     return len(dash) - 1, len(hud)
 
 if __name__ == "__main__":

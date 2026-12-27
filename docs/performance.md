@@ -46,6 +46,20 @@ Medians per frame, SDK 69e7a472 against 6481bb8f:
 - **Sleeps spun on Windows.** Every sleep ended with 250 microseconds of spinning, in threads that
   wake hundreds of times a second.
 
+- **The boot animation stuttered where its second half begins** (reported from a real PC, 27 December).
+  A GPU pipeline is built when a draw first needs it, and the picture stands still meanwhile. That
+  scene needs 20 new ones, 15 of them in one frame. The renderer can keep what it built, but the
+  launcher never gave it a folder, so every start built everything again, and the render target
+  cache's own pipelines were not kept at all. Now the store is `live-console/gpu-cache`, it holds both
+  kinds (SDK a9f479e7), and all are built before the first frame.
+- **The first start of a new installation** has no store. `records/shader_seeds.tsv` lists where each
+  shader is in the original images and with what state the dashboard draws with it, and the host
+  (`tools/native/metro_shader_seeds.hpp`) makes the store from that and the loaded images. It holds no
+  shader code. `tools/shader_seeds.py` makes the list from the store of a test run;
+  `tools/verify_sdk_fork.py` fails when the renderer's store version has moved on. With a store made
+  that way the animation built nothing after its first frame (99 pipelines before it).
+- `GPU_HITCH` in the log names each frame over 40 ms that had to build pipelines.
+
 Still open: a resolve takes three compute passes (render target to EDRAM, to guest memory, to the
 texture). `gpu.xenos.direct_host_resolve` is meant to skip the first but has no shaders and does the
 full path.

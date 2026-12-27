@@ -24,6 +24,7 @@
 #include "metro_retail_bindings.hpp"
 #include "metro_kernel_variables.hpp"
 #include "metro_titles.hpp"
+#include "metro_shader_seeds.hpp"
 #include <rex/platform/dynlib.h>
 #include "metro_bootanim_mapping.hpp"
 #include <rex/kernel/thread_registry.h>
@@ -903,6 +904,9 @@ protected:
             if (dash->user.stack_size<256u*1024u)dash->user.stack_size=256u*1024u;
             MetroLine{}<<"METRO_INTRO pass prepared diagnostic_flags=0"<<std::endl;
         }
+        // The Avatar Editor has a store of its own; the list is of the dashboard's.
+        if (!running_) MetroLine{}<<"METRO_BOOT shader_store "
+            <<metro_shader_seeds::prepare(title,with_intro)<<std::endl;
         if (!dispatcher->SetFunction(image_entry, &startup)) return fail("entry_install");
         MetroLine{} << "METRO_BOOT pass mapped" << std::endl;
         return rex::Ok();
